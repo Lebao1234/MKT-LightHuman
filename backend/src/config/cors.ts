@@ -4,9 +4,9 @@ dotenv.config();
 
 // FRONTEND_URL có thể chứa nhiều origin, phân tách bởi dấu phẩy.
 // VD: FRONTEND_URL=https://portal.sidcorp.vn,https://sidcorp.vercel.app
-export const allowedOrigins: string[] = (process.env.FRONTEND_URL || 'https://mkt-lighthuman.vercel.app/')
+export const allowedOrigins: string[] = (process.env.FRONTEND_URL || 'https://mkt-lighthuman.vercel.app')
   .split(',')
-  .map(o => o.trim())
+  .map(o => o.trim().replace(/\/$/, ''))  // loại bỏ trailing slash nếu có
   .filter(Boolean);
 
 // Cho phép request không có header Origin (Postman, health check, server-to-server)
