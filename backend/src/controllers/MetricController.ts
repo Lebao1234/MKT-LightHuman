@@ -9,7 +9,7 @@ import {
   assertCanEditChannel,
   assertCanEditPost,
   canEditPostRecord,
-  isAdminOrOwner,
+  isManagerOrOwner,
 } from '../helpers/permissions';
 import { invalidateReportCache } from './ReportController';
 import type {
@@ -249,7 +249,7 @@ export const bulkChannelMetrics = async (req: AuthRequest, res: Response) => {
       skipped.push({ row: index + 1, reason: 'Không tìm thấy kênh.' });
       return;
     }
-    if (!isAdminOrOwner(user, channel.owner_id)) {
+    if (!isManagerOrOwner(user, channel.owner_id)) {
       skipped.push({ row: index + 1, reason: 'Không có quyền nhập số liệu cho kênh này.' });
       return;
     }

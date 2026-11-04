@@ -4,7 +4,7 @@ import { validBody, validQuery } from '../middlewares/validate';
 import { prisma } from '../config/db';
 import { parseId } from '../helpers/parseId';
 import { badRequest, forbidden, notFound } from '../helpers/http';
-import { isAdminOrOwner } from '../helpers/permissions';
+import { isManagerOrOwner } from '../helpers/permissions';
 import { MentionTarget, syncNoteMentions } from '../helpers/notifyMentions';
 import { USER_MINIMAL_SELECT } from '../helpers/userSelect';
 import { MSG } from '../constants/messages';
@@ -39,7 +39,7 @@ const loadOwnNote = async (user: { id: number; role: string }, rawId: string) =>
 
   const note = await prisma.exchange.findUnique({ where: { id } });
   if (!note) throw notFound(MSG.NOTE_NOT_FOUND);
-  if (!isAdminOrOwner(user, note.writer_id)) throw forbidden(MSG.NOTE_FORBIDDEN);
+  if (!isManagerOrOwner(user, note.writer_id)) throw forbidden(MSG.NOTE_FORBIDDEN);
   return note;
 };
 

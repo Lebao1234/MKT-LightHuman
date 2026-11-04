@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useSocket } from '../../context/SocketContext';
+import { isManagerRole, roleLabel } from '../../constants/roles';
 import { DataTable, Column } from '../../components/Table/DataTable';
 import api from '../../services/api';
 import {
@@ -14,8 +14,6 @@ import { notify, confirmDialog } from '../../lib/notify';
 
 export const AdminDashboard: React.FC = () => {
   const navigate = useNavigate();
-  const { toastNotification, clearToast, refreshNotifications } = useSocket();
-
   const [searchQuery, setSearchQuery] = useState('');
 
   // Dùng chung query key ['users'] với các màn hình khác, thay vì tự gọi
@@ -40,18 +38,6 @@ export const AdminDashboard: React.FC = () => {
     }
   }, [invalidateUsers]);
 
-  const handleChangeRole = useCallback(async (id: number, currentRole: string) => {
-    const newRole = currentRole === 'admin' ? 'user' : 'admin';
-    if (!(await confirmDialog({ title: `Đổi quyền thành ${newRole === 'admin' ? 'quản trị viên' : 'nhân viên'}?`, confirmLabel: 'Đổi quyền' }))) return;
-
-    try {
-      await api.patch(`/users/${id}/role`, { role: newRole });
-      invalidateUsers();
-    } catch (err) {
-      console.error('Lỗi đổi quyền:', err);
-      notify.error('Không thể đổi quyền.');
-    }
-  }, [invalidateUsers]);
 
   const handleDelete = useCallback(async (id: number) => {
     if (!(await confirmDialog({ title: 'Xoá người dùng vĩnh viễn?', message: 'Thao tác này không thể hoàn tác.', danger: true }))) return;
@@ -95,7 +81,7 @@ export const AdminDashboard: React.FC = () => {
       render: (u) => (
         <span className="inline-flex h-[22px] items-center rounded-chip border border-line px-2 text-[11px]
           text-fg-body dark:border-line-input dark:text-fg-body">
-          {u.role === 'admin' ? 'Quản trị' : 'Nhân viên'}
+          {roleLabel(u.role)}
         </span>
       )
     },
@@ -127,13 +113,14 @@ export const AdminDashboard: React.FC = () => {
               <CheckCircle className="h-4 w-4" strokeWidth={1.7} />
             </button>
           )}
+          {/* Có 3 vai trò nên không bật/tắt tại chỗ nữa — chọn vai trò ở trang Phân quyền */}
           <button
-            onClick={() => handleChangeRole(u.id, u.role)}
+            onClick={() => navigate(`/admin/roles?q=${encodeURIComponent(u.email)}`)}
             className="flex h-7 w-7 items-center justify-center rounded-control text-fg-subtle transition
               hover:bg-raised hover:text-fg dark:text-fg-subtle dark:hover:bg-raised dark:hover:text-fg"
-            title="Đổi quyền hạn"
+            title="Đổi vai trò"
           >
-            {u.role === 'admin' ? <ShieldAlert className="h-4 w-4" strokeWidth={1.7} /> : <Shield className="h-4 w-4" strokeWidth={1.7} />}
+            {isManagerRole(u.role) ? <ShieldAlert className="h-4 w-4" strokeWidth={1.7} /> : <Shield className="h-4 w-4" strokeWidth={1.7} />}
           </button>
           <button
             onClick={() => handleDelete(u.id)}
@@ -146,42 +133,10 @@ export const AdminDashboard: React.FC = () => {
         </div>
       )
     }
-  ], [handleApprove, handleChangeRole, handleDelete]);
+  ], [handleApprove, handleDelete, navigate]);
 
   return (
-    <AppLayout isAdminPage={true} onSelectCustomer={(id) => navigate(`/customers?customerId=${id}`)}>
-      {/* TOAST NOTIFICATION */}
-      {toastNotification && (
-        <div className="animate-fade-in fixed right-6 top-20 z-[9999] max-w-sm rounded-card border border-line
-          bg-surface p-3.5 shadow-[0_4px_16px_rgba(28,27,25,0.10)]
-          dark:border-line dark:bg-surface">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex min-w-0 flex-col gap-1">
-              <h4 className="text-[13px] font-semibold text-fg dark:text-fg">{toastNotification.title}</h4>
-              <p className="text-xs text-fg-muted dark:text-fg-muted">{toastNotification.content}</p>
-            </div>
-            <button
-              onClick={() => { clearToast(); refreshNotifications(); }}
-              className="shrink-0 text-xs text-fg-faint transition hover:text-fg dark:text-fg-faint dark:hover:text-fg"
-            >
-              Đóng
-            </button>
-          </div>
-          {toastNotification.customerId && (
-            <button
-              onClick={() => {
-                navigate(`/customers?customerId=${toastNotification.customerId}`);
-                clearToast();
-              }}
-              className="mt-2 block text-xs font-medium text-brand-text transition hover:text-brand-hover
-                dark:text-brand-text dark:hover:text-brand-text"
-            >
-              Mở chi tiết khách hàng →
-            </button>
-          )}
-        </div>
-      )}
-
+    <AppLayout>
       {/* Main Workspace Content */}
       <div className="flex flex-col gap-[18px]">
         <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-end">

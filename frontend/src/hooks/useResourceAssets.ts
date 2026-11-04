@@ -6,7 +6,11 @@ import { Asset } from '../types';
 // Trần an toàn, khớp với giới hạn phía máy chủ
 export const RESOURCE_LIMIT = 200;
 
-const QUERY_KEY = ['resourceAssets', RESOURCE_LIMIT];
+// Gốc của mọi query kho: làm mới theo gốc là làm mới cả 'mine' lẫn 'team'
+const QUERY_ROOT = ['resourceAssets'];
+
+/** mine: kho của tôi · team: cả team (chỉ quản lý — backend tự thu hẹp với nhân viên) */
+export type AssetScope = 'mine' | 'team';
 
 const EMPTY_ASSETS: Asset[] = [];
 
@@ -23,16 +27,16 @@ interface ResourceAssetsResult {
  * chỗ khác nhau, ba cách khác nhau. Chuyển sang react-query thì bộ đệm dùng
  * chung, và mỗi thao tác ghi chỉ cần làm mới đúng một query key.
  */
-export const useResourceAssets = () => {
+export const useResourceAssets = (scope: AssetScope = 'mine') => {
   const queryClient = useQueryClient();
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: QUERY_ROOT });
 
   const query = useQuery({
-    queryKey: QUERY_KEY,
+    queryKey: [...QUERY_ROOT, RESOURCE_LIMIT, scope],
     queryFn: () =>
       withErrorMessage(async (): Promise<ResourceAssetsResult> => {
         const res = await api.get('/assets', {
-          params: { type: 'DOCUMENT', page: 1, limit: RESOURCE_LIMIT },
+          params: { type: 'DOCUMENT', page: 1, limit: RESOURCE_LIMIT, scope },
         });
 
         // Backend mới trả { data, total, ... }; bản cũ trả thẳng mảng

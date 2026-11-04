@@ -1,11 +1,23 @@
 import { z } from 'zod';
 
 /**
- * Hợp đồng dữ liệu cho công việc và lịch họp.
+ * Hợp đồng dữ liệu cho công việc (công đoạn sản xuất nội dung) và lịch làm việc.
  * Chỉ phụ thuộc zod, không kéo theo Prisma, để sau này tách được thành gói dùng chung với frontend.
  */
 
-export const TASK_TYPES      = ['TASK', 'MEETING', 'CALL', 'FOLLOW_UP'] as const;
+// Công đoạn sản xuất nội dung — khớp enum TaskType trong schema.prisma
+export const TASK_TYPES      = ['IDEA', 'CONTENT', 'DESIGN', 'SHOOTING', 'EDITING', 'PUBLISHING', 'REPORTING', 'OTHER'] as const;
+
+export const TASK_TYPE_LABEL: Record<(typeof TASK_TYPES)[number], string> = {
+  IDEA:       'Lên ý tưởng',
+  CONTENT:    'Viết nội dung',
+  DESIGN:     'Thiết kế',
+  SHOOTING:   'Quay chụp',
+  EDITING:    'Dựng / Hậu kỳ',
+  PUBLISHING: 'Đăng bài',
+  REPORTING:  'Đo lường số liệu',
+  OTHER:      'Công việc',
+};
 export const TASK_STATUSES   = ['TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED'] as const;
 export const TASK_PRIORITIES = ['LOW', 'NORMAL', 'HIGH'] as const;
 
@@ -63,6 +75,8 @@ const taskCoreFields = {
 
   post_id:     optionalId,
   campaign_id: optionalId,
+  // Người thực hiện. null / bỏ trống = người tạo tự làm
+  assignee_id: optionalId,
 };
 
 // Kết thúc phải sau bắt đầu — kiểm ở đây để controller khỏi phải nhớ.
@@ -98,6 +112,10 @@ export const listTasksQuerySchema = z.object({
   to:          z.string().optional(),
   // Lối tắt cho khối "Hôm nay" và danh sách việc quá hạn
   scope:       z.enum(['today', 'upcoming', 'overdue', 'all']).default('all'),
+  // Góc nhìn: việc tôi phải làm / việc tôi giao cho người khác / cả team (chỉ quản lý)
+  view:        z.enum(['mine', 'assigned_by_me', 'team']).default('mine'),
+  // Lọc theo người thực hiện — dùng với view=team
+  assignee_id: z.coerce.number().int().positive().optional(),
 });
 
 export type CreateTaskInput   = z.infer<typeof createTaskSchema>;

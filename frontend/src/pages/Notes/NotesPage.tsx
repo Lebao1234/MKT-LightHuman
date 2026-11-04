@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { AppLayout } from '../../components/Layout/AppLayout';
 import api from '../../services/api';
 import type { Note } from '../../types';
-import { useCustomerOptions } from '../../hooks/useCustomerOptions';
+import { decodeTarget } from '../../lib/target';
 import { INITIAL_NOTES } from '../../constants/notes';
 import { discardNoteImage } from '../../services/noteImages';
 import { notify } from '../../lib/notify';
@@ -12,10 +12,17 @@ import {
   NoteEditorModal,
 } from '../../components/Notes';
 
+const NOTES_STORAGE_KEY = 'lh_personal_notes';
+
 export const NotesPage: React.FC = () => {
   const [notes, setNotes] = useState<Note[]>(() => {
-    const saved = localStorage.getItem('sidcorp_crm_notes');
-    return saved ? JSON.parse(saved) : INITIAL_NOTES;
+    // Key mới cho LightHuman: ghi chú CRM cũ (gắn khách hàng) không còn ý nghĩa.
+    try {
+      const saved = localStorage.getItem(NOTES_STORAGE_KEY);
+      return saved ? JSON.parse(saved) : INITIAL_NOTES;
+    } catch {
+      return INITIAL_NOTES;
+    }
   });
 
 
@@ -29,17 +36,11 @@ export const NotesPage: React.FC = () => {
   const [editingNote, setEditingNote] = useState<Note | null>(null);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
 
-  // Dùng hook chia sẻ thay vì tự gọi `/customers?limit=100` trong useEffect:
-  // ba màn hình khác cũng cần đúng danh sách này, và react-query gom chúng lại
-  // thành một lần gọi mạng duy nhất. Bản cũ còn nuốt lỗi bằng `.catch(() => {})`
-  // nên khi tải hỏng thì ô chọn khách hàng trống trơn mà không ai biết vì sao.
-  const { options: customers } = useCustomerOptions();
-
   useEffect(() => {
     // localStorage chỉ chứa được ~5MB; vượt hạn mức thì setItem ném
     // QuotaExceededError. Bắt lại để trang không sập — ghi chú vẫn còn trong state.
     try {
-      localStorage.setItem('sidcorp_crm_notes', JSON.stringify(notes));
+      localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notes));
     } catch (err) {
       console.error('Không lưu được ghi chú vào localStorage:', err);
     }
@@ -74,8 +75,8 @@ export const NotesPage: React.FC = () => {
     title: string;
     content?: string;
     imageUrl?: string;
-    customer_id?: number | null;
-    customerName?: string | null;
+    target?: string | null;
+    targetName?: string | null;
     labels: string[];
     checklist?: Note['checklist'];
   }) => {
@@ -115,9 +116,10 @@ export const NotesPage: React.FC = () => {
     );
   };
 
-  const handleSyncToCustomerTimeline = async (note: Note, e: React.MouseEvent) => {
+  const handleSyncToTimeline = async (note: Note, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!note.customer_id) return;
+    const ids = note.target ? decodeTarget(note.target) : null;
+    if (!ids || (!ids.post_id && !ids.campaign_id)) return;
 
     try {
       let fullContent = `[Ghi chú]: ${note.title}\n\n`;
@@ -127,20 +129,20 @@ export const NotesPage: React.FC = () => {
       }
 
       await api.post('/notes', {
-        customer_id: note.customer_id,
-        content: fullContent,
+        ...(ids.post_id ? { post_id: ids.post_id } : { campaign_id: ids.campaign_id }),
+        content: fullContent.trim(),
       });
 
       setNotes((prev) =>
         prev.map((n) => (n.id === note.id ? { ...n, isSyncedToExchange: true } : n))
       );
 
-      setSyncFeedback('Đã đồng bộ ghi chú vào lịch sử khách hàng.');
+      setSyncFeedback(`Đã đẩy ghi chú vào dòng thời gian của “${note.targetName ?? 'đối tượng'}”.`);
       setTimeout(() => setSyncFeedback(null), 3000);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {
       console.error('Lỗi đồng bộ ghi chú:', err);
-      notify.error(err, 'Không thể đồng bộ vào dòng thời gian khách hàng.');
+      notify.error(err, 'Không thể đồng bộ vào dòng thời gian ghi chú.');
     }
   };
 
@@ -156,9 +158,9 @@ export const NotesPage: React.FC = () => {
         const q = searchQuery.toLowerCase();
         const matchTitle = note.title.toLowerCase().includes(q);
         const matchContent = note.content?.toLowerCase().includes(q);
-        const matchCustomer = note.customerName?.toLowerCase().includes(q);
+        const matchTarget = note.targetName?.toLowerCase().includes(q);
         const matchChecklist = note.checklist?.some((c) => c.text.toLowerCase().includes(q));
-        if (!matchTitle && !matchContent && !matchCustomer && !matchChecklist) return false;
+        if (!matchTitle && !matchContent && !matchTarget && !matchChecklist) return false;
       }
 
       return true;
@@ -202,7 +204,7 @@ export const NotesPage: React.FC = () => {
                 layoutMode="grid"
                 onEdit={handleOpenEditModal}
                 onToggleArchive={handleToggleArchive}
-                onSyncTimeline={handleSyncToCustomerTimeline}
+                onSyncTimeline={handleSyncToTimeline}
                 onToggleCheckItem={handleToggleCheckItem}
               />
             ))}
@@ -217,7 +219,7 @@ export const NotesPage: React.FC = () => {
                 index={index}
                 onEdit={handleOpenEditModal}
                 onToggleArchive={handleToggleArchive}
-                onSyncTimeline={handleSyncToCustomerTimeline}
+                onSyncTimeline={handleSyncToTimeline}
                 onToggleCheckItem={handleToggleCheckItem}
               />
             ))}
@@ -228,7 +230,6 @@ export const NotesPage: React.FC = () => {
         <NoteEditorModal
           isOpen={isModalOpen}
           note={editingNote}
-          customers={customers}
           onClose={() => setIsModalOpen(false)}
           onSave={handleSaveNote}
           onDelete={handleDeleteNote}

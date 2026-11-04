@@ -8,9 +8,9 @@ import { getErrorMessage } from './errors';
    cả trang, không theo giao diện sáng/tối và không đọc được tiếng Việt đẹp
    trên mọi máy. Gọi được từ bất kỳ đâu (kể cả ngoài component):
 
-     notify.success('Đã lưu khách hàng.');
-     notify.error(err, 'Không thể lưu khách hàng.');
-     if (!(await confirmDialog({ title: 'Xoá khách hàng?', danger: true }))) return;
+     notify.success('Đã lưu bài đăng.');
+     notify.error(err, 'Không thể lưu bài đăng.');
+     if (!(await confirmDialog({ title: 'Xoá bài đăng?', danger: true }))) return;
 
    Như useFeedback: thông báo thành công tự tắt, thông báo lỗi ở lại cho tới
    khi người dùng đóng — họ cần đọc kịp rằng thao tác đã không thành công.

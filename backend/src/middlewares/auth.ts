@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
+import { verifyAccessToken } from '../helpers/session';
 import { getUserStatus } from '../helpers/userStatusCache';
 
 export interface AuthRequest extends Request {
@@ -23,27 +23,12 @@ export const authenticateToken = (req: AuthRequest, res: Response, next: NextFun
   }
 
   try {
-    const secret = process.env.JWT_SECRET;
-    if (!secret) {
-      throw new Error('JWT_SECRET is not defined in environment variables');
-    }
-    // Chỉ chấp nhận đúng một secret. Từng có nhánh thử lại bằng một secret cũ
-    // viết thẳng trong mã nguồn — ai đọc được repo là ký được token admin.
-    // Token cũ ký bằng secret đó giờ nhận 401 và người dùng đăng nhập lại.
-    const decoded: any = jwt.verify(token, secret);
-
-    // Ép kiểu ID an toàn từ JWT (để tương thích ngược với token cũ đang lưu "TK-001")
-    const parsedId = typeof decoded.id === 'string' 
-      ? parseInt(decoded.id.replace(/^[A-Za-z]+-/, ''), 10) 
-      : parseInt(String(decoded.id), 10);
-
-    req.user = {
-      ...decoded,
-      id: isNaN(parsedId) ? 0 : parsedId, // Fallback nếu fail
-      issuedAt: typeof decoded.iat === 'number' ? decoded.iat : undefined
-    };
+    // Chỉ nhận access token 15 phút (có `typ: 'access'`), ký bằng đúng một secret.
+    // Token chỉ mang id; tên / email / vai trò được điền ở approvedUser từ CSDL.
+    const claims = verifyAccessToken(token);
+    req.user = { id: claims.id, name: '', email: '', role: '', issuedAt: claims.iat };
     next();
-  } catch (err) {
+  } catch {
     return res.status(401).json({ error: 'Token không hợp lệ hoặc đã hết hạn.' });
   }
 };
@@ -93,8 +78,10 @@ export const approvedUser = async (req: AuthRequest, res: Response, next: NextFu
       }
     }
 
-    // Cập nhật lại role mới nhất từ DB vào req.user (tránh token cũ lưu role cũ)
-    req.user.role = user.role;
+    // Vai trò, tên, email luôn lấy từ CSDL (qua bộ đệm) — token không mang chúng
+    req.user.role  = user.role;
+    req.user.name  = user.name;
+    req.user.email = user.email;
 
     if (user.role !== 'admin' && !user.approved) {
       return res.status(403).json({ error: 'Tài khoản của bạn đang chờ duyệt. Vui lòng liên hệ quản trị viên.' });

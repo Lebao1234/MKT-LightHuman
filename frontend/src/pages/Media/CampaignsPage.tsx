@@ -94,7 +94,7 @@ const CampaignDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
           ['Đã chi', formatVndCompact(Number(campaign.spent ?? 0))],
           ['Chi phí / 1.000 view', campaign.cost_per_1k_views != null ? formatVndCompact(campaign.cost_per_1k_views) : '—'],
         ].map(([label, value]) => (
-          <div key={label} className="rounded-card border border-line bg-surface p-4">
+          <div key={label} className="rounded-card border border-line bg-surface p-4 transition hover:border-line-strong hover:shadow-card">
             <span className="text-xs text-fg-subtle">{label}</span>
             <div className="tnum mt-1 text-xl font-semibold text-fg">{value}</div>
           </div>

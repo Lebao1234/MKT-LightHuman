@@ -1,47 +1,37 @@
 import type { Note } from '../types/note';
 
-export const LABELS = ['Tư vấn', 'Khách hàng', 'Hợp đồng', 'Báo giá', 'Kế hoạch', 'Nội bộ'];
+export const LABELS = ['Ý tưởng', 'Kịch bản', 'Lịch đăng', 'Số liệu', 'Kế hoạch', 'Nội bộ'];
+
+/** Nhãn mặc định cho ghi chú mới. */
+export const DEFAULT_LABEL = LABELS[0];
 
 export const INITIAL_NOTES: Note[] = [
   {
     id: '1',
-    title: 'Khảo sát nhu cầu chuyển đổi số CRM',
+    title: 'Ý tưởng series video ngắn tháng này',
     content:
-      'Khách hàng mong muốn quản trị tập trung luồng tiếp cận 15 sales rep, tích hợp kho tài liệu Drive và cảnh báo công việc quá hạn trên mobile.',
-    labels: ['Tư vấn', 'Khách hàng'],
+      'Chuỗi 4 video dưới 60 giây: hậu trường, hỏi nhanh đáp gọn, câu chuyện khách mời, tổng kết tuần. Đăng xen kẽ Reels và TikTok.',
+    labels: ['Ý tưởng', 'Kế hoạch'],
     createdAt: new Date().toISOString(),
   },
   {
     id: '2',
-    title: 'Checklist chuẩn bị hồ sơ thầu & Báo giá',
+    title: 'Checklist trước khi đăng bài',
     checklist: [
-      { id: 'c1', text: 'Bản đề xuất giải pháp ERP/CRM hoàn chỉnh', done: true },
-      { id: 'c2', text: 'Bảng tính ROI và lộ trình triển khai 4 giai đoạn', done: true },
-      { id: 'c3', text: 'Dự thảo hợp đồng dịch vụ và cam kết bảo mật SLA', done: false },
-      { id: 'c4', text: 'Hồ sơ năng lực công ty và 3 case studies tương tự', done: true },
-      { id: 'c5', text: 'Xác nhận lịch pitching trực tiếp với Ban Giám Đốc', done: false },
+      { id: 'c1', text: 'Kiểm tra chính tả, tên riêng và hashtag', done: true },
+      { id: 'c2', text: 'Ảnh bìa đúng tỉ lệ từng nền tảng', done: true },
+      { id: 'c3', text: 'Gắn bài vào đúng chiến dịch trên hệ thống', done: false },
+      { id: 'c4', text: 'Hẹn giờ đăng và giao người theo dõi bình luận', done: false },
     ],
-    labels: ['Báo giá', 'Hợp đồng'],
+    labels: ['Lịch đăng', 'Nội bộ'],
     createdAt: new Date().toISOString(),
   },
   {
     id: '3',
-    title: 'Thỏa thuận điều khoản thanh toán hợp đồng',
+    title: 'Ghi nhận số liệu tuần đầu',
     content:
-      'Đề xuất chia 3 đợt thanh toán: Đợt 1 (40% khi ký), Đợt 2 (40% sau khi bàn giao module CRM), Đợt 3 (20% sau nghiệm thu 30 ngày).',
-    labels: ['Hợp đồng', 'Tư vấn'],
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: '4',
-    title: 'Kế hoạch triển khai quý 4 & Phân bổ nhân sự',
-    checklist: [
-      { id: 'k1', text: 'Đào tạo nhân sự sử dụng tính năng @mention và nhắc việc', done: true },
-      { id: 'k2', text: 'Nhập danh sách 200 khách hàng tiềm năng vào database', done: false },
-      { id: 'k3', text: 'Kiểm tra phân quyền Admin vs Nhân viên tư vấn', done: true },
-    ],
-    labels: ['Kế hoạch', 'Nội bộ'],
+      'Video hậu trường giữ chân người xem tốt hơn hẳn bài ảnh. Cân nhắc dồn ngân sách quảng cáo sang dạng video ở tuần sau.',
+    labels: ['Số liệu'],
     createdAt: new Date().toISOString(),
   },
 ];
-

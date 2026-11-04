@@ -1,14 +1,9 @@
 import React from 'react';
 import { AtSign, X, ExternalLink, MessageSquare, Bell, MessageCircle, Users } from 'lucide-react';
 import { useSocket, AppNotification } from '../context/SocketContext';
+import { notificationLink, NOTIFICATION_REF_LABEL } from '../lib/notificationLink';
 import { useChatStore } from '../store/useChatStore';
 import { useNavigate } from 'react-router-dom';
-
-interface GlobalToastProps {
-  /** Nếu truyền vào thì click vào "Mở KH" sẽ dùng callback này (dùng ở Customer page) */
-  onSelectCustomer?: (customerId: string) => void;
-  isAdminPage?: boolean;
-}
 
 const NotifTypeIcon = ({ type }: { type: string }) => {
   if (type === 'mention') {
@@ -113,13 +108,13 @@ const ToastCard = ({
               <Users className="w-3.5 h-3.5" />
               Mở Diễn đàn
             </button>
-          ) : notif.customerId && onOpen ? (
+          ) : notif.refType && onOpen ? (
             <button
               onClick={onOpen}
               className="flex items-center gap-1.5 h-7 px-2.5 bg-brand hover:bg-brand-hover text-white text-[12px] font-medium rounded-control transition active:scale-[0.98] cursor-pointer"
             >
               <ExternalLink className="w-3 h-3" />
-              {notif.customerName ? `KH: ${notif.customerName}` : 'Mở khách hàng'}
+              {NOTIFICATION_REF_LABEL[notif.refType]}
             </button>
           ) : null}
           <button
@@ -151,7 +146,7 @@ const ToastCard = ({
 );
 
 // ─── Main Export ──────────────────────────────────────────────────────────────
-export const GlobalToast: React.FC<GlobalToastProps> = ({ onSelectCustomer, isAdminPage }) => {
+export const GlobalToast: React.FC = () => {
   const { toastNotification, clearToast } = useSocket();
   const navigate = useNavigate();
 
@@ -159,18 +154,11 @@ export const GlobalToast: React.FC<GlobalToastProps> = ({ onSelectCustomer, isAd
 
   if (!toastNotification) return null;
 
+  const link = notificationLink(toastNotification);
   const handleOpen = () => {
-    if (!toastNotification.customerId) return;
+    if (!link) return;
     clearToast();
-    if (onSelectCustomer) {
-      onSelectCustomer(toastNotification.customerId);
-    } else {
-      navigate(
-        isAdminPage
-          ? `/admin/dashboard?customerId=${toastNotification.customerId}`
-          : `/customers?customerId=${toastNotification.customerId}`
-      );
-    }
+    navigate(link);
   };
 
   return (
@@ -184,7 +172,7 @@ export const GlobalToast: React.FC<GlobalToastProps> = ({ onSelectCustomer, isAd
           key={toastNotification.id}
           notif={toastNotification}
           onClose={clearToast}
-          onOpen={toastNotification.customerId ? handleOpen : undefined}
+          onOpen={link ? handleOpen : undefined}
           durationMs={DURATION}
         />
       </div>

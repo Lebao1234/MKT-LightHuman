@@ -1,94 +1,105 @@
-import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { User } from '../types';
+import { logoutSession, refreshSession, setAccessToken, setSessionLostHandler } from '../services/api';
+
+/* ==========================================================================
+   PHIÊN ĐĂNG NHẬP PHÍA TRÌNH DUYỆT
+   --------------------------------------------------------------------------
+   Không còn đọc / ghi token hay hồ sơ người dùng ở localStorage. Khi mở app,
+   gọi /auth/refresh một lần: cookie httpOnly còn hạn thì nhận lại access token
+   + hồ sơ mới nhất từ máy chủ; hết hạn thì về màn đăng nhập.
+   Access token nằm trong services/api.ts (bộ nhớ), không đưa vào React state —
+   nó đổi mỗi 15 phút và không thành phần nào cần render lại vì điều đó.
+   ========================================================================== */
 
 interface AuthContextType {
   user: User | null;
-  token: string | null;
+  /** true trong lúc khôi phục phiên khi mới mở app */
   loading: boolean;
   login: (token: string, userData: User) => void;
-  /** Thay token hiện tại mà không điều hướng — dùng sau khi tự đổi mật khẩu. */
+  /** Thay access token mà không điều hướng — dùng sau khi tự đổi mật khẩu. */
   replaceToken: (token: string) => void;
   logout: () => void;
   updateUser: (userData: Partial<User>) => void;
 }
 
-// Chỉ nhận khi có đủ cả token lẫn user; dữ liệu hỏng (JSON lỗi) coi như chưa đăng nhập.
-function readStoredAuth(): { token: string; user: User } | null {
-  const token = localStorage.getItem('crm_token');
-  const storedUser = localStorage.getItem('crm_user');
-  if (!token || !storedUser) return null;
-  try {
-    return { token, user: JSON.parse(storedUser) as User };
-  } catch {
-    return null;
-  }
-}
+// Khoá của bản CRM cũ: token 7 ngày nằm trên ổ đĩa — dọn đi ở lần mở đầu tiên
+const LEGACY_KEYS = ['crm_token', 'crm_user'];
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Đọc thông tin đăng nhập từ localStorage ngay lúc khởi tạo state (khi reload trang),
-  // không cần effect + một lượt render rỗng trước khi có dữ liệu.
-  const [user, setUser] = useState<User | null>(() => readStoredAuth()?.user ?? null);
-  const [token, setToken] = useState<string | null>(() => readStoredAuth()?.token ?? null);
-  const loading = false;
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
-  // Bọc trong useCallback để tránh tạo hàm mới mỗi render → tránh re-render
-  // toàn bộ cây component dùng useAuth() không cần thiết.
-  const login = useCallback((newToken: string, userData: User) => {
-    localStorage.setItem('crm_token', newToken);
-    localStorage.setItem('crm_user', JSON.stringify(userData));
-    setToken(newToken);
-    setUser(userData);
-    
-    if (userData.role === 'admin' || userData.role === 'ADMIN') {
-      navigate('/admin/dashboard');
-    } else {
-      navigate('/');
+  // Khôi phục phiên từ cookie refresh khi mở app / tải lại trang
+  useEffect(() => {
+    try {
+      LEGACY_KEYS.forEach((k) => localStorage.removeItem(k));
+    } catch {
+      /* chế độ ẩn danh chặn storage: bỏ qua */
     }
+    let cancelled = false;
+    refreshSession().then((session) => {
+      if (cancelled) return;
+      setUser(session?.user ?? null);
+      setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  // Phiên chết giữa chừng (refresh thất bại) -> về màn đăng nhập
+  useEffect(() => {
+    setSessionLostHandler(() => {
+      setAccessToken(null);
+      setUser(null);
+      navigate('/login', { replace: true });
+    });
+    return () => setSessionLostHandler(null);
+  }, [navigate]);
+
+  const login = useCallback((newToken: string, userData: User) => {
+    setAccessToken(newToken);
+    setUser(userData);
+    // Mọi vai trò vào Trang chủ; quản trị người dùng nằm trong menu Cài đặt
+    navigate('/', { replace: true });
   }, [navigate]);
 
   /**
-   * Đổi mật khẩu của chính mình làm vô hiệu mọi token cũ, kể cả token đang
-   * dùng. Máy chủ cấp lại một token mới trong cùng response; đổi chỗ nó ở đây
-   * để người dùng không bị đá về màn hình đăng nhập ngay sau khi thao tác
-   * thành công. Các thiết bị khác vẫn bị đăng xuất, đúng như mong muốn.
+   * Đổi mật khẩu của chính mình thu hồi mọi phiên; máy chủ mở phiên mới cho
+   * thiết bị đang dùng (cookie mới) và trả access token mới trong response.
    */
   const replaceToken = useCallback((newToken: string) => {
-    localStorage.setItem('crm_token', newToken);
-    setToken(newToken);
+    setAccessToken(newToken);
   }, []);
 
   const logout = useCallback(() => {
-    localStorage.removeItem('crm_token');
-    localStorage.removeItem('crm_user');
-    setToken(null);
+    // Xoá phiên ở máy ngay, thu hồi trên máy chủ chạy nền
     setUser(null);
-    navigate('/login');
+    void logoutSession();
+    navigate('/login', { replace: true });
   }, [navigate]);
 
   const updateUser = useCallback((userData: Partial<User>) => {
-    setUser(prev => {
-      if (!prev) return prev;
-      const updatedUser = { ...prev, ...userData };
-      localStorage.setItem('crm_user', JSON.stringify(updatedUser));
-      return updatedUser;
-    });
+    setUser((prev) => (prev ? { ...prev, ...userData } : prev));
   }, []);
 
-  // useMemo tránh tạo object context mới mỗi render khi các giá trị không đổi.
-  // Không có memo này, MỌI component dùng useAuth() bị re-render mỗi lần
-  // AuthProvider render (kể cả khi chỉ loading thay đổi).
   const contextValue = useMemo(
-    () => ({ user, token, loading, login, replaceToken, logout, updateUser }),
-    [user, token, loading, login, replaceToken, logout, updateUser]
+    () => ({ user, loading, login, replaceToken, logout, updateUser }),
+    [user, loading, login, replaceToken, logout, updateUser]
   );
 
   return (
     <AuthContext.Provider value={contextValue}>
-      {!loading && children}
+      {loading ? (
+        <div className="flex min-h-dvh items-center justify-center bg-canvas" role="status" aria-label="Đang khôi phục phiên đăng nhập">
+          <span className="h-6 w-6 animate-spin rounded-full border-2 border-line border-t-brand" />
+        </div>
+      ) : (
+        children
+      )}
     </AuthContext.Provider>
   );
 };

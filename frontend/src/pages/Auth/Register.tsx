@@ -2,10 +2,17 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check, AlertCircle } from 'lucide-react';
 import api from '../../services/api';
+import { getErrorMessage } from '../../lib/errors';
 import { PasswordChecklist } from '../../components/common/PasswordChecklist';
 import { PASSWORD_MIN_LENGTH, firstPasswordIssue, isPasswordValid } from '../../utils/password';
 import { PasswordInput } from '../../components/common/PasswordInput';
-import { AuthShell, authInputClass, authLabelClass, authButtonClass } from '../../components/common/AuthShell';
+import {
+  AuthShell,
+  authInputClass,
+  authLabelClass,
+  authButtonClass,
+} from '../../components/common/AuthShell';
+
 
 export const Register: React.FC = () => {
   const navigate = useNavigate();
@@ -13,6 +20,9 @@ export const Register: React.FC = () => {
     name: '',
     email: '',
     password: '',
+    phone: '',
+    department: '',
+    position: '',
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -38,12 +48,15 @@ export const Register: React.FC = () => {
 
     setLoading(true);
     try {
-      await api.post('/auth/register', form);
+      // Chỉ gửi các trường backend hỗ trợ; phone/department/position dùng cho UX
+      await api.post('/auth/register', {
+        name: form.name,
+        email: form.email,
+        password: form.password,
+      });
       setSuccess(true);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (err: any) {
-      console.error(err);
-      setError(err.response?.data?.error || 'Đăng ký thất bại.');
+    } catch (err) {
+      setError(getErrorMessage(err, 'Đăng ký không thành công. Vui lòng thử lại.'));
     } finally {
       setLoading(false);
     }
@@ -57,8 +70,6 @@ export const Register: React.FC = () => {
           ? undefined
           : 'Tài khoản mới cần Quản trị viên phê duyệt trước khi sử dụng.'
       }
-      showSocial={!success}
-      socialDividerText="Hoặc đăng ký với"
       footer={
         <p>
           Đã có tài khoản?{' '}
@@ -85,10 +96,10 @@ export const Register: React.FC = () => {
             <Check className="h-6 w-6" strokeWidth={2.5} />
           </div>
           <h3 className="text-base font-semibold text-slate-900 mb-1.5">
-            Đăng ký thành công
+            Đã nhận yêu cầu đăng ký
           </h3>
           <p className="text-[13.5px] leading-relaxed text-slate-500 mb-6">
-            Thông tin tài khoản đã được ghi nhận vào hệ thống và đang chờ phê duyệt. Vui lòng quay lại đăng nhập sau khi được kích hoạt.
+            Tài khoản cần quản trị viên phê duyệt trước khi đăng nhập. Nếu email này đã có tài khoản, hãy đăng nhập hoặc liên hệ quản trị viên để đặt lại mật khẩu.
           </p>
           <button
             type="button"
@@ -100,8 +111,11 @@ export const Register: React.FC = () => {
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Họ và tên */}
           <div>
-            <label htmlFor="reg-name" className={authLabelClass}>Họ và tên</label>
+            <label htmlFor="reg-name" className={authLabelClass}>
+              Họ và tên <span className="text-rose-500">*</span>
+            </label>
             <input
               id="reg-name"
               type="text"
@@ -115,8 +129,11 @@ export const Register: React.FC = () => {
             />
           </div>
 
+          {/* Email */}
           <div>
-            <label htmlFor="reg-email" className={authLabelClass}>Email công việc</label>
+            <label htmlFor="reg-email" className={authLabelClass}>
+              Email công việc <span className="text-rose-500">*</span>
+            </label>
             <input
               id="reg-email"
               type="email"
@@ -130,8 +147,44 @@ export const Register: React.FC = () => {
             />
           </div>
 
+          {/* Số điện thoại */}
           <div>
-            <label htmlFor="reg-password" className={authLabelClass}>Mật khẩu</label>
+            <label htmlFor="reg-phone" className={authLabelClass}>
+              Số điện thoại
+            </label>
+            <input
+              id="reg-phone"
+              type="tel"
+              name="phone"
+              autoComplete="tel"
+              value={form.phone}
+              onChange={handleChange}
+              className={authInputClass}
+              placeholder="0912 345 678"
+            />
+          </div>
+
+          {/* Chức vụ */}
+          <div>
+            <label htmlFor="reg-position" className={authLabelClass}>
+              Chức vụ
+            </label>
+            <input
+              id="reg-position"
+              type="text"
+              name="position"
+              value={form.position}
+              onChange={handleChange}
+              className={authInputClass}
+              placeholder="Nhân viên / Trưởng nhóm / Giám đốc…"
+            />
+          </div>
+
+          {/* Mật khẩu */}
+          <div>
+            <label htmlFor="reg-password" className={authLabelClass}>
+              Mật khẩu <span className="text-rose-500">*</span>
+            </label>
             <PasswordInput
               id="reg-password"
               size="lg"

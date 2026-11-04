@@ -1,5 +1,6 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import React, { useState, useEffect, useRef } from 'react';
+import { RESOURCE_CATEGORIES, DEFAULT_RESOURCE_CATEGORY } from '../../constants/resources';
 import {
   X,
   ExternalLink,
@@ -29,15 +30,7 @@ interface ResourceModalProps {
   initialData?: Asset | null;
 }
 
-const CATEGORIES = [
-  'Hợp đồng',
-  'Proposal / Đề xuất',
-  'Báo giá',
-  'Slide năng lực',
-  'Biểu mẫu & Checklist',
-  'Quy trình & Framework',
-  'Khác',
-];
+
 
 const DRIVE_FORMAT_RULES = [
   { pattern: /docs\.google\.com\/document/i, format: 'docs' },
@@ -90,7 +83,7 @@ export const ResourceModal: React.FC<ResourceModalProps> = ({
 
   const [title, setTitle] = useState('');
   const [fileUrl, setFileUrl] = useState('');
-  const [category, setCategory] = useState('Hợp đồng');
+  const [category, setCategory] = useState<string>(DEFAULT_RESOURCE_CATEGORY);
   const [description, setDescription] = useState('');
   const [tagsInput, setTagsInput] = useState('');
   const [format, setFormat] = useState('docs');
@@ -101,7 +94,7 @@ export const ResourceModal: React.FC<ResourceModalProps> = ({
     if (initialData) {
       setTitle(initialData.title || '');
       setFileUrl(initialData.file_url || '');
-      setCategory(initialData.category || 'Hợp đồng');
+      setCategory(initialData.category || DEFAULT_RESOURCE_CATEGORY);
       setDescription(initialData.description || '');
       setTagsInput(Array.isArray(initialData.tags) ? initialData.tags.join(', ') : '');
       setFormat(initialData.format || 'docs');
@@ -110,7 +103,7 @@ export const ResourceModal: React.FC<ResourceModalProps> = ({
     } else {
       setTitle('');
       setFileUrl('');
-      setCategory('Hợp đồng');
+      setCategory(DEFAULT_RESOURCE_CATEGORY);
       setDescription('');
       setTagsInput('');
       setFormat('docs');
@@ -411,13 +404,13 @@ export const ResourceModal: React.FC<ResourceModalProps> = ({
 
           {/* Tên tài liệu */}
           <div className="flex flex-col gap-1.5">
-            <label className={labelCls}>Tên tài liệu / Biểu mẫu *</label>
+            <label className={labelCls}>Tên tài liệu *</label>
             <input
               type="text"
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="VD: Hợp đồng tư vấn chuyển đổi số mẫu 2026"
+              placeholder="VD: Bộ logo LightHuman 2026"
               className={fieldCls}
               autoFocus={Boolean(initialData)}
             />
@@ -432,7 +425,8 @@ export const ResourceModal: React.FC<ResourceModalProps> = ({
                 onChange={(e) => setCategory(e.target.value)}
                 className={fieldCls}
               >
-                {CATEGORIES.map((c) => (
+                {/* Tài liệu cũ mang danh mục ngoài bộ mới: giữ nguyên, không lặng lẽ đổi */}
+                {[...RESOURCE_CATEGORIES, ...(category && !(RESOURCE_CATEGORIES as readonly string[]).includes(category) ? [category] : [])].map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
@@ -466,7 +460,7 @@ export const ResourceModal: React.FC<ResourceModalProps> = ({
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="VD: Dùng để gửi sau buổi khảo sát nhu cầu ban đầu…"
+              placeholder="VD: Dùng cho ảnh bìa bài đăng Facebook, giữ khoảng trống quanh logo…"
               className="w-full rounded-md border border-line-input bg-surface p-2 text-[13px] text-fg placeholder:text-fg-subtle dark:border-line dark:bg-surface focus:border-line-strong focus:outline-none resize-none"
             />
           </div>
@@ -478,7 +472,7 @@ export const ResourceModal: React.FC<ResourceModalProps> = ({
               type="text"
               value={tagsInput}
               onChange={(e) => setTagsInput(e.target.value)}
-              placeholder="VD: Hợp đồng, Chuyển đổi số, Khảo sát"
+              placeholder="VD: logo, màu thương hiệu, thumbnail"
               className={fieldCls}
             />
           </div>

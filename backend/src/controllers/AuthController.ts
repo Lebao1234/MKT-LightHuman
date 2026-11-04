@@ -1,71 +1,54 @@
 import { Request, Response } from 'express';
-import jwt from 'jsonwebtoken';
 import {prisma} from '../config/db';
 import { AuthRequest } from '../middlewares/auth';
 import { MSG } from '../constants/messages';
 import { fakeVerify, hashPassword, verifyPassword } from '../helpers/password';
 import { validBody } from '../middlewares/validate';
 import type { LoginInput, RegisterInput } from '../schemas/auth';
-
-// ─── HELPER: GENERATE JWT TOKEN ───────────────────────────────────────────────
-
 import { formatUserId } from '../helpers/parseId';
+import { endSession, rotateSession, startSession } from '../helpers/session';
+import { HttpError } from '../helpers/http';
 
-// Generate ID theo format TK-001, TK-002, ...
+/** Thông tin người dùng trả về cho frontend sau đăng nhập / làm mới phiên. */
+const publicUserSelect = {
+  id: true, name: true, email: true, role: true, approved: true, avatar_url: true,
+} as const;
 
-export const generateToken = (user: {
-  id:    number;
-  name:  string;
-  email: string;
-  role:  string;
-}): string => {
-  const secret = process.env.JWT_SECRET;
-  if (!secret) throw new Error(MSG.JWT_NOT_CONFIGURED);
+type PublicUserRow = { id: number; name: string | null; email: string | null; role: string; approved: boolean; avatar_url: string | null };
 
-  return jwt.sign(
-    { id: user.id, name: user.name, email: user.email, role: user.role },
-    secret,
-    { expiresIn: '7d' }
-  );
-};
+const toPublicUser = (u: PublicUserRow) => ({
+  id:         u.id,
+  displayId:  formatUserId(u.id),
+  name:       u.name,
+  email:      u.email,
+  role:       u.role,
+  approved:   u.approved,
+  avatar_url: u.avatar_url,
+});
 
 // ─── REGISTER ─────────────────────────────────────────────────────────────────
-
+// Luôn trả CÙNG một câu trả lời, dù email đã có tài khoản hay chưa. Bản cũ báo
+// "Email đã được sử dụng", nên ai cũng dò được email nào đang có tài khoản.
+// Nhánh email trùng vẫn băm mật khẩu để thời gian phản hồi như nhau.
 export const register = async (req: Request, res: Response) => {
-
-  // Dữ liệu đã qua registerSchema: email đã trim + chữ thường, tên đã trim.
-  // Bản cũ đọc thẳng req.body nên phần chuẩn hoá của schema bị bỏ phí.
   const { name, email, password } = validBody<RegisterInput>(req);
 
   try {
-    const existingUser = await prisma.user.findFirst({ where: { email } });
+    const hashedPassword = await hashPassword(password);
+    const existingUser = await prisma.user.findFirst({ where: { email }, select: { id: true } });
 
-    if (existingUser) {
-      return res.status(400).json({ error: MSG.EMAIL_TAKEN });
+    if (!existingUser) {
+      await prisma.user.create({
+        data: {
+          name,
+          email,
+          password: hashedPassword,
+          role: 'user', // luôn là 'user' — admin phải do admin khác cấp
+        },
+      });
     }
 
-    const hashedPassword = await hashPassword(password);
-
-    const newUser = await prisma.user.create({
-      data: {
-        name,
-        email,
-        password: hashedPassword,
-        role: 'user'   // luôn là 'user' — admin phải do superadmin tạo
-      }
-    });
-
-    return res.status(201).json({
-      message: MSG.REGISTER_SUCCESS,
-      user: {
-        id:    newUser.id,
-        displayId: formatUserId(newUser.id),
-        name:  newUser.name,
-        email: newUser.email,
-        role:  newUser.role,
-        avatar_url: newUser.avatar_url
-      }
-    });
+    return res.status(202).json({ message: MSG.REGISTER_RECEIVED });
   } catch (err) {
     console.error('Lỗi đăng ký:', err);
     return res.status(500).json({ error: MSG.SYSTEM_ERROR });
@@ -104,30 +87,36 @@ export const login = async (req: Request, res: Response) => {
       return res.status(403).json({ error: MSG.LOGIN_PENDING });
     }
 
-    // ✅ Dùng generateToken thay vì ký thủ công lại
-    const token = generateToken({
-      id:    user.id,
-      name:  user.name  ?? '',
-      email: user.email ?? '',
-      role:  user.role
-    });
-    return res.json({
-      message: MSG.LOGIN_SUCCESS,
-      token,
-      user: {
-        id:    user.id,
-        displayId: formatUserId(user.id),
-        name:  user.name,
-        email: user.email,
-        role:  user.role,
-        approved: user.approved,
-        avatar_url: user.avatar_url
-      }
-    });
+    // Mở phiên: refresh token vào cookie httpOnly, access token 15 phút trả về body
+    const token = await startSession(req, res, user.id);
+
+    return res.json({ message: MSG.LOGIN_SUCCESS, token, user: toPublicUser(user) });
   } catch (err) {
+    if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
     console.error('Lỗi đăng nhập:', err);
     return res.status(500).json({ error: MSG.SYSTEM_ERROR });
   }
+};
+
+// ─── REFRESH ──────────────────────────────────────────────────────────────────
+// Đổi refresh token (cookie) lấy access token mới, đồng thời xoay vòng cookie.
+// Frontend gọi khi mở app (khôi phục phiên) và khi access token hết hạn.
+export const refresh = async (req: Request, res: Response) => {
+  const result = await rotateSession(req, res);
+  if (result.status === 'retry') return res.status(409).json({ error: 'Phiên vừa được làm mới ở tab khác.', retry: true });
+  if (result.status === 'invalid') return res.status(401).json({ error: MSG.SESSION_EXPIRED });
+
+  const user = await prisma.user.findUnique({ where: { id: result.userId }, select: publicUserSelect });
+  if (!user) return res.status(401).json({ error: MSG.SESSION_EXPIRED });
+
+  return res.json({ token: result.accessToken, user: toPublicUser(user) });
+};
+
+// ─── LOGOUT ───────────────────────────────────────────────────────────────────
+// Thu hồi phiên trên máy chủ (không chỉ xoá ở trình duyệt).
+export const logout = async (req: Request, res: Response) => {
+  await endSession(req, res);
+  return res.status(204).end();
 };
 
 // ─── GET PROFILE (chỉ trả về thông tin của chính mình) ───────────────────────

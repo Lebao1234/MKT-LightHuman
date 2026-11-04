@@ -16,6 +16,8 @@ import { corsOriginHandler, allowedOrigins } from './config/cors';
 import { disconnectRedis } from './config/redis';
 import { uploadErrorResponse } from './middlewares/upload';
 import { HttpError, prismaErrorResponse } from './helpers/http';
+import { HybridRateLimitStore } from './helpers/rateLimitStore';
+import { verifyAccessToken } from './helpers/session';
 
 dotenv.config();
 
@@ -43,7 +45,7 @@ app.use(compression());
 app.use(cors({
   origin: corsOriginHandler,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
   credentials: true
 }));
 app.use(express.json({ limit: '1mb' }));
@@ -58,55 +60,103 @@ app.set('json replacer', (_key: string, value: unknown) => {
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // ─── RATE LIMIT ───────────────────────────────────────────────────────────────
-// Chặn brute-force mật khẩu: 10 lần thử SAI / 15 phút / IP.
-// `skipSuccessfulRequests` khiến đăng nhập đúng không bị tính, nên người dùng
-// bình thường không bao giờ chạm trần.
-const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 10,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  skipSuccessfulRequests: true,
-  message: { error: 'Bạn đã thử đăng nhập quá nhiều lần. Vui lòng đợi 15 phút.' }
-});
+// Mọi limiter dùng HybridRateLimitStore: đếm chung qua Redis khi có REDIS_URL
+// (nhiều instance không nhân hạn mức lên), không có thì đếm trong bộ nhớ.
+// Ai đang gọi: id người dùng đã xác minh chữ ký; chưa đăng nhập thì theo IP.
 
-// Đăng ký thì đếm CẢ lần thành công. Dùng chung cấu hình với đăng nhập là sai:
-// `skipSuccessfulRequests` ở đó nghĩa là một địa chỉ IP tạo được bao nhiêu tài
-// khoản cũng được, miễn là lần nào cũng thành công.
-const registerLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000,
-  limit: 5,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  message: { error: 'Bạn đã tạo quá nhiều tài khoản. Vui lòng thử lại sau.' }
-});
+const ipKey = (req: Request) => ipKeyGenerator(req.ip ?? '');
 
-// Giới hạn chung cho API nghiệp vụ.
-//
-// Đếm theo IP là sai với một công ty: cả văn phòng đi chung một địa chỉ NAT,
-// nên chỉ cần vài người cùng làm việc là tất cả bắt đầu nhận 429 — và biểu
-// hiện ra ngoài y hệt "hệ thống lag". Đếm theo phiên đăng nhập thì hạn mức
-// thuộc về từng người.
-//
-// Middleware này chạy TRƯỚC authenticateToken nên chưa có req.user; băm chính
-// chuỗi token làm khoá là đủ để tách người dùng, và không cần giải mã gì.
-// Request chưa đăng nhập vẫn rơi về khoá theo IP.
-const rateLimitKey = (req: Request): string => {
+/** Khoá theo người dùng thật. Bản cũ băm nguyên chuỗi token làm khoá, nên chỉ
+ *  cần gửi token rác khác nhau là mỗi request một "người" mới — vượt giới hạn
+ *  dễ dàng; và token 15 phút làm mới xong cũng reset bộ đếm. Kiểm chữ ký
+ *  HMAC rất rẻ nên làm ngay ở đây được. */
+const userOrIpKey = (req: Request): string => {
   const header = req.headers['authorization'];
   const token  = typeof header === 'string' ? header.replace(/^Bearer\s+/i, '').trim() : '';
-
-  if (token) return `u:${createHash('sha256').update(token).digest('hex').slice(0, 32)}`;
-  return ipKeyGenerator(req.ip ?? '');
+  if (token) {
+    try {
+      return `u:${verifyAccessToken(token).id}`;
+    } catch {
+      /* token sai -> tính theo IP */
+    }
+  }
+  return ipKey(req);
 };
 
-const apiLimiter = rateLimit({
+const limiter = (name: string, opts: Parameters<typeof rateLimit>[0]) =>
+  rateLimit({
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    store: new HybridRateLimitStore(name),
+    ...opts,
+  });
+
+// Đăng nhập — hai lớp, chỉ đếm lần SAI (skipSuccessfulRequests):
+//  • theo IP: chặn một máy dò nhiều tài khoản. Nới lên 30 vì cả văn phòng đi
+//    chung một IP NAT; 10 như trước thì vài người gõ nhầm là khoá cả công ty.
+//  • theo tài khoản: chặn dò mật khẩu một người từ nhiều IP (botnet) — lớp
+//    theo IP không thấy được kiểu tấn công này.
+const loginIpLimiter = limiter('login-ip', {
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  skipSuccessfulRequests: true,
+  keyGenerator: ipKey,
+  message: { error: 'Có quá nhiều lần đăng nhập sai từ mạng này. Vui lòng đợi 15 phút.' },
+});
+
+const loginAccountLimiter = limiter('login-acct', {
+  windowMs: 15 * 60 * 1000,
+  limit: 8,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    return email ? `acct:${createHash('sha256').update(email).digest('hex').slice(0, 32)}` : ipKey(req);
+  },
+  message: { error: 'Tài khoản này đã nhập sai mật khẩu quá nhiều lần. Vui lòng đợi 15 phút.' },
+});
+
+// Đăng ký đếm CẢ lần thành công (không thì một IP tạo vô hạn tài khoản).
+// 10/giờ thay vì 5: nhân viên mới cùng văn phòng đăng ký trong một buổi.
+const registerLimiter = limiter('register', {
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  keyGenerator: ipKey,
+  message: { error: 'Mạng này đã tạo quá nhiều tài khoản. Vui lòng thử lại sau.' },
+});
+
+// Các route /api/auth còn lại (refresh, logout, profile...) trước đây không có
+// giới hạn nào. Bình thường mỗi người làm mới phiên ~4 lần/giờ mỗi tab.
+const authLimiter = limiter('auth', {
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  keyGenerator: ipKey,
+  message: { error: 'Quá nhiều yêu cầu xác thực. Vui lòng thử lại sau ít phút.' },
+});
+
+// API nghiệp vụ: 300 yêu cầu / phút / người dùng.
+const apiLimiter = limiter('api', {
   windowMs: 60 * 1000,
   limit: 300,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  keyGenerator: rateLimitKey,
-  message: { error: 'Quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.' }
+  keyGenerator: userOrIpKey,
+  message: { error: 'Quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.' },
 });
+
+// Tải tệp: multer giữ cả tệp (tối đa 10MB) trong RAM, nên 300 lần/phút của
+// apiLimiter vẫn đủ để vài người đẩy RAM server lên hàng GB. Hạn riêng, chỉ POST.
+const uploadLimiter = limiter('upload', {
+  windowMs: 10 * 60 * 1000,
+  limit: 40,
+  keyGenerator: userOrIpKey,
+  skip: (req) => req.method !== 'POST',
+  message: { error: 'Bạn tải tệp lên quá nhiều trong thời gian ngắn. Vui lòng đợi vài phút.' },
+});
+const UPLOAD_PATHS = [
+  '/api/assets/upload',
+  '/api/chat/attachments',
+  '/api/note-images',
+  '/api/users/:id/avatar',
+  '/api/posts/:id/documents',
+];
 
 // ─── KHỞI ĐỘNG ────────────────────────────────────────────────────────────────
 const start = async () => {
@@ -116,20 +166,22 @@ const start = async () => {
   // Socket.io
   await initSocket(server);
 
-  // Nhắc trước giờ họp / giờ làm việc
+  // Nhắc trước giờ bắt đầu công việc
   startTaskReminderJob();
 
   // Routes
-  app.use('/api/auth/login',    loginLimiter);
+  app.use('/api/auth', authLimiter);
+  app.use('/api/auth/login',    loginIpLimiter, loginAccountLimiter);
   app.use('/api/auth/register', registerLimiter);
   app.use('/api/auth', authRoute);
+  app.use(UPLOAD_PATHS, uploadLimiter);
   app.use('/api', apiLimiter, apiRoute);
 
   // Health check
   app.get('/', (req, res) => {
     res.json({
       status:  'online',
-      message: 'CRM + Chat Internal API Server is running smoothly!'
+      message: 'LightHuman API đang hoạt động.'
     });
   });
 

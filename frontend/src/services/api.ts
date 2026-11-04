@@ -1,39 +1,123 @@
-import axios from 'axios';
+import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
+import type { User } from '../types';
+
+/* ==========================================================================
+   AXIOS CLIENT DUY NHẤT CỦA ỨNG DỤNG
+   --------------------------------------------------------------------------
+   Phiên đăng nhập gồm hai phần (xem backend/src/helpers/session.ts):
+   • Access token 15 phút — CHỈ giữ trong biến bộ nhớ dưới đây. Không ghi vào
+     localStorage nữa: script lạ chạy được trên trang (XSS) không đọc lại được
+     token từ ổ đĩa, và token tự mất khi đóng tab.
+   • Refresh token — cookie httpOnly do máy chủ đặt, JS không đọc được. Trình
+     duyệt tự gửi nó tới /api/auth/refresh (cần withCredentials).
+
+   Hết hạn access token -> interceptor tự làm mới một lần rồi gửi lại request.
+   ========================================================================== */
 
 // Đọc API URL từ biến môi trường của Vite hoặc fallback về localhost:5000
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
+// Header bắt buộc cho /auth/refresh và /auth/logout (chống CSRF, xem middlewares/csrf.ts)
+const COMMON_HEADERS = { 'X-Requested-With': 'XMLHttpRequest' };
+
+let accessToken: string | null = null;
+export const getAccessToken = () => accessToken;
+export const setAccessToken = (token: string | null) => { accessToken = token; };
+
+// AuthContext đăng ký hàm này để đưa người dùng về màn đăng nhập khi phiên chết
+let onSessionLost: (() => void) | null = null;
+export const setSessionLostHandler = (fn: (() => void) | null) => { onSessionLost = fn; };
+
 const api = axios.create({
   baseURL: API_URL,
-  headers: {
-    'Content-Type': 'application/json'
-  }
+  withCredentials: true,
+  headers: { 'Content-Type': 'application/json', ...COMMON_HEADERS },
 });
 
-// Interceptor tự động gắn JWT Token vào Authorization Header
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('crm_token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
-  }
-);
+// ─── LÀM MỚI PHIÊN ────────────────────────────────────────────────────────────
 
-// Interceptor tự động xử lý khi Token hết hạn hoặc không hợp lệ (401)
+export interface SessionPayload {
+  token: string;
+  user: User;
+}
+
+const callRefresh = async (): Promise<SessionPayload | null> => {
+  // Dùng axios thuần (không qua interceptor của `api`) để không tự gọi lại chính mình
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const res = await axios.post<SessionPayload>(`${API_URL}/auth/refresh`, null, {
+        withCredentials: true,
+        headers: COMMON_HEADERS,
+      });
+      accessToken = res.data.token;
+      return res.data;
+    } catch (err) {
+      // 409: tab khác vừa xoay cookie — cookie mới đã về, thử lại một lần
+      if (err instanceof AxiosError && err.response?.status === 409 && attempt === 0) {
+        await new Promise((r) => setTimeout(r, 250));
+        continue;
+      }
+      accessToken = null;
+      return null;
+    }
+  }
+  return null;
+};
+
+let inflight: Promise<SessionPayload | null> | null = null;
+
+/**
+ * Đổi cookie refresh lấy access token mới. Gom mọi lời gọi đồng thời trong
+ * một tab thành một request, và xếp hàng giữa các tab bằng Web Locks (nếu
+ * trình duyệt có) để hai tab không cùng xoay một cookie.
+ */
+export const refreshSession = (): Promise<SessionPayload | null> => {
+  if (!inflight) {
+    const run = () => callRefresh();
+    const locked: Promise<SessionPayload | null> =
+      typeof navigator !== 'undefined' && navigator.locks
+        ? (async () => await navigator.locks.request('lh-session-refresh', run))()
+        : run();
+    inflight = locked.finally(() => { inflight = null; });
+  }
+  return inflight;
+};
+
+/** Thu hồi phiên trên máy chủ. Lỗi mạng cũng không chặn việc đăng xuất ở máy. */
+export const logoutSession = async () => {
+  try {
+    await axios.post(`${API_URL}/auth/logout`, null, { withCredentials: true, headers: COMMON_HEADERS });
+  } catch {
+    /* vẫn xoá phiên phía trình duyệt */
+  } finally {
+    accessToken = null;
+  }
+};
+
+// ─── INTERCEPTOR ──────────────────────────────────────────────────────────────
+
+api.interceptors.request.use((config) => {
+  if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
+  return config;
+});
+
+type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean };
+
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem('crm_token');
-      // Tránh lặp vô hạn nếu đang ở chính trang login
-      if (!window.location.pathname.includes('/login')) {
-        window.location.href = '/login';
+  async (error: AxiosError) => {
+    const config = error.config as RetriableConfig | undefined;
+    const url = config?.url ?? '';
+    const isAuthCall = /\/auth\/(login|register|refresh|logout)/.test(url);
+
+    if (error.response?.status === 401 && config && !config._retried && !isAuthCall) {
+      config._retried = true;
+      const session = await refreshSession();
+      if (session) {
+        config.headers.Authorization = `Bearer ${session.token}`;
+        return api(config);
       }
+      onSessionLost?.();
     }
     return Promise.reject(error);
   }

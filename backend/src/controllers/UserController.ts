@@ -6,7 +6,7 @@ import { supabase } from '../config/supabase';
 import { cleanFileNameForStorage } from '../helpers/fileUtils';
 import { invalidateUserStatus } from '../helpers/userStatusCache';
 import { hashPassword, verifyPassword } from '../helpers/password';
-import { generateToken } from './AuthController';
+import { revokeAllSessions, startSession } from '../helpers/session';
 import { USER_SAFE_SELECT } from '../helpers/userSelect';
 import { Prisma } from '@prisma/client';
 import { validBody } from '../middlewares/validate';
@@ -55,7 +55,7 @@ export const createUser = async (req: Request, res: Response) => {
         name: name || '',
         email,
         password: hashedPassword,
-        role: role === 'admin' ? 'admin' : 'user',
+        role: role ?? 'user',
         approved: approved !== undefined ? Boolean(approved) : false
       },
       select: USER_SAFE_SELECT,
@@ -184,7 +184,10 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
     invalidateUserStatus(parsedId);
 
     // Thu hồi duyệt thì cắt luôn phiên chat đang mở
-    if (approved === false && updatedUser.role !== 'admin') disconnectUserSockets(parsedId);
+    if (approved === false && updatedUser.role !== 'admin') {
+      disconnectUserSockets(parsedId);
+      await revokeAllSessions(parsedId);
+    }
 
     return res.json({ ...updatedUser, displayId: formatUserId(updatedUser.id) });
   } catch (err) {
@@ -220,6 +223,7 @@ export const deleteUser = async (req: AuthRequest, res: Response) => {
     });
     invalidateUserStatus(parsedId);
     disconnectUserSockets(parsedId);
+    await revokeAllSessions(parsedId);
 
     return res.json({ message: 'Xóa người dùng thành công.' });
   } catch (err) {
@@ -377,13 +381,12 @@ export const resetPassword = async (req: AuthRequest, res: Response) => {
     // mà chính người dùng đang cầm. Nếu họ tự đổi mật khẩu của mình thì cấp
     // luôn token mới, để thao tác đổi mật khẩu không tự đá họ ra màn hình đăng
     // nhập. Các thiết bị khác vẫn bị đăng xuất, đúng như mong muốn.
+    // Thu hồi mọi phiên (refresh token) của người này trên máy chủ
+    await revokeAllSessions(parsedId);
+
     if (isSelf) {
-      const token = generateToken({
-        id:    user.id,
-        name:  user.name  ?? '',
-        email: user.email ?? '',
-        role:  user.role,
-      });
+      // Mở phiên mới cho thiết bị đang dùng: cookie mới + access token mới
+      const token = await startSession(req, res, user.id);
 
       return res.json({
         message: 'Đã đổi mật khẩu thành công. Các thiết bị khác đã được đăng xuất.',

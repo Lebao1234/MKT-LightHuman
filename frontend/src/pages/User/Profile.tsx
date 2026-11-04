@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { roleLabel } from '../../constants/roles';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
 import { User, Mail, Shield, Save, Key, Camera, Info, Loader2 } from 'lucide-react';
@@ -124,7 +125,7 @@ const ProfilePage: React.FC = () => {
   };
 
   return (
-    <AppLayout isAdminPage={user?.role === 'admin'}>
+    <AppLayout>
       <div className="max-w-5xl mx-auto space-y-6">
         <div className="mb-2">
           <h1 className="text-2xl font-bold text-fg dark:text-fg tracking-tight">Hồ sơ của bạn</h1>
@@ -162,7 +163,7 @@ const ProfilePage: React.FC = () => {
               <h2 className="text-lg font-bold text-fg dark:text-fg mt-5">{user?.name}</h2>
               <div className="flex items-center gap-2 text-xs text-brand font-semibold mt-2 px-3 py-1 bg-brand/10 rounded-full border border-brand/20">
                 <Shield className="w-3.5 h-3.5" />
-                {user?.role === 'admin' ? 'Quản trị viên' : 'Nhân viên'}
+                {roleLabel(user?.role)}
               </div>
             </div>
           </div>

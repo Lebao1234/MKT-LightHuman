@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isManagerRole } from '../../constants/roles';
 import { Link } from 'react-router-dom';
 import { ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
@@ -18,8 +19,7 @@ const ChannelsPage: React.FC = () => {
   const remove = useDeleteChannel();
   const [editing, setEditing] = useState<Channel | null | 'new'>(null);
 
-  const isAdmin = user?.role?.toLowerCase() === 'admin';
-  const canEdit = (c: Channel) => isAdmin || c.owner_id === user?.id;
+  const canEdit = (c: Channel) => isManagerRole(user?.role) || c.owner_id === user?.id;
 
   return (
     <AppLayout>
@@ -39,7 +39,7 @@ const ChannelsPage: React.FC = () => {
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {channels.map((c) => (
-              <article key={c.id} className={`flex flex-col rounded-card border border-line bg-surface p-5 shadow-card ${c.is_active ? '' : 'opacity-60'}`}>
+              <article key={c.id} className={`flex flex-col rounded-card border border-line bg-surface p-5 shadow-card transition hover:-translate-y-0.5 hover:border-line-strong motion-reduce:hover:translate-y-0 ${c.is_active ? '' : 'opacity-60 hover:opacity-90'}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <span className="text-xs font-medium text-fg-subtle">{PLATFORM_LABEL[c.platform]}</span>

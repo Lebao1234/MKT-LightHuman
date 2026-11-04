@@ -119,3 +119,10 @@ export const disconnectRedis = async (): Promise<void> => {
   pubClient = null;
   subClient = null;
 };
+
+/**
+ * Client Redis dùng chung cho lệnh thường (bộ đếm rate limit...). Dùng lại
+ * pubClient của Socket.io adapter — client publish không ở chế độ subscribe
+ * nên chạy lệnh thường được. Null khi chưa cấu hình hoặc mất kết nối.
+ */
+export const getSharedRedis = (): RedisClientType | null => (pubClient?.isOpen ? pubClient : null);

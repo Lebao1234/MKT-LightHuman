@@ -79,7 +79,7 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({ isSubmitting, onChange
           <span>Bảo mật tài khoản</span>
         </div>
         <div className="text-[11px] text-fg-faint">
-          Đổi mật khẩu định kỳ để bảo vệ dữ liệu khách hàng và thông tin kinh doanh
+          Đổi mật khẩu định kỳ để bảo vệ dữ liệu truyền thông và thông tin nội bộ
         </div>
       </div>
 

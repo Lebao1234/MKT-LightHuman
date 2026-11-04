@@ -1,37 +1,13 @@
-export interface NoteWriter {
-  id: string;
-  name: string;
-}
-
-export interface NoteResponse {
-  id: number;
-  content: string;
-  created_at: string;
-  writer: NoteWriter;
-}
-
-export interface FrontendNoteResponse {
-  id: number;
-  content: string;
-  created_at: string;
-  customer_id: number;
-  writer: NoteWriter;
-}
-
 export interface ChecklistItem {
   id: string;
   text: string;
   done: boolean;
 }
 
-export interface CustomerOption {
-  id: number;
-  name: string | null;
-  phone_number: string | null;
-}
-
 /**
- * Ghi chú cá nhân / công việc trong hệ thống Notes
+ * Ghi chú cá nhân (trang Ghi chú) — lưu cục bộ trên trình duyệt.
+ * Có thể gắn với một bài đăng hoặc chiến dịch và đẩy nội dung sang
+ * dòng thời gian ghi chú của đối tượng đó.
  */
 export interface Note {
   id: string;
@@ -40,22 +16,10 @@ export interface Note {
   imageUrl?: string;
   checklist?: ChecklistItem[];
   labels: string[];
-  customer_id?: number | null;
-  customerName?: string | null;
+  /** `post:12` | `campaign:3` — xem components/common/TargetOptions */
+  target?: string | null;
+  targetName?: string | null;
   isSyncedToExchange?: boolean;
   archived?: boolean;
-  createdAt: string;
-}
-
-/**
- * Ghi chú trao đổi gắn với khách hàng trong CRM Timeline (Customer Exchange)
- */
-export interface CustomerExchangeNote {
-  id?: string;
-  _id?: string;
-  customerId: string;
-  authorId: string;
-  authorName: string;
-  content: string;
   createdAt: string;
 }

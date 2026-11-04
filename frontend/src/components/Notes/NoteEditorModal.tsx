@@ -1,8 +1,10 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Check, Trash2, ImagePlus, Upload, Loader2, Link2 } from 'lucide-react';
-import { LABELS } from '../../constants/notes';
-import type { Note, ChecklistItem, CustomerOption } from '../../types';
+import { LABELS, DEFAULT_LABEL } from '../../constants/notes';
+import type { Note, ChecklistItem } from '../../types';
+import { TargetOptions } from '../common/TargetOptions';
+import { useTargetName } from '../../lib/target';
 import { uploadNoteImage, discardNoteImage } from '../../services/noteImages';
 import { getErrorMessage } from '../../lib/errors';
 import { confirmDialog } from '../../lib/notify';
@@ -10,14 +12,13 @@ import { confirmDialog } from '../../lib/notify';
 interface NoteEditorModalProps {
   isOpen: boolean;
   note: Note | null;
-  customers: CustomerOption[];
   onClose: () => void;
   onSave: (data: {
     title: string;
     content?: string;
     imageUrl?: string;
-    customer_id?: number | null;
-    customerName?: string | null;
+    target?: string | null;
+    targetName?: string | null;
     labels: string[];
     checklist?: ChecklistItem[];
   }) => void;
@@ -35,7 +36,6 @@ const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif
 export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   isOpen,
   note,
-  customers,
   onClose,
   onSave,
   onDelete,
@@ -43,7 +43,8 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   const [formTitle, setFormTitle] = useState('');
   const [formContent, setFormContent] = useState('');
   const [formImageUrl, setFormImageUrl] = useState('');
-  const [formCustomerId, setFormCustomerId] = useState<number | ''>('');
+  const [formTarget, setFormTarget] = useState('');
+  const targetName = useTargetName();
   const [formLabels, setFormLabels] = useState<string[]>([]);
   const [formChecklist, setFormChecklist] = useState<ChecklistItem[]>([]);
   const [newChecklistText, setNewChecklistText] = useState('');
@@ -65,15 +66,15 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
         setFormTitle(note.title);
         setFormContent(note.content || '');
         setFormImageUrl(note.imageUrl || '');
-        setFormCustomerId(note.customer_id || '');
+        setFormTarget(note.target || '');
         setFormLabels(note.labels || []);
         setFormChecklist(note.checklist || []);
       } else {
         setFormTitle('');
         setFormContent('');
         setFormImageUrl('');
-        setFormCustomerId('');
-        setFormLabels(['Tư vấn']);
+        setFormTarget('');
+        setFormLabels([DEFAULT_LABEL]);
         setFormChecklist([]);
       }
       setNewChecklistText('');
@@ -197,7 +198,6 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
     // Lưu lúc ảnh đang tải lên thì ghi chú giữ ảnh cũ và ảnh mới mất không báo.
     if (!formTitle.trim() || isUploadingImage) return;
 
-    const matchedCust = customers.find((c) => c.id === Number(formCustomerId));
     const finalImageUrl = formImageUrl.trim();
     discardSessionUploads(finalImageUrl);
     // Ảnh cũ của ghi chú bị thay hoặc gỡ: không còn ghi chú nào dùng nó.
@@ -207,8 +207,9 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
       title: formTitle.trim(),
       content: formContent.trim() || undefined,
       imageUrl: finalImageUrl || undefined,
-      customer_id: formCustomerId ? Number(formCustomerId) : null,
-      customerName: matchedCust?.name || null,
+      target: formTarget || null,
+      // Giữ tên cũ nếu danh sách chưa tải xong, để thẻ ghi chú không mất nhãn
+      targetName: formTarget ? targetName(formTarget) ?? (formTarget === note?.target ? note?.targetName ?? null : null) : null,
       labels: formLabels,
       checklist: formChecklist.length > 0 ? formChecklist : undefined,
     });
@@ -256,25 +257,20 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               required
               value={formTitle}
               onChange={(e) => setFormTitle(e.target.value)}
-              placeholder="VD: Biên bản làm việc khảo sát CRM"
+              placeholder="VD: Ý tưởng video tuần này"
               className={fieldCls}
               autoFocus
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className={labelCls}>Khách hàng liên quan</label>
+            <label className={labelCls}>Gắn với bài đăng / chiến dịch</label>
             <select
-              value={formCustomerId}
-              onChange={(e) => setFormCustomerId(e.target.value ? Number(e.target.value) : '')}
-              className={fieldCls}
+              value={formTarget}
+              onChange={(e) => setFormTarget(e.target.value)}
+              className={`${fieldCls} cursor-pointer hover:border-line-strong`}
             >
-              <option value="">-- Ghi chú nội bộ chung (Không gắn KH) --</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name || `Khách hàng #${c.id}`} {c.phone_number ? `(${c.phone_number})` : ''}
-                </option>
-              ))}
+              <TargetOptions emptyLabel="-- Ghi chú riêng (không gắn) --" />
             </select>
           </div>
 
@@ -284,7 +280,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               rows={3}
               value={formContent}
               onChange={(e) => setFormContent(e.target.value)}
-              placeholder="Nội dung thảo luận, thỏa thuận, khảo sát…"
+              placeholder="Ý tưởng, kịch bản, việc cần nhớ…"
               className="w-full rounded-md border border-line-input bg-surface p-2.5 text-[13px] text-fg dark:border-line dark:bg-surface focus:border-line-strong focus:outline-none resize-none"
             />
           </div>
@@ -347,7 +343,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                     className={`h-7 rounded-md border px-2.5 text-xs font-medium transition cursor-pointer flex items-center gap-1 ${
                       isSelected
                         ? 'border-line-strong bg-raised font-medium text-fg dark:border-line-input dark:bg-raised'
-                        : 'border-line bg-surface text-fg-muted dark:border-line dark:bg-surface'
+                        : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg dark:border-line dark:bg-surface'
                     }`}
                   >
                     <span>{name}</span>

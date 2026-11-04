@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient, queryOptions } from '@tanstack/react-query';
 import api from '../services/api';
-import { Task, TaskSummary, TaskStatus, TaskType } from '../types/task';
+import { Task, TaskSummary, TaskStatus, TaskType, TaskView } from '../types/task';
 
 export type TaskScope = 'today' | 'upcoming' | 'overdue' | 'all';
 
@@ -13,33 +13,35 @@ interface TaskFilters {
   to?: string;
   post_id?: number;
   campaign_id?: number;
+  /** Mặc định 200; backend cho tối đa 500 (dùng cho trang báo cáo) */
+  limit?: number;
+  /** Mặc định 'mine' (việc tôi phải làm) */
+  view?: TaskView;
+  /** Lọc theo người thực hiện — chỉ có tác dụng với view 'team' */
+  assignee_id?: number;
 }
 
 const buildQuery = (f: TaskFilters): string => {
   const qs = new URLSearchParams();
   qs.append('scope', f.scope);
-  qs.append('limit', '200');
+  qs.append('limit', String(f.limit ?? 200));
   if (f.status) qs.append('status', f.status);
   if (f.type)   qs.append('type', f.type);
   if (f.from)   qs.append('from', f.from);
   if (f.to)     qs.append('to', f.to);
   if (f.post_id)     qs.append('post_id', String(f.post_id));
   if (f.campaign_id) qs.append('campaign_id', String(f.campaign_id));
+  if (f.view)        qs.append('view', f.view);
+  if (f.assignee_id) qs.append('assignee_id', String(f.assignee_id));
   return qs.toString();
 };
 
-export const useTasks = (initial: TaskFilters = { scope: 'all' }) => {
-  const [filters, setFilters] = useState<TaskFilters>(initial);
+/**
+ * Thêm / sửa / xoá công việc. Tách khỏi `useTasks` để các trang con chỉ cần
+ * mở form (khung chung TasksShell) không phải kéo theo một truy vấn danh sách.
+ */
+export const useTaskMutations = () => {
   const queryClient = useQueryClient();
-
-  const { data, isLoading, refetch } = useQuery({
-    queryKey: ['tasks', filters],
-    queryFn: async () => {
-      const res = await api.get(`/tasks?${buildQuery(filters)}`);
-      return (res.data?.data ?? []) as Task[];
-    },
-    placeholderData: keepPreviousData,
-  });
 
   // Mọi thao tác ghi đều làm mới cả danh sách lẫn khối "Hôm nay" ở trang chủ,
   // nếu không hai chỗ sẽ hiển thị lệch nhau.
@@ -64,7 +66,32 @@ export const useTasks = (initial: TaskFilters = { scope: 'all' }) => {
     onSuccess: invalidate,
   });
 
-  return { tasks: data ?? [], loading: isLoading, filters, setFilters, refetch, createTask, updateTask, deleteTask };
+  return { createTask, updateTask, deleteTask };
+};
+
+/**
+ * Danh sách việc theo đúng bộ lọc truyền vào (không giữ state riêng). Dùng khi
+ * bộ lọc đến từ props — vd. lịch tháng: đổi tháng là đổi from/to.
+ */
+export const useTaskList = (filters: TaskFilters) => {
+  const { data, isLoading, refetch } = useQuery({
+    queryKey: ['tasks', filters],
+    queryFn: async () => {
+      const res = await api.get(`/tasks?${buildQuery(filters)}`);
+      return (res.data?.data ?? []) as Task[];
+    },
+    placeholderData: keepPreviousData,
+  });
+  return { tasks: data ?? [], loading: isLoading, refetch };
+};
+
+/** Danh sách việc kèm state bộ lọc do trang tự điều khiển. */
+export const useTasks = (initial: TaskFilters = { scope: 'all' }) => {
+  const [filters, setFilters] = useState<TaskFilters>(initial);
+  const { createTask, updateTask, deleteTask } = useTaskMutations();
+  const { tasks, loading, refetch } = useTaskList(filters);
+
+  return { tasks, loading, filters, setFilters, refetch, createTask, updateTask, deleteTask };
 };
 
 export const taskSummaryQuery = queryOptions({

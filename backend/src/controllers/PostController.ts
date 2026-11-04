@@ -13,7 +13,7 @@ import {
   assertCanEditPost,
   assertRefsExist,
   canEditPostRecord,
-  isAdminOrOwner,
+  isManagerOrOwner,
 } from '../helpers/permissions';
 import { USER_MINIMAL_SELECT, USER_SUMMARY_SELECT } from '../helpers/userSelect';
 import { Notification } from '../models/Notification';
@@ -48,7 +48,7 @@ const present = (post: PostWithList, user: { id: number; role: string }) => {
     tags:          tags.map((t) => t.tag),
     latest_metric: metrics[0] ?? null,
     can_edit:      canEditPostRecord(user, post),
-    can_delete:    isAdminOrOwner(user, post.owner_id),
+    can_delete:    isManagerOrOwner(user, post.owner_id),
   };
 };
 

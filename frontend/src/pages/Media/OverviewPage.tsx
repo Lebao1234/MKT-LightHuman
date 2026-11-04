@@ -58,7 +58,7 @@ const bucketLabel = (key: string, unit: MediaOverview['period']['unit']) => {
 };
 
 const KpiCard: React.FC<{ title: string; value: number | null; change?: number | null; note?: React.ReactNode; idx: number }> = ({ title, value, change, note, idx }) => (
-  <div className="flex flex-col rounded-card border border-line bg-surface p-5 shadow-card">
+  <div className="flex flex-col rounded-card border border-line bg-surface p-5 shadow-card transition hover:-translate-y-0.5 hover:border-line-strong motion-reduce:hover:translate-y-0">
     <span className="text-sm text-fg-subtle">{title}</span>
     <span className="tnum mt-2 text-kpi font-semibold text-fg">
       {value === null ? '—' : <AnimatedCounter value={value} decimals={0} duration={800 + idx * 100} />}

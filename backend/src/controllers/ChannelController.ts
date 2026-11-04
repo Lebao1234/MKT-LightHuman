@@ -5,7 +5,7 @@ import { validBody, validQuery } from '../middlewares/validate';
 import { prisma } from '../config/db';
 import { parseId } from '../helpers/parseId';
 import { badRequest, forbidden, notFound } from '../helpers/http';
-import { assertCanEditChannel, isAdmin } from '../helpers/permissions';
+import { assertCanEditChannel, isManager } from '../helpers/permissions';
 import { USER_SUMMARY_SELECT } from '../helpers/userSelect';
 import type { CreateChannelInput, ListChannelsQuery, UpdateChannelInput } from '../schemas/media';
 
@@ -26,8 +26,8 @@ const requireId = (raw: string) => {
 // người khác thì bị chặn, gửi của chính mình thì coi như không đổi.
 const resolveOwner = async (user: { id: number; role: string }, ownerId: number | null | undefined) => {
   if (ownerId === undefined) return undefined;
-  if (ownerId !== null && ownerId !== user.id && !isAdmin(user)) {
-    throw forbidden('Chỉ quản trị viên được giao kênh cho người khác.');
+  if (ownerId !== null && ownerId !== user.id && !isManager(user)) {
+    throw forbidden('Chỉ quản lý được giao kênh cho người khác.');
   }
   if (ownerId !== null) {
     const exists = await prisma.user.findUnique({ where: { id: ownerId }, select: { id: true } });

@@ -1,16 +1,10 @@
-import React, { useMemo, useState } from 'react';
-import { AppLayout } from '../../components/Layout/AppLayout';
+import React, { useMemo } from 'react';
+import { TaskViewControl } from './TaskViewControl';
 import { useTasks, TaskScope } from '../../hooks/useTasks';
-import {
-  Task, TaskType, TaskStatus,
-  TASK_TYPE_LABEL, TASK_STATUS_LABEL, TASK_STATUS_COLOR, TASK_PRIORITY_LABEL,
-} from '../../types/task';
-import { TaskFormModal } from './TaskFormModal';
-import { TaskCalendar } from './TaskCalendar';
-import { formatDate, formatTimeRange, isOverdue } from '../../utils/datetime';
-import { Plus, Check, Trash2, CalendarDays, List, MapPin } from 'lucide-react';
-import { confirmDialog } from '../../lib/notify';
-import { StatusBadge } from '../../components/common/StatusBadge';
+import { TaskType, TaskStatus, TASK_TYPE_LABEL, TASK_STATUS_LABEL } from '../../types/task';
+import { toolbarSelect } from '../../components/common/ui';
+import { TasksShell } from './TasksShell';
+import { TaskListBox } from './TaskRow';
 
 const SCOPES: { value: TaskScope; label: string }[] = [
   { value: 'all',      label: 'Tất cả' },
@@ -19,218 +13,77 @@ const SCOPES: { value: TaskScope; label: string }[] = [
   { value: 'overdue',  label: 'Quá hạn' },
 ];
 
+/** /tasks — toàn bộ công việc, lọc theo khoảng thời gian, loại và trạng thái. */
 export const TasksPage: React.FC = () => {
-  const [view, setView] = useState<'list' | 'calendar'>('list');
-  const [editing, setEditing] = useState<Task | null>(null);
-  const [isFormOpen, setIsFormOpen] = useState(false);
-
-  const { tasks, loading, filters, setFilters, createTask, updateTask, deleteTask } =
-    useTasks({ scope: 'all' });
+  const { tasks, loading, filters, setFilters } = useTasks({ scope: 'all', view: 'mine' });
 
   const openCount = useMemo(
     () => tasks.filter((t) => t.status === 'TODO' || t.status === 'IN_PROGRESS').length,
     [tasks]
   );
 
-  const handleToggleDone = (task: Task) =>
-    updateTask.mutate({ id: task.id, status: task.status === 'DONE' ? 'TODO' : 'DONE' });
-
-  const handleDelete = async (task: Task) => {
-    if (!(await confirmDialog({ title: `Xoá công việc "${task.title}"?`, danger: true }))) return;
-    deleteTask.mutate(task.id);
-  };
-
-  const openCreate = () => { setEditing(null); setIsFormOpen(true); };
-  const openEdit   = (t: Task) => { setEditing(t); setIsFormOpen(true); };
-
   return (
-    <AppLayout>
-      <div className="flex flex-col gap-3.5">
+    <TasksShell
+      title="Danh sách công việc"
+      description={loading ? 'Đang tải…' : `${tasks.length} việc · ${openCount} chưa hoàn thành`}
+    >
+      {({ openEdit }) => (
+        <>
+          <TaskViewControl
+            view={filters.view ?? 'mine'}
+            onViewChange={(view) => setFilters({ ...filters, view, assignee_id: undefined })}
+            assigneeId={filters.assignee_id}
+            onAssigneeChange={(assignee_id) => setFilters({ ...filters, assignee_id })}
+          />
 
-        {/* Tiêu đề + hành động chính */}
-        <div className="flex items-end gap-4">
-          <div className="flex flex-col gap-0.5">
-            <h1 className="text-[19px] font-semibold tracking-[-0.01em]">Công việc</h1>
-            <p className="text-xs text-fg-subtle">
-              {loading ? 'Đang tải…' : `${openCount} việc chưa hoàn thành`}
-            </p>
-          </div>
-
-          <div className="ml-auto flex items-center gap-2">
-            <div className="flex h-[30px] items-stretch rounded-md border border-line bg-raised p-0.5 dark:border-line dark:bg-panel">
+          <div className="flex flex-wrap items-center gap-2">
+            {SCOPES.map((s) => (
               <button
-                onClick={() => setView('list')}
-                className={`flex items-center gap-1.5 rounded px-2.5 text-xs transition ${
-                  view === 'list'
-                    ? 'border border-line-strong bg-surface font-medium dark:border-line-input dark:bg-surface'
-                    : 'text-fg-subtle'
+                key={s.value}
+                type="button"
+                onClick={() => setFilters({ ...filters, scope: s.value })}
+                aria-pressed={filters.scope === s.value}
+                className={`h-8 cursor-pointer rounded-control border px-3 text-xs transition ${
+                  filters.scope === s.value
+                    ? 'border-line-strong bg-raised font-medium text-fg'
+                    : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
                 }`}
               >
-                <List className="h-3.5 w-3.5" /> Danh sách
+                {s.label}
               </button>
-              <button
-                onClick={() => setView('calendar')}
-                className={`flex items-center gap-1.5 rounded px-2.5 text-xs transition ${
-                  view === 'calendar'
-                    ? 'border border-line-strong bg-surface font-medium dark:border-line-input dark:bg-surface'
-                    : 'text-fg-subtle'
-                }`}
-              >
-                <CalendarDays className="h-3.5 w-3.5" /> Lịch
-              </button>
-            </div>
+            ))}
 
-            <button
-              onClick={openCreate}
-              className="flex h-[30px] items-center gap-1.5 rounded-md bg-brand px-3 text-xs font-medium text-white transition hover:bg-brand-hover"
+            <div className="mx-1 h-4 w-px bg-line" />
+
+            <select
+              value={filters.type ?? ''}
+              onChange={(e) => setFilters({ ...filters, type: e.target.value as TaskType | '' })}
+              className={toolbarSelect}
+              aria-label="Lọc theo loại"
             >
-              <Plus className="h-3.5 w-3.5" strokeWidth={2.1} /> Thêm công việc
-            </button>
-          </div>
-        </div>
-
-        {view === 'list' ? (
-          <>
-            {/* Bộ lọc */}
-            <div className="flex flex-wrap items-center gap-2">
-              {SCOPES.map((s) => (
-                <button
-                  key={s.value}
-                  onClick={() => setFilters({ ...filters, scope: s.value })}
-                  className={`h-[30px] rounded-md border px-2.5 text-xs transition ${
-                    filters.scope === s.value
-                      ? 'border-line-strong bg-raised font-medium dark:border-line-input dark:bg-raised'
-                      : 'border-line bg-surface text-fg-muted dark:border-line dark:bg-surface'
-                  }`}
-                >
-                  {s.label}
-                </button>
+              <option value="">Mọi loại</option>
+              {(Object.keys(TASK_TYPE_LABEL) as TaskType[]).map((t) => (
+                <option key={t} value={t}>{TASK_TYPE_LABEL[t]}</option>
               ))}
+            </select>
 
-              <div className="mx-1 h-4 w-px bg-line dark:bg-line" />
+            <select
+              value={filters.status ?? ''}
+              onChange={(e) => setFilters({ ...filters, status: e.target.value as TaskStatus | '' })}
+              className={toolbarSelect}
+              aria-label="Lọc theo trạng thái"
+            >
+              <option value="">Mọi trạng thái</option>
+              {(Object.keys(TASK_STATUS_LABEL) as TaskStatus[]).map((t) => (
+                <option key={t} value={t}>{TASK_STATUS_LABEL[t]}</option>
+              ))}
+            </select>
+          </div>
 
-              <select
-                value={filters.type ?? ''}
-                onChange={(e) => setFilters({ ...filters, type: e.target.value as TaskType | '' })}
-                className="h-[30px] rounded-md border border-line bg-surface px-2 text-xs text-fg-muted dark:border-line dark:bg-surface"
-              >
-                <option value="">Mọi loại</option>
-                {(Object.keys(TASK_TYPE_LABEL) as TaskType[]).map((t) => (
-                  <option key={t} value={t}>{TASK_TYPE_LABEL[t]}</option>
-                ))}
-              </select>
-
-              <select
-                value={filters.status ?? ''}
-                onChange={(e) => setFilters({ ...filters, status: e.target.value as TaskStatus | '' })}
-                className="h-[30px] rounded-md border border-line bg-surface px-2 text-xs text-fg-muted dark:border-line dark:bg-surface"
-              >
-                <option value="">Mọi trạng thái</option>
-                {(Object.keys(TASK_STATUS_LABEL) as TaskStatus[]).map((t) => (
-                  <option key={t} value={t}>{TASK_STATUS_LABEL[t]}</option>
-                ))}
-              </select>
-            </div>
-
-            {/* Danh sách */}
-            <div className="overflow-hidden rounded-lg border border-line bg-surface dark:border-line dark:bg-surface">
-              {loading && tasks.length === 0 && (
-                <div className="px-4 py-10 text-center text-xs text-fg-faint">Đang tải…</div>
-              )}
-
-              {!loading && tasks.length === 0 && (
-                <div className="flex flex-col items-center gap-1.5 px-4 py-14">
-                  <p className="text-[13px] font-medium">Chưa có công việc nào</p>
-                  <p className="text-xs text-fg-subtle">Bấm “Thêm công việc” để ghi việc đầu tiên.</p>
-                </div>
-              )}
-
-              {tasks.map((task, i) => {
-                const done = task.status === 'DONE' || task.status === 'CANCELLED';
-                const when = task.start_at
-                  ? formatTimeRange(task.start_at, task.end_at)
-                  : task.due_at
-                    ? `Hạn ${formatDate(task.due_at)}`
-                    : '';
-                const late = !done && isOverdue(task.start_at ?? task.due_at);
-
-                return (
-                  <div
-                    key={task.id}
-                    className={`flex items-center gap-3 border-b border-divider px-4 last:border-b-0
-                      dark:border-divider ${i % 2 === 1 ? 'bg-surface-alt dark:bg-surface-alt' : ''}`}
-                    style={{ minHeight: 44 }}
-                  >
-                    <button
-                      onClick={() => handleToggleDone(task)}
-                      title={done ? 'Đánh dấu chưa xong' : 'Đánh dấu hoàn thành'}
-                      className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border transition
-                        ${task.status === 'DONE'
-                          ? 'border-ok bg-ok text-white'
-                          : 'border-line-strong hover:border-fg-subtle dark:border-line-input'}`}
-                    >
-                      {task.status === 'DONE' && <Check className="h-3 w-3" strokeWidth={3} />}
-                    </button>
-
-                    <button onClick={() => openEdit(task)} className="flex min-w-0 flex-1 flex-col gap-0.5 py-2 text-left">
-                      <span className={`truncate text-[13px] ${done ? 'text-fg-faint line-through' : 'font-medium'}`}>
-                        {task.title}
-                      </span>
-                      <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-fg-faint">
-                        <span>{TASK_TYPE_LABEL[task.type]}</span>
-                        {when ? (
-                          <span className={`tnum ${late ? 'font-medium text-danger' : ''}`}>{when}</span>
-                        ) : (
-                          <span className="italic text-fg-subtle">Chưa xếp lịch</span>
-                        )}
-                        {taskTargetLabel(task) && <span className="truncate">· {taskTargetLabel(task)}</span>}
-                        {task.location && (
-                          <span className="inline-flex items-center gap-1 truncate">
-                            <MapPin className="h-3 w-3" /> {task.location}
-                          </span>
-                        )}
-                      </span>
-                    </button>
-
-                    {task.priority === 'HIGH' && !done && (
-                      <span className="shrink-0 whitespace-nowrap text-[12px] font-medium text-danger">
-                        Ưu tiên {TASK_PRIORITY_LABEL.HIGH.toLowerCase()}
-                      </span>
-                    )}
-
-                    <span className="w-[104px] shrink-0">
-                      <StatusBadge label={TASK_STATUS_LABEL[task.status]} color={TASK_STATUS_COLOR[task.status]} />
-                    </span>
-
-                    <button
-                      onClick={() => handleDelete(task)}
-                      title="Xoá công việc"
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-faint transition hover:bg-raised hover:text-danger dark:hover:bg-raised"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        ) : (
-          <TaskCalendar onSelectTask={openEdit} onCreateAt={(d) => { setEditing({ start_at: d } as Task); setIsFormOpen(true); }} />
-        )}
-      </div>
-
-      {isFormOpen && (
-        <TaskFormModal
-          task={editing}
-          onClose={() => setIsFormOpen(false)}
-          onSubmit={(payload) => {
-            if (editing?.id) updateTask.mutate({ id: editing.id, ...payload });
-            else createTask.mutate(payload);
-            setIsFormOpen(false);
-          }}
-        />
+          <TaskListBox tasks={tasks} loading={loading} onOpen={openEdit} />
+        </>
       )}
-    </AppLayout>
+    </TasksShell>
   );
 };
 

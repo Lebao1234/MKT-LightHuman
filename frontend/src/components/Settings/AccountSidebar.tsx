@@ -1,4 +1,5 @@
 import React from 'react';
+import { roleLabel } from '../../constants/roles';
 import { Monitor } from 'lucide-react';
 import { Toggle } from '../common/Toggle';
 import {
@@ -70,7 +71,7 @@ export const AccountSidebar: React.FC<AccountSidebarProps> = ({
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs text-fg-subtle dark:text-fg-faint">Vai trò hệ thống</span>
           <span className="inline-flex px-2 py-0.5 border border-line-input dark:border-line-strong rounded bg-raised dark:bg-raised text-[11px] font-medium text-fg-muted dark:text-fg-body">
-            {role === 'admin' ? 'Quản trị viên' : 'Nhân viên'}
+            {roleLabel(role)}
           </span>
         </div>
 
@@ -91,7 +92,7 @@ export const AccountSidebar: React.FC<AccountSidebarProps> = ({
         </div>
 
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-fg-subtle dark:text-fg-faint">Khách hàng phụ trách</span>
+          <span className="text-xs text-fg-subtle dark:text-fg-faint">Bài đăng phụ trách</span>
           <span className="text-xs font-semibold tabular-nums text-fg dark:text-white">
             {assignedCount === null ? '—' : assignedCount}
           </span>

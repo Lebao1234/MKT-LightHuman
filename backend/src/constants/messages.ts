@@ -9,6 +9,9 @@ export const MSG = {
   MISSING_FIELDS:      'Vui lòng nhập đầy đủ các trường thông tin bắt buộc.',
   EMAIL_TAKEN:         'Email đã được sử dụng.',
   REGISTER_SUCCESS:    'Đăng ký tài khoản thành công.',
+  // Cùng một câu cho email mới và email đã có tài khoản (chống dò email)
+  REGISTER_RECEIVED:   'Đã nhận yêu cầu đăng ký. Tài khoản cần quản trị viên phê duyệt trước khi đăng nhập.',
+  SESSION_EXPIRED:     'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
   LOGIN_SUCCESS:       'Đăng nhập thành công.',
   LOGIN_MISSING:       'Vui lòng nhập đầy đủ Email/Tên và Mật khẩu.',
   LOGIN_WRONG:         'Tài khoản hoặc mật khẩu không chính xác.',

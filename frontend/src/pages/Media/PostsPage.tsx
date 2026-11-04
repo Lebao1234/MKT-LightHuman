@@ -105,10 +105,10 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
           </div>
           <div className="flex gap-2">
             <div className="flex h-8 rounded-control border border-line bg-surface p-0.5" role="group" aria-label="Kiểu hiển thị">
-              <button type="button" onClick={() => changeView('table')} aria-pressed={view === 'table'} className={`flex items-center gap-1 rounded-chip px-2.5 text-xs ${view === 'table' ? 'bg-raised font-medium text-fg' : 'text-fg-subtle'}`}>
+              <button type="button" onClick={() => changeView('table')} aria-pressed={view === 'table'} className={`flex cursor-pointer items-center gap-1 rounded-chip px-2.5 text-xs transition ${view === 'table' ? 'bg-raised font-medium text-fg' : 'text-fg-subtle hover:bg-raised/60 hover:text-fg'}`}>
                 <List className="h-3.5 w-3.5" /> Bảng
               </button>
-              <button type="button" onClick={() => changeView('kanban')} aria-pressed={view === 'kanban'} className={`flex items-center gap-1 rounded-chip px-2.5 text-xs ${view === 'kanban' ? 'bg-raised font-medium text-fg' : 'text-fg-subtle'}`}>
+              <button type="button" onClick={() => changeView('kanban')} aria-pressed={view === 'kanban'} className={`flex cursor-pointer items-center gap-1 rounded-chip px-2.5 text-xs transition ${view === 'kanban' ? 'bg-raised font-medium text-fg' : 'text-fg-subtle hover:bg-raised/60 hover:text-fg'}`}>
                 <Columns3 className="h-3.5 w-3.5" /> Kanban
               </button>
             </div>

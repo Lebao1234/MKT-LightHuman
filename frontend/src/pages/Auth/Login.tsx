@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle } from 'lucide-react';
 import api from '../../services/api';
+import { getErrorMessage } from '../../lib/errors';
 import { PasswordInput } from '../../components/common/PasswordInput';
 import { AuthShell, authInputClass, authLabelClass, authButtonClass } from '../../components/common/AuthShell';
 import { useNotifyStore } from '../../lib/notify';
@@ -27,11 +28,7 @@ export const Login: React.FC = () => {
       const { token, user } = response.data;
       login(token, user);
     } catch (err: unknown) {
-      console.error(err);
-      setError(
-        (err as { response?: { data?: { error?: string } } }).response?.data?.error ||
-          'Đăng nhập thất bại. Kiểm tra lại thông tin kết nối database.'
-      );
+      setError(getErrorMessage(err, 'Đăng nhập không thành công. Vui lòng thử lại.'));
     } finally {
       setLoading(false);
     }

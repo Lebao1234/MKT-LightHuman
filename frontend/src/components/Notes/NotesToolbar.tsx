@@ -130,7 +130,7 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Tìm theo tiêu đề, nội dung, khách hàng…"
+            placeholder="Tìm theo tiêu đề, nội dung, bài đăng…"
             className="h-[30px] w-64 md:w-72 rounded-md border border-line bg-surface pl-8 pr-2.5 text-xs text-fg placeholder:text-fg-subtle dark:border-line dark:bg-surface dark:text-fg dark:placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
           />
         </div>

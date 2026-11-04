@@ -25,7 +25,7 @@ export const NOTIFICATION_PREFERENCES: PreferenceDefinition[] = [
   {
     key: 'mention',
     label: 'Khi được nhắc tên (@mention)',
-    description: 'Nhận thông báo tức thì khi ai đó gõ @ tên bạn trong ghi chú khách hàng',
+    description: 'Nhận thông báo tức thì khi ai đó gõ @ tên bạn trong ghi chú bài đăng hoặc chiến dịch',
     shortLabel: 'Khi được nhắc tên',
     shortDescription: 'Ai đó gõ @ tên bạn trong ghi chú',
   },
@@ -38,10 +38,10 @@ export const NOTIFICATION_PREFERENCES: PreferenceDefinition[] = [
   },
   {
     key: 'appointment',
-    label: 'Nhắc lịch hẹn chăm sóc',
-    description: 'Thông báo trước giờ hẹn chăm sóc khách hàng 30 phút',
+    label: 'Nhắc lịch & công việc',
+    description: 'Thông báo trước giờ bắt đầu cuộc họp hoặc công việc đã hẹn',
     shortLabel: 'Nhắc lịch hẹn',
-    shortDescription: 'Trước giờ hẹn chăm sóc 30 phút',
+    shortDescription: 'Trước giờ hẹn đã đặt',
   },
 ];
 

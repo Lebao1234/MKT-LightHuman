@@ -6,7 +6,7 @@ import { prisma } from '../config/db';
 import { parseId } from '../helpers/parseId';
 import { formatPaginated } from '../helpers/pagination';
 import { badRequest, forbidden, notFound } from '../helpers/http';
-import { assertCanEditCampaign, isAdmin, isAdminOrOwner } from '../helpers/permissions';
+import { assertCanEditCampaign, isManager, isManagerOrOwner } from '../helpers/permissions';
 import { USER_SUMMARY_SELECT } from '../helpers/userSelect';
 import { Notification } from '../models/Notification';
 import type { CreateCampaignInput, ListCampaignsQuery, UpdateCampaignInput } from '../schemas/media';
@@ -24,8 +24,8 @@ const requireId = (raw: string) => {
 
 const resolveOwner = async (user: { id: number; role: string }, ownerId: number | null | undefined) => {
   if (ownerId === undefined) return undefined;
-  if (ownerId !== null && ownerId !== user.id && !isAdmin(user)) {
-    throw forbidden('Chỉ quản trị viên được giao chiến dịch cho người khác.');
+  if (ownerId !== null && ownerId !== user.id && !isManager(user)) {
+    throw forbidden('Chỉ quản lý được giao chiến dịch cho người khác.');
   }
   if (ownerId !== null) {
     const exists = await prisma.user.findUnique({ where: { id: ownerId }, select: { id: true } });
@@ -85,7 +85,7 @@ export const list = async (req: AuthRequest, res: Response) => {
 
   res.json(
     formatPaginated(
-      campaigns.map((c) => withStats(c, views.get(c.id) ?? 0, isAdminOrOwner(user, c.owner_id))),
+      campaigns.map((c) => withStats(c, views.get(c.id) ?? 0, isManagerOrOwner(user, c.owner_id))),
       total,
       { page, limit }
     )
@@ -100,7 +100,7 @@ export const getById = async (req: AuthRequest, res: Response) => {
   if (!campaign) throw notFound('Không tìm thấy chiến dịch.');
 
   const views = await loadViewTotals([id]);
-  res.json(withStats(campaign, views.get(id) ?? 0, isAdminOrOwner(user, campaign.owner_id)));
+  res.json(withStats(campaign, views.get(id) ?? 0, isManagerOrOwner(user, campaign.owner_id)));
 };
 
 export const create = async (req: AuthRequest, res: Response) => {
@@ -150,7 +150,7 @@ export const update = async (req: AuthRequest, res: Response) => {
   });
 
   const views = await loadViewTotals([id]);
-  res.json(withStats(campaign, views.get(id) ?? 0, isAdminOrOwner(user, campaign.owner_id)));
+  res.json(withStats(campaign, views.get(id) ?? 0, isManagerOrOwner(user, campaign.owner_id)));
 };
 
 // Xoá chiến dịch: bài đăng và việc giữ lại (campaign_id về null), ghi chú

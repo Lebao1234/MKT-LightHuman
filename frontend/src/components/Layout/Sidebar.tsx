@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { isAdminRole } from '../../constants/roles';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useSidebar } from '../../context/SidebarContext';
@@ -8,7 +9,6 @@ import {
   ChevronDown,
   MessageSquare,
   CalendarCheck,
-  Calendar,
   Settings,
   FolderKanban,
   LogOut,
@@ -63,10 +63,31 @@ export const Sidebar: React.FC = () => {
   // Quản lý trạng thái mở/đóng của nhiều dropdown
   const [openMenus, setOpenMenus] = useState<Record<string, boolean>>(readOpenMenus);
 
+  // Giữ scroll position của nav khi route thay đổi (tránh sidebar nhảy lên đầu)
+  const navRef = useRef<HTMLElement>(null);
+  const savedScrollRef = useRef<number>(0);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const onScroll = () => {
+      savedScrollRef.current = nav.scrollTop;
+    };
+    nav.addEventListener('scroll', onScroll, { passive: true });
+    return () => nav.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    nav.scrollTop = savedScrollRef.current;
+  }, [location.pathname]);
+
   const totalUnreadChat =
     Object.values(unreadCounts).reduce((acc, c) => acc + (c || 0), 0) + (unreadForumCount || 0);
 
-  const isAdmin = user?.role === 'admin' || user?.role === 'ADMIN';
+  // Mục quản trị tài khoản chỉ dành cho admin (trưởng nhóm không có)
+  const isAdmin = isAdminRole(user?.role);
 
   const toggleDropdown = (path: string) => {
     setOpenMenus((prev) => {
@@ -115,17 +136,12 @@ export const Sidebar: React.FC = () => {
           icon: CalendarCheck,
           activeCheck: (p: string) => p.startsWith('/tasks'),
           children: [
-            { title: 'Tất cả công việc', path: '/tasks', activeCheck: (p: string) => p === '/tasks' },
-            { title: 'Bảng Kanban', path: '/tasks/board', activeCheck: (p: string) => p === '/tasks/board' },
+            { title: 'Danh sách', path: '/tasks', activeCheck: (p: string) => p === '/tasks' },
             { title: 'Việc của tôi', path: '/tasks/my-tasks', activeCheck: (p: string) => p === '/tasks/my-tasks' },
+            { title: 'Bảng Kanban', path: '/tasks/board', activeCheck: (p: string) => p === '/tasks/board' },
+            { title: 'Lịch công việc', path: '/tasks/calendar', activeCheck: (p: string) => p === '/tasks/calendar' },
             { title: 'Báo cáo tiến độ', path: '/tasks/reports', activeCheck: (p: string) => p === '/tasks/reports' },
           ],
-        },
-        {
-          title: 'Lịch làm việc',
-          path: '/calendar',
-          icon: Calendar,
-          activeCheck: (p: string) => p === '/calendar',
         },
         {
           title: 'Tin nhắn',
@@ -161,7 +177,7 @@ export const Sidebar: React.FC = () => {
           icon: Settings,
           activeCheck: (p: string) => p.startsWith('/settings') || p.startsWith('/admin'),
           children: [
-            { title: 'Cài đặt chung', path: '/settings', activeCheck: (p: string) => p === '/settings' },
+            { title: 'Cài đặt chung', path: '/settings', activeCheck: (p: string) => p.startsWith('/settings') && p !== '/settings/security' },
             ...(isAdmin
               ? [
                   {
@@ -198,7 +214,7 @@ export const Sidebar: React.FC = () => {
         </div>
 
         {/* Nhóm điều hướng */}
-        <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-4 pt-2 custom-scrollbar" aria-label="Điều hướng chính">
+        <nav ref={navRef as React.RefObject<HTMLElement>} className="flex-1 space-y-5 overflow-y-auto px-3 pb-4 pt-2 custom-scrollbar" aria-label="Điều hướng chính">
           {navGroups.map((group) => (
             <div key={group.groupTitle} className="space-y-0.5">
               {!collapsed && (
@@ -241,7 +257,6 @@ export const Sidebar: React.FC = () => {
                       </span>
                     )}
 
-                    {/* Mũi tên xoay mượt mà với duration-250 */}
                     {hasChildren && !collapsed && (
                       <ChevronDown
                         className={`ml-auto h-3.5 w-3.5 text-fg-faint transition-transform duration-250 ease-out ${
@@ -329,7 +344,7 @@ export const Sidebar: React.FC = () => {
           ))}
         </nav>
 
-        {/* Tài khoản */}
+        {/* Thông tin tài khoản & Đăng xuất */}
         <div className="shrink-0 p-3">
           <div className="flex items-center gap-2.5 rounded-control p-1.5 transition-colors hover:bg-raised">
             <button

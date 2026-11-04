@@ -1,15 +1,15 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useTaskSummary } from '../../hooks/useTasks';
-import { TASK_TYPE_LABEL, TASK_STATUS_DOT } from '../../types/task';
+import { TASK_TYPE_LABEL, TASK_TYPE_COLOR, TASK_STATUS_DOT, taskTargetLabel } from '../../types/task';
 import { formatTime, formatTimeRange } from '../../utils/datetime';
 import { MapPin, CalendarDays } from 'lucide-react';
 
 /**
  * Khối "Hôm nay" trên trang chủ.
  *
- * Đây là lý do để mở CRM mỗi sáng thay vì mở lịch riêng: việc cần làm và cuộc
- * họp sắp tới nằm ngay cạnh số liệu kinh doanh.
+ * Việc cần làm hôm nay (buổi quay, giờ đăng bài...) nằm ngay cạnh số liệu
+ * truyền thông, để không phải mở trang Công việc riêng mỗi sáng.
  */
 export const TodayPanel: React.FC = () => {
   const { data, isLoading } = useTaskSummary();
@@ -37,13 +37,19 @@ export const TodayPanel: React.FC = () => {
         </div>
 
         <div className="ml-auto flex items-center gap-3 text-xs">
+          {data && data.publishingToday > 0 && (
+            <span className="hidden items-center gap-1.5 text-fg-muted sm:flex">
+              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: TASK_TYPE_COLOR.PUBLISHING }} />
+              <span className="tnum font-medium">{data.publishingToday}</span> bài cần đăng
+            </span>
+          )}
           {data && data.overdueCount > 0 && (
             <span className="flex items-center gap-1.5 text-danger">
               <span className="h-1.5 w-1.5 rounded-full bg-danger" />
               <span className="tnum font-medium">{data.overdueCount}</span> quá hạn
             </span>
           )}
-          <Link to="/tasks" className="font-medium text-brand-text hover:underline">
+          <Link to="/tasks/my-tasks" className="font-medium text-brand-text hover:underline">
             Mở công việc
           </Link>
         </div>
@@ -68,7 +74,7 @@ export const TodayPanel: React.FC = () => {
         {today.map((task) => (
           <Link
             key={task.id}
-            to="/tasks"
+            to="/tasks/my-tasks"
             className="flex items-center gap-3 border-b border-divider px-5 transition last:border-b-0
               hover:bg-surface-alt dark:border-divider dark:hover:bg-surface-alt"
             style={{ minHeight: 44 }}

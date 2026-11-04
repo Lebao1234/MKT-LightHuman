@@ -11,6 +11,7 @@ export interface Asset {
   format?: string | null;
   meta?: Record<string, unknown> | null;
   owner_id: number;
+  owner?: { id: number; name: string | null; email?: string | null } | null;
   created_at: string;
   updated_at: string;
   _count?: {
@@ -21,7 +22,7 @@ export interface Asset {
 export interface AssetUsage {
   id: number;
   asset_id: number;
-  customer_id?: number | null;
+  post_id?: number | null;
   used_at: string;
   note?: string | null;
 }

@@ -1,10 +1,11 @@
 import { prisma } from '../config/db';
+import { TASK_TYPE_LABEL } from '../schemas/task';
 import { Notification } from '../models/Notification';
 import { sendRealtimeNotification } from '../sockets/socketManager';
 import { acquireJobLock } from '../config/redis';
 
 /**
- * Nhắc trước giờ họp / giờ làm việc.
+ * Nhắc trước giờ bắt đầu công việc (buổi quay, giờ đăng bài...).
  *
  * Tái dùng nguyên hạ tầng thông báo đã có: ghi vào MongoDB rồi đẩy realtime qua
  * Socket.io, nên chuông thông báo ở frontend nhận được mà không phải sửa gì.
@@ -66,14 +67,16 @@ export const runTaskReminderTick = async (now: Date = new Date()): Promise<numbe
       continue;
     }
 
+    const recipient = task.assignee_id ?? task.owner_id;
     const when  = formatTime(task.start_at);
-    const label = task.type === 'MEETING' ? 'Cuộc họp' : 'Công việc';
+    const label = TASK_TYPE_LABEL[task.type as keyof typeof TASK_TYPE_LABEL] ?? 'Công việc';
     const about = task.post?.title ?? task.campaign?.name;
     const aboutText = about ? ` (${about})` : '';
 
     try {
       const notification = await Notification.create({
-        user_id:           task.owner_id,
+        // Nhắc người thực hiện; việc không giao cho ai thì nhắc người tạo
+        user_id:           recipient,
         type:              'reminder',
         title:             `${label} lúc ${when}`,
         content:      `${task.title}${aboutText} bắt đầu lúc ${when}.`,
@@ -85,7 +88,7 @@ export const runTaskReminderTick = async (now: Date = new Date()): Promise<numbe
         is_read:           false,
       });
 
-      sendRealtimeNotification(String(task.owner_id), notification);
+      sendRealtimeNotification(String(recipient), notification);
 
       // Đóng dấu SAU khi gửi: lỗi ở giữa thì lần chạy sau thử lại
       await prisma.task.update({ where: { id: task.id }, data: { reminded_at: now } });

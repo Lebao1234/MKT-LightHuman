@@ -1,9 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useAuth } from './AuthContext';
-import api from '../services/api';
+import api, { getAccessToken, refreshSession } from '../services/api';
 import { withErrorMessage } from '../lib/errors';
 import { useChatStore } from '../store/useChatStore';
+
+export type NotificationRefType = 'post' | 'campaign' | 'task';
 
 // Định dạng thông báo nhận được
 export interface AppNotification {
@@ -13,8 +15,10 @@ export interface AppNotification {
   noteContent?: string;      // preview nội dung ghi chú
   authorName?: string;       // tên người tag
   type: string;
-  customerId?: string;
-  customerName?: string;
+  /** Đối tượng thông báo trỏ tới (bài đăng / chiến dịch / công việc) */
+  refType?: NotificationRefType;
+  refId?: number;
+  refTitle?: string;
   chatUserId?: number;       // id người gửi tin nhắn trực tiếp
   chatTab?: 'dm' | 'forum';  // tab chat (dm hoặc forum)
   isRead: boolean;
@@ -36,7 +40,7 @@ interface SocketContextType {
 const SocketContext = createContext<SocketContextType | undefined>(undefined);
 
 export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, token, logout } = useAuth();
+  const { user, logout } = useAuth();
   const [socket, setSocket] = useState<Socket | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<string[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -52,8 +56,9 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     noteContent: n.note_content || undefined,
     authorName: n.author_name || undefined,
     type: n.type,
-    customerId: n.ref_customer_id?.toString() || n.customerId?.toString(),
-    customerName: n.ref_customer_name || n.customerName || undefined,
+    refType: n.ref_type || undefined,
+    refId: typeof n.ref_id === 'number' ? n.ref_id : undefined,
+    refTitle: n.ref_title || undefined,
     isRead: n.is_read !== undefined ? n.is_read : n.isRead,
     createdAt: n.created_at || n.createdAt,
   });
@@ -94,7 +99,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const userId = user?.id;
 
   useEffect(() => {
-    if (!userId || !token) {
+    if (!userId) {
       if (socket) {
         socket.disconnect();
         // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -107,20 +112,26 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     // Kết nối Socket.io kèm JWT — server tự suy ra danh tính từ token,
     // client không còn tự khai báo userId nữa.
+    // `auth` là hàm: mỗi lần bắt tay (kể cả tự kết nối lại) lấy access token
+    // mới nhất trong bộ nhớ, nên token 15 phút đổi không làm rớt socket.
     const newSocket = io(socketUrl, {
-      auth: { token },
+      auth: (cb) => cb({ token: getAccessToken() }),
       transports: ['websocket', 'polling']
     });
 
     setSocket(newSocket);
 
-    // Token sai/hết hạn: server từ chối bắt tay -> buộc đăng nhập lại
+    // Token hết hạn lúc bắt tay: làm mới phiên rồi kết nối lại; phiên chết hẳn
+    // (hoặc tài khoản bị khoá / đổi mật khẩu) thì mới đăng xuất.
+    let retriedAuth = false;
+    newSocket.on('connect', () => { retriedAuth = false; });
     newSocket.on('connect_error', (err: Error) => {
       console.error('Không thể kết nối Socket.io:', err.message);
-      if (/token|xác thực/i.test(err.message)) {
-        newSocket.disconnect();
-        logout();
-      }
+      if (!/token|xác thực|mật khẩu|chờ duyệt|không còn tồn tại/i.test(err.message)) return;
+      newSocket.disconnect();
+      if (retriedAuth) return logout();
+      retriedAuth = true;
+      refreshSession().then((session) => (session ? newSocket.connect() : logout()));
     });
 
     // Lấy thông báo cũ từ Database Postgres.
@@ -240,7 +251,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       newSocket.disconnect();
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, token]);
+  }, [userId]);
 
   const unreadCount = useMemo(
     () => notifications.filter(n => !n.isRead).length,

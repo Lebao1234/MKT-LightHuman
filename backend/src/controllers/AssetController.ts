@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import { isManager } from '../helpers/permissions';
 import { Prisma } from '@prisma/client';
 import { AuthRequest } from '../middlewares/auth';
 import { prisma } from '../config/db';
@@ -59,13 +60,16 @@ export const getAssets = async (req: AuthRequest, res: Response) => {
   const user = req.user;
   if (!user) return res.status(401).json({ error: 'Chưa xác thực người dùng.' });
 
-  const { type = 'DOCUMENT', category, search } = req.query;
+  const { type = 'DOCUMENT', category, search, scope } = req.query;
 
   try {
-    const ownerId = user.id;
+    // scope=team: quản lý (admin, trưởng nhóm) xem toàn bộ kho của team — họ có
+    // quyền sửa/xoá tài nguyên của người khác nên phải nhìn thấy được chúng.
+    // Nhân viên luôn chỉ thấy kho của mình, kể cả khi gửi scope=team.
+    const teamView = scope === 'team' && isManager(user);
 
     const whereClause: any = {
-      owner_id: ownerId,
+      ...(teamView ? {} : { owner_id: user.id }),
       type: (type as any) || 'DOCUMENT',
     };
 
@@ -217,7 +221,7 @@ export const updateAsset = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Không tìm thấy tài nguyên.' });
     }
 
-    if (existing.owner_id !== user.id && user.role !== 'admin') {
+    if (existing.owner_id !== user.id && !isManager(user)) {
       return res.status(403).json({ error: 'Không có quyền chỉnh sửa tài nguyên này.' });
     }
 
@@ -337,7 +341,7 @@ export const deleteAsset = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Không tìm thấy tài nguyên.' });
     }
 
-    if (existing.owner_id !== user.id && user.role !== 'admin') {
+    if (existing.owner_id !== user.id && !isManager(user)) {
       return res.status(403).json({ error: 'Không có quyền xóa tài nguyên này.' });
     }
 
@@ -375,7 +379,7 @@ export const bulkDeleteAssets = async (req: AuthRequest, res: Response) => {
 
   try {
     const whereClause: { id: { in: number[] }; owner_id?: number } = { id: { in: numericIds } };
-    if (user.role !== 'admin') {
+    if (!isManager(user)) {
       whereClause.owner_id = user.id;
     }
 
@@ -435,7 +439,7 @@ export const recordAssetUsage = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Không tìm thấy tài nguyên.' });
     }
 
-    if (existingAsset.owner_id !== user.id && user.role !== 'admin') {
+    if (existingAsset.owner_id !== user.id && !isManager(user)) {
       return res.status(403).json({ error: 'Không có quyền truy cập hoặc ghi nhận cho tài nguyên này.' });
     }
 

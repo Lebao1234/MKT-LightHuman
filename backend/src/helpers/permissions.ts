@@ -10,18 +10,25 @@ interface AuthUser {
  * QUY TẮC PHÂN QUYỀN MODULE TRUYỀN THÔNG
  *
  *   Xem   : mọi tài khoản đã duyệt (cổng `approvedUser` ở routes/api.ts).
- *   Sửa   : bài đăng   -> admin, owner, người thực hiện (post_assignees)
- *           chiến dịch -> admin, owner
- *           kênh       -> admin, owner
- *   Xoá   : admin, owner. Người thực hiện KHÔNG được xoá bài.
+ *   "Quản lý" = admin hoặc trưởng nhóm (leader).
+ *   Sửa   : bài đăng   -> quản lý, owner, người thực hiện (post_assignees)
+ *           chiến dịch -> quản lý, owner
+ *           kênh       -> quản lý, owner
+ *   Xoá   : quản lý, owner. Người thực hiện KHÔNG được xoá bài.
  *
- * Owner null nghĩa là người tạo đã bị xoá; khi đó chỉ admin còn quyền.
+ * Owner null nghĩa là người tạo đã bị xoá; khi đó chỉ quản lý còn quyền.
  */
 
+/** Quản trị tài khoản (duyệt, tạo, xoá user, đổi vai trò) — chỉ admin. */
 export const isAdmin = (user: { role: string }): boolean => user.role === 'admin';
 
-export const isAdminOrOwner = (user: AuthUser, ownerId: number | null): boolean =>
-  user.role === 'admin' || (ownerId !== null && user.id === ownerId);
+/** Quản lý NỘI DUNG của cả team: admin và trưởng nhóm (leader). */
+export const MANAGER_ROLES = ['admin', 'leader'] as const;
+export const isManager = (user: { role: string }): boolean =>
+  (MANAGER_ROLES as readonly string[]).includes(user.role);
+
+export const isManagerOrOwner = (user: AuthUser, ownerId: number | null): boolean =>
+  isManager(user) || (ownerId !== null && user.id === ownerId);
 
 // ─── BÀI ĐĂNG ─────────────────────────────────────────────────────────────────
 
@@ -38,21 +45,21 @@ export const loadPostAccess = async (postId: number) => {
 type PostAccess = Awaited<ReturnType<typeof loadPostAccess>>;
 
 export const canEditPostRecord = (user: AuthUser, post: Pick<PostAccess, 'owner_id' | 'assignees'>): boolean =>
-  isAdminOrOwner(user, post.owner_id) || post.assignees.some((a) => a.user_id === user.id);
+  isManagerOrOwner(user, post.owner_id) || post.assignees.some((a) => a.user_id === user.id);
 
 /** Ném 403 nếu user không được sửa bài; trả về bài để dùng tiếp. */
 export const assertCanEditPost = async (user: AuthUser, postId: number) => {
   const post = await loadPostAccess(postId);
   if (!canEditPostRecord(user, post)) {
-    throw forbidden('Chỉ người phụ trách, người thực hiện hoặc quản trị viên được sửa bài đăng này.');
+    throw forbidden('Chỉ người phụ trách, người thực hiện hoặc quản lý được sửa bài đăng này.');
   }
   return post;
 };
 
 export const assertCanDeletePost = async (user: AuthUser, postId: number) => {
   const post = await loadPostAccess(postId);
-  if (!isAdminOrOwner(user, post.owner_id)) {
-    throw forbidden('Chỉ người phụ trách hoặc quản trị viên được xoá bài đăng.');
+  if (!isManagerOrOwner(user, post.owner_id)) {
+    throw forbidden('Chỉ người phụ trách hoặc quản lý được xoá bài đăng.');
   }
   return post;
 };
@@ -65,8 +72,8 @@ export const assertCanEditCampaign = async (user: AuthUser, campaignId: number) 
     select: { id: true, name: true, owner_id: true },
   });
   if (!campaign) throw notFound('Không tìm thấy chiến dịch.');
-  if (!isAdminOrOwner(user, campaign.owner_id)) {
-    throw forbidden('Chỉ người phụ trách hoặc quản trị viên được sửa chiến dịch này.');
+  if (!isManagerOrOwner(user, campaign.owner_id)) {
+    throw forbidden('Chỉ người phụ trách hoặc quản lý được sửa chiến dịch này.');
   }
   return campaign;
 };
@@ -77,8 +84,8 @@ export const assertCanEditChannel = async (user: AuthUser, channelId: number) =>
     select: { id: true, name: true, owner_id: true },
   });
   if (!channel) throw notFound('Không tìm thấy kênh.');
-  if (!isAdminOrOwner(user, channel.owner_id)) {
-    throw forbidden('Chỉ người phụ trách hoặc quản trị viên được sửa kênh này.');
+  if (!isManagerOrOwner(user, channel.owner_id)) {
+    throw forbidden('Chỉ người phụ trách hoặc quản lý được sửa kênh này.');
   }
   return channel;
 };

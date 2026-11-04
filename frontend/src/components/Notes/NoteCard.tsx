@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  Briefcase,
+  Link2,
   Share2,
   Archive,
   Check,
@@ -48,9 +48,9 @@ export const NoteCard: React.FC<NoteCardProps> = ({
             <span className="truncate text-[13px] font-medium text-fg dark:text-fg">
               {note.title}
             </span>
-            {note.customerName && (
+            {note.targetName && (
               <span className="rounded border border-line bg-raised px-1.5 py-0.5 text-[10px] text-fg-subtle dark:border-line dark:bg-panel dark:text-fg-subtle shrink-0">
-                {note.customerName}
+                {note.targetName}
               </span>
             )}
           </div>
@@ -84,12 +84,12 @@ export const NoteCard: React.FC<NoteCardProps> = ({
       className="flex flex-col justify-between rounded-lg border border-line bg-surface p-3.5 transition duration-150 hover:border-line-strong dark:border-line dark:bg-surface cursor-pointer group"
     >
       <div className="flex flex-col gap-2">
-        {/* Header: Customer / Sync / Quick Actions */}
+        {/* Header: Đối tượng gắn / Đồng bộ / Thao tác nhanh */}
         <div className="flex items-center justify-between gap-2">
-          {note.customerName ? (
+          {note.targetName ? (
             <span className="inline-flex items-center gap-1 rounded border border-line bg-raised px-1.5 py-0.5 text-[11px] font-medium text-fg-subtle dark:border-line dark:bg-panel">
-              <Briefcase className="h-3 w-3 text-fg-subtle" />
-              <span className="truncate max-w-[170px]">{note.customerName}</span>
+              <Link2 className="h-3 w-3 text-fg-subtle" />
+              <span className="truncate max-w-[170px]">{note.targetName}</span>
             </span>
           ) : (
             <span className="text-[11px] text-fg-faint font-mono">
@@ -98,11 +98,11 @@ export const NoteCard: React.FC<NoteCardProps> = ({
           )}
 
           <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
-            {note.customer_id && (
+            {note.target && (
               <button
                 type="button"
                 onClick={(e) => onSyncTimeline(note, e)}
-                title="Đồng bộ vào lịch sử trao đổi khách hàng"
+                title="Đẩy vào dòng thời gian ghi chú của bài đăng / chiến dịch"
                 className="flex h-6 w-6 items-center justify-center rounded text-fg-subtle hover:bg-raised hover:text-brand dark:hover:bg-raised"
               >
                 <Share2 className="h-3 w-3" />
@@ -197,7 +197,7 @@ export const NoteCard: React.FC<NoteCardProps> = ({
 
         {note.isSyncedToExchange ? (
           <span className="text-[10px] text-ok font-medium flex items-center gap-1">
-            <CheckCircle2 className="h-3 w-3" /> Đã sync CRM
+            <CheckCircle2 className="h-3 w-3" /> Đã đồng bộ
           </span>
         ) : (
           <span className="text-[11px] text-fg-subtle dark:text-fg-subtle tnum">

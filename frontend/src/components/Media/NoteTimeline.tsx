@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isManagerRole } from '../../constants/roles';
 import { Clock, MessageSquare, Pencil, Send, Trash2 } from 'lucide-react';
 import { MentionTextarea } from '../MentionTextarea';
 import { useAuth } from '../../context/AuthContext';
@@ -98,7 +99,8 @@ export const NoteTimeline: React.FC<{ target: NoteTarget; className?: string }> 
   const [content, setContent] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
 
-  const isAdmin = user?.role?.toLowerCase() === 'admin';
+  // Quản lý (admin, trưởng nhóm) sửa / xoá được ghi chú của người khác
+  const isAdmin = isManagerRole(user?.role);
   const names = [...team.map((u) => u.name), user?.name].filter((n): n is string => Boolean(n));
 
   const submit = async () => {

@@ -1,12 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useTasks } from '../../hooks/useTasks';
-import { Task, TASK_STATUS_DOT } from '../../types/task';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { useTaskList } from '../../hooks/useTasks';
+import { Task, TASK_STATUS_DOT, type TaskView } from '../../types/task';
 import { formatTime } from '../../utils/datetime';
 
 interface Props {
   onSelectTask: (task: Task) => void;
   onCreateAt: (isoDate: string) => void;
+  view?: TaskView;
+  assigneeId?: number;
 }
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -31,7 +33,7 @@ const buildMonthGrid = (anchor: Date): Date[] => {
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 const dayKey  = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
-export const TaskCalendar: React.FC<Props> = ({ onSelectTask, onCreateAt }) => {
+export const TaskCalendar: React.FC<Props> = ({ onSelectTask, onCreateAt, view = 'mine', assigneeId }) => {
   const [anchor, setAnchor] = useState(() => new Date());
 
   const days = useMemo(() => buildMonthGrid(anchor), [anchor]);
@@ -45,7 +47,9 @@ export const TaskCalendar: React.FC<Props> = ({ onSelectTask, onCreateAt }) => {
     [days]
   );
 
-  const { tasks, loading } = useTasks({ scope: 'all', from, to });
+  // Bộ lọc lấy thẳng từ props: bản cũ đưa from/to vào useTasks (chỉ đọc lần
+  // đầu) nên chuyển sang tháng khác vẫn hiện việc của tháng ban đầu.
+  const { tasks, loading } = useTaskList({ scope: 'all', from, to, view, assignee_id: assigneeId, limit: 500 });
 
   // Gom việc theo ngày một lần, thay vì lọc lại 42 lần trong lúc render
   const byDay = useMemo(() => {
@@ -77,19 +81,19 @@ export const TaskCalendar: React.FC<Props> = ({ onSelectTask, onCreateAt }) => {
         <div className="ml-auto flex items-center gap-1.5">
           <button
             onClick={() => setAnchor(new Date())}
-            className="h-[30px] rounded-md border border-line bg-surface px-2.5 text-xs font-medium text-fg-muted dark:border-line dark:bg-surface"
+            className="h-[30px] cursor-pointer rounded-md border border-line bg-surface px-2.5 text-xs font-medium text-fg-muted transition hover:border-line-strong hover:bg-raised hover:text-fg dark:border-line dark:bg-surface"
           >
             Hôm nay
           </button>
           <button
             onClick={() => shiftMonth(-1)}
-            className="flex h-[30px] w-[30px] items-center justify-center rounded-md border border-line bg-surface dark:border-line dark:bg-surface"
+            className="flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-md border border-line bg-surface transition hover:border-line-strong hover:bg-raised dark:border-line dark:bg-surface"
           >
             <ChevronLeft className="h-4 w-4 text-fg-muted" />
           </button>
           <button
             onClick={() => shiftMonth(1)}
-            className="flex h-[30px] w-[30px] items-center justify-center rounded-md border border-line bg-surface dark:border-line dark:bg-surface"
+            className="flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-md border border-line bg-surface transition hover:border-line-strong hover:bg-raised dark:border-line dark:bg-surface"
           >
             <ChevronRight className="h-4 w-4 text-fg-muted" />
           </button>
@@ -121,21 +125,36 @@ export const TaskCalendar: React.FC<Props> = ({ onSelectTask, onCreateAt }) => {
                 onCreateAt(at.toISOString());
               }}
               title="Nhấp đúp để thêm công việc vào ngày này"
-              className={`flex min-h-[104px] flex-col gap-1 border-b border-r border-divider p-1.5
-                dark:border-divider ${inMonth ? '' : 'bg-canvas dark:bg-panel'}`}
+              className={`group/day flex min-h-[104px] min-w-0 flex-col gap-1 border-b border-r border-divider p-1.5 transition-colors
+                hover:bg-raised/40 dark:border-divider ${inMonth ? '' : 'bg-canvas dark:bg-panel'}`}
             >
-              <span
-                className={`tnum flex h-5 w-5 items-center justify-center rounded text-[11px]
-                  ${isToday ? 'bg-brand font-semibold text-white' : inMonth ? 'text-fg-muted' : 'text-fg-empty'}`}
-              >
-                {day.getDate()}
-              </span>
+              <div className="flex items-center justify-between">
+                <span
+                  className={`tnum flex h-5 w-5 items-center justify-center rounded text-[11px]
+                    ${isToday ? 'bg-brand font-semibold text-white' : inMonth ? 'text-fg-muted' : 'text-fg-empty'}`}
+                >
+                  {day.getDate()}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Thêm công việc ngày ${day.getDate()}/${day.getMonth() + 1}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const at = new Date(day);
+                    at.setHours(9, 0, 0, 0);
+                    onCreateAt(at.toISOString());
+                  }}
+                  className="flex h-5 w-5 cursor-pointer items-center justify-center rounded text-fg-faint opacity-0 transition hover:bg-surface hover:text-fg focus-visible:opacity-100 group-hover/day:opacity-100"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </div>
 
               {items.slice(0, 3).map((t) => (
                 <button
                   key={t.id}
                   onClick={(e) => { e.stopPropagation(); onSelectTask(t); }}
-                  className="flex items-center gap-1.5 rounded px-1 py-0.5 text-left transition hover:bg-raised dark:hover:bg-raised"
+                  className="flex min-w-0 cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-left transition hover:bg-raised dark:hover:bg-raised"
                 >
                   <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${TASK_STATUS_DOT[t.status]}`} />
                   {t.start_at && !t.all_day && (

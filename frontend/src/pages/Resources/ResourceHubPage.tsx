@@ -1,4 +1,6 @@
 import React, { useState, useMemo } from 'react';
+import type { AssetScope } from '../../hooks/useResourceAssets';
+import { AssetScopeToggle } from '../../components/Resources/AssetScopeToggle';
 import { AppLayout } from '../../components/Layout/AppLayout';
 import {
   Search,
@@ -21,25 +23,18 @@ import {
 import api from '../../services/api';
 import { Asset } from '../../types';
 import { useResourceAssets } from '../../hooks/useResourceAssets';
+import { RESOURCE_CATEGORIES } from '../../constants/resources';
 import { ResourceModal } from '../../components/Resources/ResourceModal';
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, EmptyCell } from '../../components/ui/table';
 import { notify, confirmDialog } from '../../lib/notify';
 
-const CATEGORIES = [
-  'Tất cả',
-  'Hợp đồng',
-  'Proposal / Đề xuất',
-  'Báo giá',
-  'Slide năng lực',
-  'Biểu mẫu & Checklist',
-  'Quy trình & Framework',
-  'Khác',
-];
+const ALL = 'Tất cả';
 
 export const ResourceHubPage: React.FC = () => {
-  const { assets, isLoading, createAsset, uploadAsset, updateAsset, deleteAsset } = useResourceAssets();
+  const [scope, setScope] = useState<AssetScope>('mine');
+  const { assets, isLoading, createAsset, uploadAsset, updateAsset, deleteAsset } = useResourceAssets(scope);
   const [search, setSearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('Tất cả');
+  const [selectedCategory, setSelectedCategory] = useState<string>(ALL);
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
 
   // Modal State
@@ -53,7 +48,7 @@ export const ResourceHubPage: React.FC = () => {
   const filteredAssets = useMemo(() => {
     return assets.filter((item) => {
       const matchCat =
-        selectedCategory === 'Tất cả' ||
+        selectedCategory === ALL ||
         item.category?.toLowerCase() === selectedCategory.toLowerCase();
       const matchSearch =
         !search.trim() ||
@@ -63,6 +58,14 @@ export const ResourceHubPage: React.FC = () => {
       return matchCat && matchSearch;
     });
   }, [assets, selectedCategory, search]);
+
+  // Bộ danh mục chuẩn + mọi danh mục cũ còn trong dữ liệu (để tài liệu cũ không
+  // biến khỏi bộ lọc). Danh mục rỗng của bộ chuẩn vẫn hiện để biết chỗ mà xếp.
+  const categories = useMemo(() => {
+    const extra = Array.from(new Set(assets.map((a) => a.category?.trim()).filter((c): c is string => Boolean(c))))
+      .filter((c) => !RESOURCE_CATEGORIES.some((d) => d.toLowerCase() === c.toLowerCase()));
+    return [ALL, ...RESOURCE_CATEGORIES, ...extra];
+  }, [assets]);
 
   const handleCopyLink = (asset: Asset) => {
     navigator.clipboard.writeText(asset.file_url);
@@ -182,13 +185,14 @@ export const ResourceHubPage: React.FC = () => {
         {/* ── Tiêu đề + Hành động chính ── */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div className="flex flex-col gap-0.5">
-            <h1 className="text-[19px] font-semibold tracking-[-0.01em]">Kho tài liệu & biểu mẫu</h1>
+            <h1 className="text-[19px] font-semibold tracking-[-0.01em]">Tài nguyên thương hiệu</h1>
             <p className="text-xs text-fg-subtle">
-              {filteredAssets.length} tài liệu trong kho lưu trữ
+              {filteredAssets.length} tài liệu {scope === 'team' ? 'của cả team' : 'trong kho của bạn'}
             </p>
           </div>
 
-          <div className="flex items-center gap-2 self-start sm:self-auto">
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <AssetScopeToggle scope={scope} onChange={setScope} />
             {/* View Mode Toggle: Grid / Table */}
             <div className="flex h-[30px] items-stretch rounded-md border border-line bg-raised p-0.5 dark:border-line dark:bg-panel">
               <button
@@ -246,7 +250,7 @@ export const ResourceHubPage: React.FC = () => {
 
           <div className="hidden sm:block mx-1 h-4 w-px bg-line dark:bg-line" />
 
-          {CATEGORIES.map((cat) => {
+          {categories.map((cat) => {
             const isActive = selectedCategory === cat;
             return (
               <button
@@ -275,9 +279,9 @@ export const ResourceHubPage: React.FC = () => {
           <div className="flex flex-col items-center justify-center gap-1.5 rounded-lg border border-line bg-surface py-14 text-center dark:border-line dark:bg-surface">
             <p className="text-[13px] font-medium text-fg">Không tìm thấy tài liệu phù hợp</p>
             <p className="text-xs text-fg-subtle">
-              {search || selectedCategory !== 'Tất cả'
+              {search || selectedCategory !== ALL
                 ? 'Thử thay đổi từ khóa tìm kiếm hoặc chọn danh mục khác.'
-                : 'Bấm “Thêm tài liệu” để lưu trữ liên kết tài liệu biểu mẫu đầu tiên.'}
+                : 'Bấm “Thêm tài liệu” để lưu logo, mẫu thiết kế hoặc tài liệu đầu tiên.'}
             </p>
           </div>
         ) : viewMode === 'grid' ? (
@@ -296,6 +300,7 @@ export const ResourceHubPage: React.FC = () => {
                       {renderFormatBadge(asset.format)}
                       <span className="truncate text-[11px] font-medium text-fg-subtle dark:text-fg-subtle">
                         {asset.category || 'Tài liệu'}
+                        {scope === 'team' && asset.owner?.name ? ` · ${asset.owner.name}` : ''}
                       </span>
                     </div>
 
@@ -398,7 +403,7 @@ export const ResourceHubPage: React.FC = () => {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Tên tài liệu / biểu mẫu</TableHead>
+                    <TableHead>Tên tài liệu</TableHead>
                     <TableHead>Định dạng</TableHead>
                     <TableHead>Danh mục</TableHead>
                     <TableHead>Ghi chú</TableHead>
@@ -424,7 +429,10 @@ export const ResourceHubPage: React.FC = () => {
                           </div>
                         </TableCell>
                         <TableCell>{renderFormatBadge(asset.format)}</TableCell>
-                        <TableCell className="text-fg-muted">{asset.category || <EmptyCell />}</TableCell>
+                        <TableCell className="text-fg-muted">
+                          {asset.category || <EmptyCell />}
+                          {scope === 'team' && asset.owner?.name && <div className="text-2xs text-fg-faint">{asset.owner.name}</div>}
+                        </TableCell>
                         <TableCell className="max-w-xs truncate text-fg-subtle">
                           {asset.description || <EmptyCell />}
                         </TableCell>

@@ -1,4 +1,5 @@
-export const TASK_TYPES      = ['TASK', 'MEETING', 'CALL', 'FOLLOW_UP'] as const;
+// Công đoạn sản xuất nội dung — khớp enum TaskType ở backend/prisma/schema.prisma
+export const TASK_TYPES      = ['IDEA', 'CONTENT', 'DESIGN', 'SHOOTING', 'EDITING', 'PUBLISHING', 'REPORTING', 'OTHER'] as const;
 export const TASK_STATUSES   = ['TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED'] as const;
 export const TASK_PRIORITIES = ['LOW', 'NORMAL', 'HIGH'] as const;
 
@@ -29,23 +30,71 @@ export interface Task {
   campaign?: { id: number; name: string; status: string } | null;
 
   owner_id: number;
+  /** Người thực hiện; null = người tạo tự làm */
+  assignee_id?: number | null;
+  owner?: TaskPerson | null;
+  assignee?: TaskPerson | null;
   completed_at?: string | null;
   created_at: string;
   updated_at: string;
+
+  // Cờ quyền do backend tính (xem TaskController.present)
+  can_edit?: boolean;
+  can_delete?: boolean;
+  can_reassign?: boolean;
 }
+
+export interface TaskPerson {
+  id: number;
+  name: string | null;
+  avatar_url?: string | null;
+}
+
+/** Góc nhìn danh sách việc — khớp `view` ở backend/src/schemas/task.ts */
+export type TaskView = 'mine' | 'assigned_by_me' | 'team';
+
+export const TASK_VIEW_LABEL: Record<TaskView, string> = {
+  mine:           'Việc của tôi',
+  assigned_by_me: 'Tôi đã giao',
+  team:           'Cả team',
+};
+
+/** Người đang chịu trách nhiệm làm việc này. */
+export const taskDoer = (task: Pick<Task, 'assignee' | 'owner'>): TaskPerson | null =>
+  task.assignee ?? task.owner ?? null;
 
 export interface TaskSummary {
   today: Task[];
   overdueCount: number;
   openCount: number;
-  meetingsToday: number;
+  /** Số việc "Đăng bài" trong hôm nay */
+  publishingToday: number;
 }
 
 export const TASK_TYPE_LABEL: Record<TaskType, string> = {
-  TASK:      'Công việc',
-  MEETING:   'Cuộc họp',
-  CALL:      'Gọi điện',
-  FOLLOW_UP: 'Chăm sóc',
+  IDEA:       'Lên ý tưởng',
+  CONTENT:    'Viết nội dung',
+  DESIGN:     'Thiết kế',
+  SHOOTING:   'Quay chụp',
+  EDITING:    'Dựng / Hậu kỳ',
+  PUBLISHING: 'Đăng bài',
+  REPORTING:  'Đo lường số liệu',
+  OTHER:      'Khác',
+};
+
+/** Loại mặc định khi tạo việc mới. */
+export const DEFAULT_TASK_TYPE: TaskType = 'CONTENT';
+
+/** Màu nhận diện từng công đoạn — dùng cho chấm màu trên lịch và biểu đồ báo cáo. */
+export const TASK_TYPE_COLOR: Record<TaskType, string> = {
+  IDEA:       '#d97706',
+  CONTENT:    '#3a6fc4',
+  DESIGN:     '#a855f7',
+  SHOOTING:   '#db2777',
+  EDITING:    '#0d9488',
+  PUBLISHING: '#12805c',
+  REPORTING:  '#64748b',
+  OTHER:      '#a3a9b3',
 };
 
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
@@ -55,7 +104,7 @@ export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   CANCELLED:   'Đã huỷ',
 };
 
-// Màu chỉ nằm ở chấm 6px, giống cách hiển thị trạng thái khách hàng
+// Màu chỉ nằm ở chấm 6px cạnh tên việc
 export const TASK_STATUS_DOT: Record<TaskStatus, string> = {
   TODO:        'bg-[#a3a9b3]',
   IN_PROGRESS: 'bg-[#3a6fc4]',

@@ -1,6 +1,6 @@
 import { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
-import jwt from 'jsonwebtoken';
+import { verifyAccessToken, type AccessClaims } from '../helpers/session';
 import { GlobalMessage } from '../models/GlobalMessage';
 import { corsOriginHandler } from '../config/cors';
 import { createRedisPair } from '../config/redis';
@@ -106,23 +106,15 @@ const authenticateSocket = async (socket: Socket, next: (err?: Error) => void) =
     return next(new Error('Từ chối kết nối: Chưa cung cấp token.'));
   }
 
-  const secret = process.env.JWT_SECRET;
-  if (!secret) {
-    console.error('JWT_SECRET chưa được cấu hình — từ chối mọi kết nối socket.');
-    return next(new Error('Máy chủ chưa cấu hình xác thực.'));
-  }
-
-  let decoded: Record<string, unknown>;
+  // Cùng loại token với REST: access token 15 phút. Hết hạn thì client tự
+  // làm mới qua /api/auth/refresh rồi kết nối lại.
+  let claims: AccessClaims;
   try {
-    decoded = jwt.verify(rawToken, secret) as Record<string, unknown>;
+    claims = verifyAccessToken(rawToken);
   } catch {
     return next(new Error('Token không hợp lệ hoặc đã hết hạn.'));
   }
-
-  const userId = parseInt(String(decoded.id), 10);
-  if (!userId || isNaN(userId)) {
-    return next(new Error('Token không hợp lệ: thiếu định danh người dùng.'));
-  }
+  const userId = claims.id;
 
   try {
     const status = await getUserStatus(userId);
@@ -134,7 +126,7 @@ const authenticateSocket = async (socket: Socket, next: (err?: Error) => void) =
     }
 
     // Cùng dung sai một giây với middleware approvedUser (xem middlewares/auth.ts)
-    const issuedAt = typeof decoded.iat === 'number' ? decoded.iat : undefined;
+    const issuedAt = claims.iat;
     if (status.passwordChangedAt && issuedAt !== undefined) {
       const changedAtSeconds = Math.floor(status.passwordChangedAt.getTime() / 1000);
       if (issuedAt < changedAtSeconds - 1) {
@@ -142,17 +134,28 @@ const authenticateSocket = async (socket: Socket, next: (err?: Error) => void) =
       }
     }
 
-    // Tên lấy từ CSDL chứ không từ token: token giữ tên tại lúc đăng nhập,
-    // đổi tên xong thì tin nhắn mới vẫn mang tên cũ suốt 7 ngày.
-    const row = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
-
-    socket.authUser = { id: userId, name: row?.name ?? '', role: status.role };
+    // Tên lấy từ CSDL (qua bộ đệm trạng thái), token chỉ mang id
+    socket.authUser = { id: userId, name: status.name, role: status.role };
     socket.data.userId = userId;
     return next();
   } catch (err) {
     console.error('Lỗi kiểm tra tài khoản khi kết nối socket:', err);
     return next(new Error('Lỗi hệ thống khi xác thực.'));
   }
+};
+
+// Hạn mức theo từng kết nối: [số sự kiện tối đa] trong [cửa sổ ms]
+const SOCKET_EVENT_LIMITS: Record<string, { limit: number; windowMs: number }> = {
+  send_message:       { limit: 20, windowMs: 10_000 },
+  send_forum_message: { limit: 20, windowMs: 10_000 },
+  revoke_message:     { limit: 20, windowMs: 10_000 },
+  get_online_users:   { limit: 10, windowMs: 10_000 },
+  register:           { limit: 5,  windowMs: 10_000 },
+};
+
+const socketBuckets = (socket: Socket): Map<string, number[]> => {
+  if (!socket.data.rateBuckets) socket.data.rateBuckets = new Map<string, number[]>();
+  return socket.data.rateBuckets as Map<string, number[]>;
 };
 
 export const initSocket = async (server: HttpServer) => {
@@ -188,6 +191,25 @@ export const initSocket = async (server: HttpServer) => {
 
     socket.join(userRoom(authUser.id));
     broadcastOnlineUsers();
+
+    // Giới hạn tần suất sự kiện. REST có express-rate-limit, còn socket thì
+    // trước đây không có gì: một vòng lặp gửi `send_message` liên tục là ghi
+    // thẳng hàng nghìn bản ghi vào MongoDB và đẩy tới mọi người trong diễn đàn.
+    socket.use(([event], next) => {
+      const rule = SOCKET_EVENT_LIMITS[event];
+      if (!rule) return next();
+      const now = Date.now();
+      const bucket = socketBuckets(socket);
+      const hits = (bucket.get(event) ?? []).filter((t) => now - t < rule.windowMs);
+      if (hits.length >= rule.limit) {
+        bucket.set(event, hits);
+        socket.emit('error_message', { message: 'Bạn thao tác quá nhanh. Vui lòng chậm lại một chút.' });
+        return; // bỏ qua sự kiện, không gọi next()
+      }
+      hits.push(now);
+      bucket.set(event, hits);
+      return next();
+    });
 
     // Client yêu cầu danh sách online hiện tại
     socket.on('get_online_users', () => {
@@ -276,7 +298,8 @@ export const initSocket = async (server: HttpServer) => {
         if (!msg) return;
 
         const isOwner = Number(msg.sender_id) === authUser.id;
-        if (!isOwner && authUser.role !== 'admin') {
+        // Quản lý (admin, trưởng nhóm) gỡ được tin của người khác trong diễn đàn
+        if (!isOwner && authUser.role !== 'admin' && authUser.role !== 'leader') {
           return socket.emit('error_message', { message: 'Bạn không có quyền thu hồi tin nhắn này' });
         }
 

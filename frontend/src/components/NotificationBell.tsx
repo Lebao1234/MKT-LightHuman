@@ -1,12 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Bell, AtSign, Check, CheckCheck, Clock, ExternalLink, MessageSquare } from 'lucide-react';
+import { Bell, AtSign, Check, CheckCheck, Clock, ExternalLink, MessageSquare, UserPlus, AlarmClock } from 'lucide-react';
 import { useSocket, AppNotification } from '../context/SocketContext';
+import { notificationLink } from '../lib/notificationLink';
 import { useNavigate } from 'react-router-dom';
-
-interface NotificationBellProps {
-  onSelectCustomer?: (customerId: string) => void;
-  isAdminPage?: boolean;
-}
 
 // ─── Thời gian tương đối ──────────────────────────────────────────────────────
 const TIME_UNITS = [
@@ -24,6 +20,8 @@ const timeAgo = (dateStr: string): string => {
 // ─── Icon theo type ───────────────────────────────────────────────────────────
 const NotifIcon = ({ type }: { type: string }) => {
   if (type === 'mention') return <AtSign className="w-4 h-4 text-brand" />;
+  if (type === 'assignment') return <UserPlus className="w-4 h-4 text-brand" />;
+  if (type === 'reminder') return <AlarmClock className="w-4 h-4 text-warn" />;
   return <Bell className="w-4 h-4 text-fg-muted" />;
 };
 
@@ -76,10 +74,10 @@ const NotifItem = ({
           <Clock className="w-2.5 h-2.5" />
           {timeAgo(notif.createdAt)}
         </span>
-        {notif.customerName && (
-          <span className="text-2xs text-brand font-semibold flex items-center gap-1">
-            <ExternalLink className="w-2.5 h-2.5" />
-            KH: {notif.customerName}
+        {notif.refTitle && (
+          <span className="min-w-0 truncate text-2xs text-brand font-semibold flex items-center gap-1">
+            <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+            <span className="truncate">{notif.refTitle}</span>
           </span>
         )}
         {!notif.isRead && (
@@ -91,7 +89,7 @@ const NotifItem = ({
 );
 
 // ─── Main Component ───────────────────────────────────────────────────────────
-export const NotificationBell = ({ onSelectCustomer, isAdminPage }: NotificationBellProps) => {
+export const NotificationBell = () => {
   const { notifications, unreadCount, markAsRead, markAllAsRead } = useSocket();
   const [isOpen, setIsOpen] = useState(false);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
@@ -117,7 +115,7 @@ export const NotificationBell = ({ onSelectCustomer, isAdminPage }: Notification
   };
 
   const handleNotificationClick = async (notif: AppNotification) => {
-    // Đánh dấu đã đọc hỏng thì vẫn phải mở được khách hàng — điều hướng là việc
+    // Đánh dấu đã đọc hỏng thì vẫn phải mở được đối tượng — điều hướng là việc
     // người dùng vừa yêu cầu, không nên chặn nó vì một thao tác phụ thất bại.
     if (!notif.isRead) {
       try {
@@ -127,17 +125,8 @@ export const NotificationBell = ({ onSelectCustomer, isAdminPage }: Notification
       }
     }
     setIsOpen(false);
-    if (notif.customerId) {
-      if (onSelectCustomer) {
-        onSelectCustomer(notif.customerId);
-      } else {
-        navigate(
-          isAdminPage
-            ? `/admin/dashboard?customerId=${notif.customerId}`
-            : `/customers?customerId=${notif.customerId}`
-        );
-      }
-    }
+    const link = notificationLink(notif);
+    if (link) navigate(link);
   };
 
   const displayed = filter === 'unread'

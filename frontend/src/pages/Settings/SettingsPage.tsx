@@ -1,3 +1,4 @@
+import { useLocation, useNavigate } from 'react-router-dom';
 import React, { useState } from 'react';
 import { AppLayout } from '../../components/Layout/AppLayout';
 import { Alert } from '../../components/common/Alert';
@@ -6,7 +7,7 @@ import { useTheme } from '../../components/ThemeProvider';
 import { useFeedback } from '../../hooks/useFeedback';
 import {
   readStoredPhone,
-  useAssignedCustomerCount,
+  useAssignedPostCount,
   useProfile,
   type ProfileFormValues,
 } from '../../hooks/useProfile';
@@ -21,12 +22,17 @@ import {
 
 type TabKey = 'profile' | 'account' | 'appearance' | 'notifications';
 
-const TABS: { id: TabKey; label: string }[] = [
-  { id: 'profile', label: 'Hồ sơ cá nhân' },
-  { id: 'account', label: 'Bảo mật' },
-  { id: 'appearance', label: 'Giao diện' },
-  { id: 'notifications', label: 'Thông báo' },
+// Mỗi tab có đường dẫn riêng để mục "Bảo mật & Tài khoản" ở sidebar (và link
+// chia sẻ) mở thẳng đúng tab, thay vì luôn rơi về tab Hồ sơ.
+const TABS: { id: TabKey; label: string; path: string }[] = [
+  { id: 'profile', label: 'Hồ sơ cá nhân', path: '/settings' },
+  { id: 'account', label: 'Bảo mật', path: '/settings/security' },
+  { id: 'appearance', label: 'Giao diện', path: '/settings/appearance' },
+  { id: 'notifications', label: 'Thông báo', path: '/settings/notifications' },
 ];
+
+const tabFromPath = (pathname: string): TabKey =>
+  TABS.find((t) => t.path !== '/settings' && pathname.startsWith(t.path))?.id ?? 'profile';
 
 const getInitials = (name?: string): string => {
   if (!name?.trim()) return '?';
@@ -46,11 +52,14 @@ export const SettingsPage: React.FC = () => {
   const { user } = useAuth();
   const { theme, setTheme } = useTheme();
   const { updateProfile, changePassword, uploadAvatar, removeAvatar } = useProfile();
-  const { data: assignedCount } = useAssignedCustomerCount();
+  const { data: assignedCount } = useAssignedPostCount();
   const { preferences, setPreference } = useNotificationPreferences();
   const { feedback, showSuccess, showErrorFrom, clear } = useFeedback();
 
-  const [activeTab, setActiveTab] = useState<TabKey>('profile');
+  const location = useLocation();
+  const navigate = useNavigate();
+  const activeTab = tabFromPath(location.pathname);
+  const setActiveTab = (id: TabKey) => navigate(TABS.find((t) => t.id === id)!.path);
 
   // AuthProvider chỉ render children sau khi đã đọc xong phiên đăng nhập, nên
   // `user` đã sẵn sàng ngay lần render đầu. Khởi tạo thẳng từ đó thay vì đồng bộ

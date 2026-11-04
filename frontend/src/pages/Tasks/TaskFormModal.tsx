@@ -1,13 +1,18 @@
 import React, { useState } from 'react';
 import {
   X,
-  CheckSquare,
-  Users,
-  Phone,
-  HeartHandshake,
+  Lightbulb,
+  PenLine,
+  Palette,
+  Camera,
+  Clapperboard,
+  Send,
+  BarChart3,
+  CircleDot,
+  UserCheck,
   Clock,
   MapPin,
-  Building2,
+  Link2,
   Bell,
   AlertCircle,
   Timer,
@@ -16,8 +21,6 @@ import {
   FileText,
   Flame,
 } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
-import api from '../../services/api';
 import {
   Task,
   TaskType,
@@ -27,8 +30,12 @@ import {
   TASK_STATUS_LABEL,
   TASK_PRIORITY_LABEL,
   REMIND_OPTIONS,
+  DEFAULT_TASK_TYPE,
 } from '../../types/task';
-import { Customer } from '../../types';
+import { TargetOptions } from '../../components/common/TargetOptions';
+import { encodeTarget, decodeTarget } from '../../lib/target';
+import { useUsers } from '../../hooks/useUsers';
+import { useAuth } from '../../context/AuthContext';
 import { toDateTimeLocalValue, fromDateTimeLocalValue } from '../../utils/datetime';
 
 interface Props {
@@ -66,11 +73,16 @@ const getReminderInfo = (startStr: string, remindMinutesStr: string): string | n
   return `Chuông báo sẽ gửi lúc ${timeStr} ngày ${dateStr}`;
 };
 
+// Icon theo công đoạn sản xuất nội dung
 const typeIcons: Record<TaskType, React.ReactNode> = {
-  TASK: <CheckSquare className="w-3.5 h-3.5" />,
-  MEETING: <Users className="w-3.5 h-3.5" />,
-  CALL: <Phone className="w-3.5 h-3.5" />,
-  FOLLOW_UP: <HeartHandshake className="w-3.5 h-3.5" />,
+  IDEA:       <Lightbulb className="w-3.5 h-3.5" />,
+  CONTENT:    <PenLine className="w-3.5 h-3.5" />,
+  DESIGN:     <Palette className="w-3.5 h-3.5" />,
+  SHOOTING:   <Camera className="w-3.5 h-3.5" />,
+  EDITING:    <Clapperboard className="w-3.5 h-3.5" />,
+  PUBLISHING: <Send className="w-3.5 h-3.5" />,
+  REPORTING:  <BarChart3 className="w-3.5 h-3.5" />,
+  OTHER:      <CircleDot className="w-3.5 h-3.5" />,
 };
 
 export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
@@ -79,14 +91,15 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
   const [form, setForm] = useState({
     title:       task?.title ?? '',
     description: task?.description ?? '',
-    type:        (task?.type ?? 'TASK') as TaskType,
+    type:        (task?.type ?? DEFAULT_TASK_TYPE) as TaskType,
     status:      (task?.status ?? 'TODO') as TaskStatus,
     priority:    (task?.priority ?? 'NORMAL') as TaskPriority,
     start_at:    toDateTimeLocalValue(task?.start_at),
     end_at:      toDateTimeLocalValue(task?.end_at),
     due_at:      toDateTimeLocalValue(task?.due_at),
     location:    task?.location ?? '',
-    customer_id: task?.customer_id ? String(task.customer_id) : '',
+    target:      encodeTarget(task) as string,
+    assignee:    task?.assignee_id ? String(task.assignee_id) : '',
     remind_before_minutes:
       task?.remind_before_minutes !== null && task?.remind_before_minutes !== undefined
         ? String(task.remind_before_minutes)
@@ -94,17 +107,14 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
   });
   const [error, setError] = useState('');
 
-  // Danh sách khách hàng để gắn việc — chỉ nạp khi modal mở
-  const { data: customers = [] } = useQuery({
-    queryKey: ['customersForTask'],
-    queryFn: async () => {
-      const res = await api.get('/customers?page=1&limit=200');
-      return (res.data?.data ?? []) as Customer[];
-    },
-    staleTime: 5 * 60 * 1000,
-  });
-
   const set = (k: keyof typeof form, v: string) => setForm((p) => ({ ...p, [k]: v }));
+
+  // Người thực hiện: chỉ người giao việc hoặc quản lý được đổi (backend kiểm lại)
+  const { user } = useAuth();
+  const { users } = useUsers();
+  const canReassign = !isEdit || task?.can_reassign !== false;
+  const ownerId = task?.owner_id ?? user?.id;
+  const assignable = users.filter((u) => u.approved && u.id !== ownerId);
 
   // Tự động gợi ý kết thúc khi người dùng chọn giờ bắt đầu (nếu chưa có kết thúc)
   const handleStartAtChange = (val: string) => {
@@ -159,7 +169,8 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
       end_at:      fromDateTimeLocalValue(form.end_at),
       due_at:      fromDateTimeLocalValue(form.due_at),
       location:    form.location || null,
-      customer_id: form.customer_id ? Number(form.customer_id) : null,
+      ...decodeTarget(form.target),
+      ...(canReassign ? { assignee_id: form.assignee ? Number(form.assignee) : null } : {}),
       remind_before_minutes: form.remind_before_minutes ? Number(form.remind_before_minutes) : null,
     } as Partial<Task>);
   };
@@ -225,7 +236,7 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
               className="h-10 w-full rounded-xl border border-line bg-surface-alt/40 px-3.5 text-sm font-medium text-fg placeholder:text-fg-faint transition focus:border-brand focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand/15 dark:border-line-strong dark:bg-surface-alt/60 dark:text-fg dark:focus:bg-surface"
               value={form.title}
               onChange={(e) => set('title', e.target.value)}
-              placeholder="VD: Đăng 1 content Linkedin, Họp demo khách hàng..."
+              placeholder="VD: Dựng video teaser, Quay hậu trường buổi sự kiện..."
               autoFocus
             />
           </div>
@@ -233,9 +244,9 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
           {/* Segmented Control chọn Loại công việc */}
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-medium text-fg-body dark:text-fg-body">
-              Loại hoạt động
+              Công đoạn
             </label>
-            <div className="grid grid-cols-4 gap-1.5 rounded-xl border border-line/70 bg-raised/80 p-1 dark:border-line dark:bg-canvas">
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-line/70 bg-raised/80 p-1 sm:grid-cols-4 dark:border-line dark:bg-canvas">
               {(Object.keys(TASK_TYPE_LABEL) as TaskType[]).map((t) => {
                 const isActive = form.type === t;
                 return (
@@ -243,14 +254,15 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
                     key={t}
                     type="button"
                     onClick={() => set('type', t)}
-                    className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-medium transition-all ${
+                    aria-pressed={isActive}
+                    className={`flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-1.5 py-1.5 text-xs font-medium transition-all ${
                       isActive
                         ? 'bg-surface text-brand shadow-xs font-semibold dark:bg-divider'
                         : 'text-fg-subtle hover:bg-surface/60 hover:text-fg dark:text-fg-muted dark:hover:bg-surface-alt dark:hover:text-fg'
                     }`}
                   >
                     {typeIcons[t]}
-                    <span>{TASK_TYPE_LABEL[t]}</span>
+                    <span className="truncate">{TASK_TYPE_LABEL[t]}</span>
                   </button>
                 );
               })}
@@ -420,42 +432,63 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
             ) : null}
           </div>
 
-          {/* Địa điểm & Khách hàng */}
+          {/* Địa điểm & Đối tượng gắn */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="flex flex-col gap-1.5">
               <label className="flex items-center gap-1.5 text-xs font-medium text-fg-body dark:text-fg-body">
                 <MapPin className="h-3.5 w-3.5 text-fg-faint" />
-                <span>Địa điểm / Link họp</span>
+                <span>Địa điểm</span>
               </label>
               <input
                 className="h-9 w-full rounded-xl border border-line bg-surface px-3 text-xs font-medium text-fg placeholder:text-fg-faint transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 dark:border-line-strong dark:bg-surface dark:text-fg"
                 value={form.location}
                 onChange={(e) => set('location', e.target.value)}
-                placeholder="VD: Google Meet, hoặc 148 Tô Hiến Thành..."
+                placeholder="VD: Studio tầng 3, hoặc địa điểm quay ngoại cảnh"
               />
             </div>
 
             <div className="flex flex-col gap-1.5">
               <label className="flex items-center gap-1.5 text-xs font-medium text-fg-body dark:text-fg-body">
-                <Building2 className="h-3.5 w-3.5 text-fg-faint" />
-                <span>Gắn với khách hàng</span>
+                <Link2 className="h-3.5 w-3.5 text-fg-faint" />
+                <span>Gắn với bài đăng / chiến dịch</span>
               </label>
               <div className="relative">
                 <select
                   className="h-9 w-full appearance-none rounded-xl border border-line bg-surface px-3 pr-8 text-xs font-medium text-fg transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 dark:border-line-strong dark:bg-surface dark:text-fg cursor-pointer"
-                  value={form.customer_id}
-                  onChange={(e) => set('customer_id', e.target.value)}
+                  value={form.target}
+                  onChange={(e) => set('target', e.target.value)}
                 >
-                  <option value="">Không gắn (Cá nhân)</option>
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.displayId ? `${c.displayId} · ` : ''}{c.name}
-                    </option>
-                  ))}
+                  <TargetOptions emptyLabel="Không gắn (Cá nhân)" />
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-faint" />
               </div>
             </div>
+          </div>
+
+          {/* Người thực hiện */}
+          <div className="flex flex-col gap-1.5">
+            <label className="flex items-center gap-1.5 text-xs font-medium text-fg-body dark:text-fg-body">
+              <UserCheck className="h-3.5 w-3.5 text-fg-faint" />
+              <span>Người thực hiện</span>
+              {!canReassign && <span className="font-normal text-fg-faint">· chỉ người giao việc được đổi</span>}
+            </label>
+            <div className="relative">
+              <select
+                className="h-9 w-full appearance-none rounded-xl border border-line bg-surface px-3 pr-8 text-xs font-medium text-fg transition hover:border-line-strong focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:opacity-60 dark:border-line-strong dark:bg-surface dark:text-fg cursor-pointer"
+                value={form.assignee}
+                onChange={(e) => set('assignee', e.target.value)}
+                disabled={!canReassign}
+              >
+                <option value="">{isEdit && task?.owner && task.owner.id !== user?.id ? `${task.owner.name} tự làm` : 'Tôi tự làm'}</option>
+                {assignable.map((u) => (
+                  <option key={u.id} value={u.id}>{u.name}</option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-faint" />
+            </div>
+            {form.assignee && canReassign && (
+              <p className="text-[11px] text-fg-subtle">Người được giao sẽ nhận thông báo và lời nhắc trước giờ bắt đầu.</p>
+            )}
           </div>
 
           {/* Ghi chú chi tiết */}
@@ -469,7 +502,7 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
               className="w-full resize-y rounded-xl border border-line bg-surface p-3 text-xs text-fg placeholder:text-fg-faint transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 dark:border-line-strong dark:bg-surface dark:text-fg"
               value={form.description}
               onChange={(e) => set('description', e.target.value)}
-              placeholder="Ghi chú nội dung trao đổi, chuẩn bị tài liệu hoặc yêu cầu cụ thể..."
+              placeholder="Brief, kịch bản, tư liệu cần chuẩn bị hoặc yêu cầu cụ thể..."
             />
           </div>
         </div>

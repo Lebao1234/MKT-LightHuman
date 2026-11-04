@@ -111,19 +111,18 @@ export const useProfile = () => {
 };
 
 /**
- * Số khách hàng đang do người dùng phụ trách.
+ * Số bài đăng người dùng sở hữu hoặc được giao (`mine=true`).
  *
  * Chỉ cần con số tổng nên gọi `limit=1` và đọc trường `total` — không kéo về cả
- * trang dữ liệu chỉ để đếm. Trước đây con số này khởi tạo bằng 26 cứng, nên khi
- * request hỏng hoặc chưa về thì màn hình vẫn hiện "26" như một số liệu thật.
+ * trang dữ liệu chỉ để đếm.
  */
-export const useAssignedCustomerCount = () =>
+export const useAssignedPostCount = () =>
   useQuery({
-    queryKey: ['assignedCustomerCount'],
+    queryKey: ['assignedPostCount'],
     queryFn: () =>
       withErrorMessage(async () => {
-        const res = await api.get('/customers?page=1&limit=1');
+        const res = await api.get('/posts?page=1&limit=1&mine=true');
         return typeof res.data?.total === 'number' ? res.data.total : 0;
-      }, 'Không thể đếm số khách hàng phụ trách.'),
+      }, 'Không thể đếm số bài đăng phụ trách.'),
     staleTime: 5 * 60 * 1000,
   });

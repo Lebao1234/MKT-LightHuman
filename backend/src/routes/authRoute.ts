@@ -1,5 +1,7 @@
 import express from 'express';
-import { login, register, getProfile } from '../controllers/AuthController';
+import { login, register, getProfile, refresh, logout } from '../controllers/AuthController';
+import { requireSameOriginRequest } from '../middlewares/csrf';
+import { asyncHandler as h } from '../helpers/http';
 import { authenticateToken, approvedUser, authorizeRoles } from '../middlewares/auth';
 import { getAllUsers } from '../controllers/AdminController';
 import { validate } from '../middlewares/validate';
@@ -11,6 +13,10 @@ const router = express.Router();
 router.post('/register', validate({ body: registerSchema }), register);
 // Đăng nhập
 router.post('/login', validate({ body: loginSchema }), login);
+
+// Phiên: đọc cookie refresh httpOnly nên phải qua lớp chống CSRF
+router.post('/refresh', requireSameOriginRequest, h(refresh));
+router.post('/logout', requireSameOriginRequest, h(logout));
 // Lấy thông tin profile (cần token).
 // Gắn cả `approvedUser` chứ không riêng `authenticateToken`: đó là nơi kiểm tra
 // tài khoản còn tồn tại, đã được duyệt, và token chưa bị vô hiệu bởi một lần
