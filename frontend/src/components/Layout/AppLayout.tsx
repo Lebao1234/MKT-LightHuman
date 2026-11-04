@@ -8,18 +8,21 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 interface AppLayoutProps {
   children: React.ReactNode;
-  onSelectCustomer?: (customerId: string) => void;
-  isAdminPage?: boolean;
 }
 
 // Tên trang hiển thị bên trái thanh trên cùng, thay cho việc lặp lại
 // tên tài khoản (đã có ở đáy sidebar).
-const pageTitle = (pathname: string, search: string): string => {
-  if (search.includes('tab=company')) return 'Doanh nghiệp';
-  if (pathname.startsWith('/customers')) return 'Khách hàng';
+const pageTitle = (pathname: string): string => {
+  if (pathname.startsWith('/media/posts')) return 'Bài đăng';
+  if (pathname.startsWith('/media/videos')) return 'Video';
+  if (pathname.startsWith('/media/metrics')) return 'Số liệu';
+  if (pathname.startsWith('/media/campaigns')) return 'Chiến dịch';
+  if (pathname.startsWith('/media/channels')) return 'Kênh truyền thông';
+  if (pathname.startsWith('/media')) return 'Truyền thông';
+  if (pathname.startsWith('/admin/dashboard')) return 'Quản trị người dùng';
   if (pathname.startsWith('/tasks')) return 'Công việc';
   if (pathname.startsWith('/calendar')) return 'Lịch làm việc';
-  if (pathname.startsWith('/resources')) return 'Kho tài liệu Drive';
+  if (pathname.startsWith('/resources')) return 'Tài nguyên thương hiệu';
   if (pathname.startsWith('/chat')) return 'Thảo luận & Chat';
   if (pathname.startsWith('/notes')) return 'Ghi chú';
   if (pathname.startsWith('/settings')) return 'Cài đặt';
@@ -27,7 +30,7 @@ const pageTitle = (pathname: string, search: string): string => {
   return 'Trang chủ';
 };
 
-export const AppLayout: React.FC<AppLayoutProps> = ({ children, onSelectCustomer, isAdminPage }) => {
+export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
@@ -60,7 +63,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, onSelectCustomer
                 : <PanelLeftClose className="h-[18px] w-[18px]" strokeWidth={1.7} />}
             </button>
 
-            <div className="text-md font-semibold text-fg">{pageTitle(location.pathname, location.search)}</div>
+            <div className="text-md font-semibold text-fg">{pageTitle(location.pathname)}</div>
 
             <div className="ml-1 h-5 w-px bg-line" />
 
@@ -68,15 +71,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, onSelectCustomer
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-faint" strokeWidth={1.9} />
               <input
                 type="text"
-                placeholder="Tìm khách hàng, doanh nghiệp…"
+                placeholder="Tìm bài đăng, video…"
                 defaultValue={new URLSearchParams(location.search).get('search') ?? ''}
-                aria-label="Tìm khách hàng, doanh nghiệp"
+                aria-label="Tìm bài đăng"
                 className="h-9 w-full rounded-control border border-line bg-canvas pl-8 pr-3 text-sm
                   text-fg placeholder-fg-faint transition hover:border-line-strong"
                 onKeyDown={(e) => {
                   if (e.key !== 'Enter') return;
                   const target = e.currentTarget.value.trim();
-                  navigate(target ? `/customers?search=${encodeURIComponent(target)}` : '/customers');
+                  navigate(target ? `/media/posts?search=${encodeURIComponent(target)}` : '/media/posts');
                 }}
               />
             </div>
@@ -92,7 +95,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, onSelectCustomer
                 {isDark ? <Sun className="h-4 w-4" strokeWidth={1.7} /> : <Moon className="h-4 w-4" strokeWidth={1.7} />}
               </button>
 
-              <NotificationBell onSelectCustomer={onSelectCustomer} isAdminPage={isAdminPage} />
+              <NotificationBell />
             </div>
           </header>
 

@@ -183,7 +183,7 @@ export const TasksPage: React.FC = () => {
                         ) : (
                           <span className="italic text-fg-subtle">Chưa xếp lịch</span>
                         )}
-                        {task.customer?.name && <span className="truncate">· {task.customer.name}</span>}
+                        {taskTargetLabel(task) && <span className="truncate">· {taskTargetLabel(task)}</span>}
                         {task.location && (
                           <span className="inline-flex items-center gap-1 truncate">
                             <MapPin className="h-3 w-3" /> {task.location}

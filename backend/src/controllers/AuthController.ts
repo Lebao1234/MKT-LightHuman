@@ -4,6 +4,8 @@ import {prisma} from '../config/db';
 import { AuthRequest } from '../middlewares/auth';
 import { MSG } from '../constants/messages';
 import { fakeVerify, hashPassword, verifyPassword } from '../helpers/password';
+import { validBody } from '../middlewares/validate';
+import type { LoginInput, RegisterInput } from '../schemas/auth';
 
 // ─── HELPER: GENERATE JWT TOKEN ───────────────────────────────────────────────
 
@@ -31,11 +33,9 @@ export const generateToken = (user: {
 
 export const register = async (req: Request, res: Response) => {
 
-  const { name, email, password } = req.body;
-
-  if (!name || !email || !password) {
-    return res.status(400).json({ error: MSG.MISSING_FIELDS });
-  }
+  // Dữ liệu đã qua registerSchema: email đã trim + chữ thường, tên đã trim.
+  // Bản cũ đọc thẳng req.body nên phần chuẩn hoá của schema bị bỏ phí.
+  const { name, email, password } = validBody<RegisterInput>(req);
 
   try {
     const existingUser = await prisma.user.findFirst({ where: { email } });
@@ -75,13 +75,7 @@ export const register = async (req: Request, res: Response) => {
 // ─── LOGIN ────────────────────────────────────────────────────────────────────
 
 export const login = async (req: Request, res: Response) => {
-  // Hỗ trợ cả email lẫn username (backward compatibility)
-  const { email, username, password } = req.body;
-  const loginIdentifier = email || username; // Nếu email không có, lấy username làm login identifier
-
-  if (!loginIdentifier || !password) {
-    return res.status(400).json({ error: MSG.LOGIN_MISSING });
-  }
+  const { email: loginIdentifier, password } = validBody<LoginInput>(req);
 
   try {
     const user = await prisma.user.findFirst({

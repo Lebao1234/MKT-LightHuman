@@ -1,16 +1,26 @@
 import { prisma } from '../config/db';
-import { Notification } from '../models/Notification';
+import { Notification, NotificationRefType } from '../models/Notification';
 import { sendRealtimeNotification } from '../sockets/socketManager';
 import { NOTIFY } from '../constants/messages';
 import { parseMentionedIds } from './mention';
 
-interface NotifyMentionsArgs {
-  content:  string;
-  author:   { id: number; name?: string | null };
-  customer: { id: number; name?: string | null };
-  /** Bắt thêm dạng gõ tay "@Tên Nhân Viên" ngoài markup @[Tên](id) của react-mentions */
-  matchPlainNames?: boolean;
+export interface MentionTarget {
+  type:  Extract<NotificationRefType, 'post' | 'campaign'>;
+  id:    number;
+  title: string;
 }
+
+interface SyncMentionsArgs {
+  noteId:  number;
+  content: string;
+  author:  { id: number; name?: string | null };
+  target:  MentionTarget;
+}
+
+const TARGET_LABEL: Record<MentionTarget['type'], string> = {
+  post:     'bài đăng',
+  campaign: 'chiến dịch',
+};
 
 // Tạo preview ngắn gọn: bỏ markup @[Tên](id) → @Tên
 const buildPreview = (content: string): string => {
@@ -19,90 +29,93 @@ const buildPreview = (content: string): string => {
 };
 
 /**
- * Quét @mention trong một đoạn nội dung, ghi lại vào Postgres và đẩy
- * notification realtime cho những người được nhắc tới.
+ * Đồng bộ danh sách người được tag của MỘT ghi chú, và chỉ báo cho người MỚI.
  *
- * Dùng chung cho ghi chú (Exchange) lẫn trường note của khách hàng, để tránh
- * ba bản sao logic lệch nhau như trước.
+ * Bản cũ chạy lại toàn bộ việc tag mỗi khi lưu: chỉ cần sửa một dấu chấm trong
+ * ghi chú là mọi người đã được tag nhận thêm một thông báo y hệt. Bảng
+ * note_mentions nay có note_id, nên so được với lần lưu trước:
  *
- * Tối ưu: dùng createMany + insertMany thay vì N lần create riêng lẻ.
+ *   - Người vẫn còn trong nội dung: giữ nguyên, không báo lại.
+ *   - Người mới xuất hiện: ghi lại và gửi thông báo.
+ *   - Người đã bị xoá khỏi nội dung: gỡ bản ghi, để lần tag sau vẫn được báo.
+ *
+ * Chỉ tag được tài khoản đã duyệt. Mọi tài khoản đã duyệt đều xem được bài
+ * đăng và chiến dịch, nên người được tag luôn mở được thứ mình được nhắc tới.
+ *
+ * Trả về số người được báo mới.
  */
-export const notifyMentions = async ({
-  content,
-  author,
-  customer,
-  matchPlainNames = false
-}: NotifyMentionsArgs): Promise<number> => {
-  if (!content) return 0;
+export const syncNoteMentions = async ({ noteId, content, author, target }: SyncMentionsArgs): Promise<number> => {
+  const markupIds = parseMentionedIds(content);
 
-  // Early exit nếu không có ký tự @ thì không cần query gì cả
-  if (!content.includes('@')) return 0;
+  // Ngoài markup @[Tên](id) của ô soạn thảo, vẫn bắt dạng gõ tay "@Tên Nhân Viên"
+  const candidates = content.includes('@')
+    ? await prisma.user.findMany({
+        where:  { approved: true, id: { not: author.id } },
+        select: { id: true, name: true },
+      })
+    : [];
 
-  const mentionedIds = parseMentionedIds(content);
+  const mentionedIds = new Set(
+    candidates
+      .filter((u) => markupIds.includes(u.id) || (u.name && content.includes(`@${u.name}`)))
+      .map((u) => u.id)
+  );
 
-  // Không có mention nào và cũng không cần quét tên gõ tay → thoát sớm
-  if (mentionedIds.length === 0 && !matchPlainNames) return 0;
+  const existing = await prisma.noteMention.findMany({
+    where:  { note_id: noteId },
+    select: { mentioned_user_id: true },
+  });
+  const existingIds = new Set(existing.map((m) => m.mentioned_user_id));
 
-  const candidates = await prisma.user.findMany({
-    where: matchPlainNames
-      // Quét tên gõ tay cần đối chiếu toàn bộ danh sách user
-      ? { id: { not: author.id } }
-      : { id: { in: mentionedIds, not: author.id }, approved: true },
-    select: { id: true, name: true, role: true }
+  const added   = [...mentionedIds].filter((id) => !existingIds.has(id));
+  const removed = [...existingIds].filter((id) => !mentionedIds.has(id));
+
+  if (removed.length > 0) {
+    await prisma.noteMention.deleteMany({
+      where: { note_id: noteId, mentioned_user_id: { in: removed } },
+    });
+  }
+
+  if (added.length === 0) return 0;
+
+  await prisma.noteMention.createMany({
+    data: added.map((userId) => ({
+      note_id:           noteId,
+      mentioned_user_id: userId,
+      mentioned_by:      author.id,
+    })),
+    skipDuplicates: true,
   });
 
-  const mentionedUsers = matchPlainNames
-    ? candidates.filter(u =>
-        mentionedIds.includes(u.id) || (u.name && content.includes(`@${u.name}`))
-      )
-    : candidates;
+  const authorName = author.name ?? 'Một đồng nghiệp';
+  const payload    = NOTIFY.mention(authorName, TARGET_LABEL[target.type], target.title);
+  const preview    = buildPreview(content);
 
-  if (mentionedUsers.length === 0) return 0;
-
-  const authorName   = author.name ?? 'Someone';
-  const customerName = customer.name ?? 'a customer';
-  const payload      = NOTIFY.mention(authorName, customerName);
-  const preview      = buildPreview(content);
-
-  // ── Batch insert Postgres (1 query thay vì N queries) ──────────────────────
+  // Thông báo hỏng không được làm hỏng việc lưu ghi chú: ghi chú đã nằm trong
+  // PostgreSQL rồi, MongoDB trục trặc thì chỉ mất phần chuông báo.
   try {
-    await prisma.customerNoteMention.createMany({
-      data: mentionedUsers.map(u => ({
-        customer_id:       customer.id,
-        mentioned_user_id: u.id,
-        mentioned_by:      author.id,
+    const created = await Notification.insertMany(
+      added.map((userId) => ({
+        user_id:      userId,
+        type:         'mention',
+        title:        payload.title,
+        content:      payload.content,
+        note_content: preview,
+        author_name:  authorName,
+        ref_type:     target.type,
+        ref_id:       target.id,
+        ref_title:    target.title,
+        is_read:      false,
       })),
-      skipDuplicates: true,
-    });
-  } catch (err) {
-    console.error('Không thể lưu mentions vào Postgres:', err);
-  }
-
-  // ── Batch insert MongoDB (1 query thay vì N queries) ───────────────────────
-  let createdNotifications: Array<{ _id: unknown; user_id: number; [key: string]: unknown }> = [];
-  try {
-    createdNotifications = await Notification.insertMany(
-      mentionedUsers.map(u => ({
-        user_id:           u.id,
-        type:              'mention',
-        title:             payload.title,
-        content:           payload.content,
-        note_content:      preview,
-        author_name:       authorName,
-        ref_customer_id:   customer.id,
-        ref_customer_name: customer.name ?? '',
-        is_read:           false,
-      })),
-      { ordered: false } // tiếp tục nếu 1 bản ghi lỗi
+      { ordered: false }
     );
+
+    for (const notification of created) {
+      sendRealtimeNotification(notification.user_id, notification);
+    }
   } catch (err) {
-    console.error('Không thể lưu notifications vào MongoDB:', err);
+    console.error('Không thể lưu thông báo tag vào MongoDB:', err);
   }
 
-  // ── Realtime emit vẫn gửi từng người (cần biết socket ID riêng) ───────────
-  for (const notification of createdNotifications) {
-    sendRealtimeNotification(String(notification.user_id), notification);
-  }
-
-  return mentionedUsers.length;
+  return added.length;
 };

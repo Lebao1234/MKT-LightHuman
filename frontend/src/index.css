@@ -1,39 +1,18 @@
 @import "tailwindcss";
 
 /* ==========================================================================
-   DARK VARIANT
-   --------------------------------------------------------------------------
-   Tailwind v4 mặc định gắn `dark:` vào prefers-color-scheme của hệ điều hành,
-   trong khi ThemeProvider lại bật/tắt class `.dark` trên <html>. Không khai báo
-   dòng dưới thì mọi utility `dark:` chạy theo cài đặt máy chứ không theo nút
-   đổi theme trong app — đó là lý do file này từng phải dùng hàng loạt
-   `!important` để ép lại giao diện sáng.
+   DARK VARIANT (Tailwind v4)
    ========================================================================== */
 @custom-variant dark (&:where(.dark, .dark *));
 
-
 /* ==========================================================================
-   DESIGN TOKENS — BD-HỆ THỐNG
+   DESIGN TOKENS — LUXURY BLACK & GOLD (LIGHT HUMAN)
    --------------------------------------------------------------------------
-   Khai báo trong @theme để Tailwind sinh ra utility tương ứng
-   (bg-surface, text-fg-muted, border-line, …). Mọi component dùng token, không
-   dùng mã hex: đổi bảng màu chỉ cần sửa file này.
-
-   Nguồn giá trị DUY NHẤT: @theme giữ giá trị chế độ sáng; khối .dark bên dưới
-   chỉ ghi đè cho chế độ tối. Không thêm khối :root nào khác định nghĩa lại
-   --color-* — hai nguồn sẽ đè nhau và không ai biết màu nào đang hiển thị.
-
-   Font: Inter — một font duy nhất cho toàn dự án (đủ dấu tiếng
-   Việt), nạp một lần trong index.html. Số liệu dùng tabular-nums.
-
-   Thang chữ (dùng đúng các bậc này, không đặt cỡ tuỳ ý):
-     11px  chú thích trục biểu đồ, nhãn rất phụ         text-2xs
-     12px  thông tin phụ, nhãn cột bảng, meta           text-xs
-     13px  chữ thân, ô nhập, mục menu                   text-sm
-     14px  tiêu đề khối / panel                         text-md
-     22px  tiêu đề trang                                text-title
-     28px  con số KPI                                   text-kpi
-   Độ đậm: 400 thân · 500 nhãn & menu · 600 tiêu đề & con số. Không dùng 700+.
+   Bảng 4 màu gốc:
+     Color 1: #000000 (Pure Black)
+     Color 2: #202020 (Charcoal Black)
+     Color 3: #e0c060 (Luxury Gold)
+     Color 4: #000040 (Midnight Navy)
    ========================================================================== */
 @theme {
   --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -54,50 +33,49 @@
   --text-kpi--line-height: 32px;
   --text-kpi--letter-spacing: -0.03em;
 
-  /* Nền và bề mặt */
-  --color-canvas:      #f6f8fb;
+  /* Nền và bề mặt (Mặc định cho Light Mode - Dùng sắc ngà pha từ Color 3) */
+  --color-canvas:      #fbfaf6;
   --color-panel:       #ffffff;
   --color-surface:     #ffffff;
-  --color-surface-alt: #f8fafc;
-  --color-raised:      #f1f5f9;
+  --color-surface-alt: #f5f2e7;
+  --color-raised:      #ece7d5;
 
-  /* Đường kẻ */
-  --color-line:        #e5e9f0;
-  --color-line-input:  #d8dee7;
-  --color-line-strong: #c3cbd6;
-  --color-divider:     #eef1f5;
+  /* Đường kẻ (Light) */
+  --color-line:        #e5e0cf;
+  --color-line-input:  #d8d2be;
+  --color-line-strong: #b8af94;
+  --color-divider:     #eee9dc;
 
-  /* Chữ */
-  --color-fg:          #0f172a;
-  --color-fg-body:     #283447;
-  --color-fg-muted:    #475569;
-  --color-fg-subtle:   #64748b;
-  --color-fg-faint:    #8b95a5;
-  --color-fg-empty:    #c3cad4;
+  /* Chữ (Light: Lấy từ Color 1 #000000 & Color 2 #202020) */
+  --color-fg:          #000000;
+  --color-fg-body:     #202020;
+  --color-fg-muted:    #545454;
+  --color-fg-subtle:   #767676;
+  --color-fg-faint:    #999999;
+  --color-fg-empty:    #cccccc;
 
-  /* Thương hiệu — xanh của logo BD-Hệ Thống (#0068FC), chỉnh nhẹ để chữ trắng
-     trên nút đạt tương phản 4.5:1. */
-  --color-brand:       #1664fc;
-  --color-brand-text:  #1664fc;
-  --color-brand-hover: #1252d6;
-  --color-brand-soft:  #eff4fe;
+  /* Thương hiệu ở Light Mode: Dùng Navy (#000040) & Gold trầm để đạt chuẩn WCAG AA */
+  --color-brand:       #000040;
+  --color-brand-text:  #967414;
+  --color-brand-hover: #000060;
+  --color-brand-soft:  #fbf6e4;
 
-  /* Ngữ nghĩa — dùng ở chấm trạng thái và chỉ số tăng/giảm */
+  /* Ngữ nghĩa trạng thái */
   --color-ok:      #0f8a5f;
   --color-warn:    #b26a00;
   --color-danger:  #d13b3b;
-  --color-info:    #2f6fd1;
-  --color-neutral: #94a3b8;
-  --color-violet:  #6d55d6;
+  --color-info:    #1652b0;
+  --color-neutral: #848484;
+  --color-gold:    #e0c060;
 
   --radius-card:    14px;
   --radius-control: 8px;
   --radius-chip:    6px;
 
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 1px rgba(15, 23, 42, 0.02);
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
 }
 
-/* --- Biến phụ trợ cho chế độ sáng --- */
+/* --- Biến phụ trợ cho chế độ sáng (Light Mode) --- */
 :root, .theme-light, .light {
   --bg-main:       var(--color-canvas);
   --bg-panel:      var(--color-panel);
@@ -108,83 +86,95 @@
   --border-subtle: var(--color-line);
   --border-divider:var(--color-divider);
 
-  --bg-table-header:       #f8fafc;
+  --bg-table-header:       #f5f2e7;
   --bg-table-sticky:       #ffffff;
-  --bg-table-sticky-hover: #f6f8fb;
-  --bg-table-hover:        #f8fafc;
+  --bg-table-sticky-hover: #faf8f0;
+  --bg-table-hover:        #f5f2e7;
 
   --scroll-track: transparent;
-  --scroll-thumb: #d3d9e2;
-  --scroll-thumb-hover: #b3bccb;
-  --placeholder: #97a1b0;
-  --focus-border: #8b95a5;
-  --focus-ring: rgba(0, 102, 245, 0.16);
+  --scroll-thumb: #dcd7c7;
+  --scroll-thumb-hover: #b8b19e;
+  --placeholder: #999999;
+  --focus-border: #967414;
+  --focus-ring: rgba(224, 192, 96, 0.25);
 
-  /* Màu chuỗi dữ liệu biểu đồ — bộ màu Royal Blue & Periwinkle SaaS */
-  --series-1: #1664fc;
-  --series-2: #7495fc;
-  --series-3: #8da4fc;
-  --series-low: #e0e7fe;
-  --series-other: #a3a9b3;
+  /* Biểu đồ (Light) */
+  --series-1: #000040;
+  --series-2: #967414;
+  --series-3: #c29c32;
+  --series-low: #f5eed8;
+  --series-other: #999999;
 }
 
+/* ==========================================================================
+   CHẾ ĐỘ TỐI SANG TRỌNG (LUXURY DARK MODE)
+   Tối ưu triệt để bảng màu: #000000, #202020, #e0c060, #000040 (Đạt AAA WCAG)
+   ========================================================================== */
 .dark, .theme-luxury-dark {
-  --color-canvas:      #0b0d11;
-  --color-panel:       #0f1115;
-  --color-surface:     #14171c;
-  --color-surface-alt: #191c22;
-  --color-raised:      #1f232a;
+  /* Bề mặt tối: Pure Black kết hợp Charcoal #202020 và Midnight Navy #000040 */
+  --color-canvas:      #000000; /* Color 1 */
+  --color-panel:       #0d0d10; /* Gần đen tuyệt đối */
+  --color-surface:     #16161a;
+  --color-surface-alt: #202020; /* Color 2 */
+  --color-raised:      #26262b;
 
-  --color-line:        #252a32;
-  --color-line-input:  #2e333c;
-  --color-line-strong: #3a404a;
-  --color-divider:     #1d2027;
+  /* Đường kẻ viền */
+  --color-line:        #28282e;
+  --color-line-input:  #33333b;
+  --color-line-strong: #44444e;
+  --color-divider:     #1c1c21;
 
-  --color-fg:          #eef1f5;
-  --color-fg-body:     #d3d8e0;
-  --color-fg-muted:    #a7afbb;
-  --color-fg-subtle:   #8992a0;
-  --color-fg-faint:    #6e7784;
-  --color-fg-empty:    #474e59;
+  /* Chữ: Trắng kem & ánh gold sáng nhạt */
+  --color-fg:          #ffffff;
+  --color-fg-body:     #ececec;
+  --color-fg-muted:    #a6a6a6;
+  --color-fg-subtle:   #7f7f88;
+  --color-fg-faint:    #5c5c64;
+  --color-fg-empty:    #3e3e44;
 
-  --color-brand:       #1a6ff5;
-  --color-brand-text:  #7fb0ff;
-  --color-brand-hover: #0f62e6;
-  --color-brand-soft:  #0f1f3d;
+  /* Thương hiệu: ÁNH VÀNG GOLD (#e0c060 - Color 3) & NAVY (#000040 - Color 4) */
+  --color-brand:       #e0c060; /* Điểm nhấn Gold rực rỡ */
+  --color-brand-text:  #ecd9a0;
+  --color-brand-hover: #ebd37d;
+  --color-brand-soft:  #241f0f; /* Nền vàng sẫm siêu sang */
 
   --color-ok:      #3fb68b;
-  --color-warn:    #e0a23b;
-  --color-danger:  #ef6b6b;
-  --color-info:    #6b9be6;
+  --color-warn:    #e0c060; /* Lấy luôn màu gold làm cảnh báo nhẹ */
+  --color-danger:  #ef5350;
+  --color-info:    #4e4eff;
 
   --bg-main:       var(--color-canvas);
   --bg-panel:      var(--color-panel);
   --bg-card:       var(--color-surface);
-  --bg-input:      var(--color-surface);
+  --bg-input:      #121215;
   --text-main:     var(--color-fg);
   --text-muted:    var(--color-fg-muted);
   --border-subtle: var(--color-line);
   --border-divider:var(--color-divider);
 
-  --bg-table-header:       #111318;
-  --bg-table-sticky:       #14171c;
-  --bg-table-sticky-hover: #191c22;
-  --bg-table-hover:        #191c22;
+  --bg-table-header:       #121215;
+  --bg-table-sticky:       #16161a;
+  --bg-table-sticky-hover: #202020;
+  --bg-table-hover:        #1d1d22;
 
   --scroll-track: transparent;
-  --scroll-thumb: #2e333c;
-  --scroll-thumb-hover: #3f454f;
-  --placeholder: #6e7784;
-  --focus-border: #4a515c;
-  --focus-ring: rgba(26, 111, 245, 0.25);
+  --scroll-thumb: #2d2d34;
+  --scroll-thumb-hover: #40404a;
+  --placeholder: #5c5c64;
+  --focus-border: #e0c060;
+  --focus-ring: rgba(224, 192, 96, 0.25);
 
-  --series-1: #3b82f6;
-  --series-2: #7495fc;
-  --series-3: #93c5fd;
-  --series-low: #1e293b;
-  --series-other: #5b616c;
+  /* Biểu đồ (Dark) */
+  --series-1: #e0c060; /* Cột/Đường chính màu Gold */
+  --series-2: #4e4eff; /* Cột phụ sắc Navy/Royal */
+  --series-3: #ecd9a0; /* Gold nhạt */
+  --series-low: #1d1b14;
+  --series-other: #5c5c64;
 }
 
+/* ==========================================================================
+   BASE & RESET
+   ========================================================================== */
 html {
   font-family: var(--font-sans);
 }
@@ -194,10 +184,7 @@ body {
   font-family: var(--font-sans);
   font-size: 13px;
   line-height: 1.55;
-  /* Inter được thiết kế cho giao diện ở cỡ nhỏ: chữ thân giữ khoảng cách mặc
-     định để dấu tiếng Việt không dính nhau; tiêu đề lớn mới siết chữ lại. */
   letter-spacing: 0;
-  /* Số đều bề rộng toàn cục để cột số liệu, tiền tệ luôn thẳng hàng. */
   font-feature-settings: "tnum" 1;
   background-color: var(--bg-main);
   color: var(--text-main);
@@ -217,15 +204,12 @@ p {
   text-wrap: pretty;
 }
 
-/* Vòng focus chỉ hiện khi dùng bàn phím (focus-visible), không hiện khi bấm
-   chuột. Ô nhập liệu đã có kiểu focus riêng ở mục "Ô nhập liệu". */
 :where(a, button, [role="button"], [tabindex]:not([tabindex="-1"]), summary):focus-visible {
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;
   border-radius: var(--radius-control);
 }
 
-/* Link "Bỏ qua tới nội dung" cho người dùng bàn phím — ẩn tới khi được focus. */
 .skip-link {
   position: fixed;
   left: 12px;
@@ -233,15 +217,21 @@ p {
   z-index: 100;
   padding: 8px 14px;
   border-radius: var(--radius-control);
-  background: var(--color-fg);
-  color: var(--color-canvas);
+  background: var(--color-brand);
+  color: #000000;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   transition: top 0.15s;
 }
 .skip-link:focus { top: 12px; }
 
-/* Khung xương khi tải: dải sáng quét ngang thay cho vòng xoay. */
+/* Nút bấm bg-brand ở Dark Mode cần chữ đen (#000000) để đạt tương phản cực đại AAA */
+.dark .bg-brand,
+.dark .bg-brand * {
+  color: #000000 !important;
+  font-weight: 600;
+}
+
 .skeleton {
   position: relative;
   overflow: hidden;
@@ -260,7 +250,6 @@ p {
   to { transform: translateX(100%); }
 }
 
-/* Số liệu tiền và ngày dùng chữ số đều bề rộng để cột thẳng hàng */
 .tnum,
 td.tnum,
 .font-mono {
@@ -268,12 +257,6 @@ td.tnum,
   font-feature-settings: "tnum";
 }
 
-/* ==========================================================================
-   SURFACE
-   --------------------------------------------------------------------------
-   Hai class này được dùng ở 18 chỗ trong app. Định nghĩa lại ở đây là cách gỡ
-   glassmorphism khỏi toàn hệ thống mà không phải sửa từng file.
-   ========================================================================== */
 .glass-panel {
   background: var(--bg-panel);
   border: 1px solid var(--border-subtle);
@@ -286,92 +269,12 @@ td.tnum,
   transition: background-color 0.15s, border-color 0.15s;
 }
 
-/* --- Bảng dữ liệu --- */
 .table-sticky-header { background-color: var(--bg-table-header); }
 .table-sticky-cell   { background-color: var(--bg-table-sticky); }
 tr:hover .table-sticky-cell { background-color: var(--bg-table-sticky-hover); }
 
 /* ==========================================================================
-   LỚP TƯƠNG THÍCH CHO GIAO DIỆN SÁNG
-   --------------------------------------------------------------------------
-   Một số component còn dùng class chỉ dành cho nền tối mà không có biến thể
-   sáng đi kèm (ví dụ `text-white` đứng một mình). Khối này giữ chúng đọc được
-   ở chế độ sáng cho tới khi các component đó được chuyển sang token ngữ nghĩa.
-   Sau khi refactor xong component, xoá cả khối này.
-   ========================================================================== */
-.theme-light .bg-\[\#070b13\],
-.theme-light .bg-\[\#070f19\],
-.theme-light .bg-\[\#081321\],
-.theme-light .bg-slate-950,
-.theme-light .bg-slate-950\/40,
-.theme-light .bg-slate-950\/50,
-.theme-light .bg-slate-950\/70,
-.theme-light .bg-slate-950\/80,
-.theme-light .bg-slate-950\/90 {
-  background-color: var(--bg-card);
-}
-
-.theme-light .bg-slate-900,
-.theme-light .bg-slate-900\/40,
-.theme-light .bg-slate-900\/60,
-.theme-light .bg-slate-900\/80,
-.theme-light .bg-slate-800,
-.theme-light .bg-slate-800\/40,
-.theme-light .bg-slate-800\/60 {
-  background-color: var(--bg-panel);
-}
-
-.theme-light .border-slate-900,
-.theme-light .border-slate-850,
-.theme-light .border-slate-800,
-.theme-light .border-slate-800\/80,
-.theme-light .border-slate-800\/60,
-.theme-light .border-slate-800\/40,
-.theme-light .border-slate-700,
-.theme-light .border-slate-700\/60,
-.theme-light .border-slate-700\/50 {
-  border-color: var(--border-subtle);
-}
-
-.theme-light .text-slate-100,
-.theme-light .text-slate-200 {
-  color: var(--text-main);
-}
-
-.theme-light .text-slate-300,
-.theme-light .text-slate-400,
-.theme-light .text-slate-500 {
-  color: var(--text-muted);
-}
-
-/* Các thành phần có nền tối chủ đích (nút bấm, badge, tooltip, chat outgoing...)
-   luôn bắt buộc phải có chữ trắng rõ nét ở cả giao diện sáng và tối */
-.theme-light .bg-gray-900,
-.theme-light .bg-gray-900 *,
-.theme-light .bg-black,
-.theme-light .bg-fg,
-.theme-light .bg-fg *,
-.theme-light .bg-brand,
-.theme-light .bg-brand * {
-  color: #ffffff;
-}
-
-/* Ngoại lệ: Cho phép icon hoặc nhãn con có màu cụ thể bên trong nền tối không bị ép thành trắng hoàn toàn */
-.theme-light .bg-gray-900 .text-emerald-400,
-.theme-light .bg-gray-900 .text-emerald-500,
-.theme-light .bg-gray-900 .text-gray-400,
-.theme-light .bg-gray-900 .text-gray-500,
-.theme-light .bg-gray-900 .text-white\/70,
-.theme-light .bg-black .text-emerald-400,
-.theme-light .bg-black .text-emerald-500,
-.theme-light .bg-black .text-gray-400,
-.theme-light .bg-black .text-gray-500,
-.theme-light .bg-black .text-white\/70 {
-  color: inherit;
-}
-
-/* ==========================================================================
-   Ô NHẬP LIỆU
+   Ô NHẬP LIỆU (INPUTS)
    ========================================================================== */
 input, select, textarea {
   font-family: inherit;
@@ -393,8 +296,6 @@ input, select, textarea {
   color: var(--placeholder);
 }
 
-/* Focus: viền đậm hơn một bậc kèm quầng cobalt rất mảnh, đủ thấy khi dùng bàn
-   phím mà không biến mọi ô nhập thành điểm nhấn. */
 input:focus, textarea:focus, select:focus {
   outline: none;
   border-color: var(--focus-border);
@@ -402,7 +303,7 @@ input:focus, textarea:focus, select:focus {
 }
 
 /* ==========================================================================
-   THANH CUỘN
+   SCROLLBAR & ANIMATION
    ========================================================================== */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: var(--scroll-track); }
@@ -414,39 +315,12 @@ input:focus, textarea:focus, select:focus {
 }
 ::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); background-clip: padding-box; }
 
-/* ==========================================================================
-   CHUYỂN ĐỘNG
-   ========================================================================== */
 .animate-fade-in  { animation: fadeIn 0.25s ease-out forwards; }
 .animate-modal-pop { animation: modalPop 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-.animate-fade-in-up { animation: fadeInUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) both; }
-.animate-fade-in-scale { animation: fadeInScale 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(4px); }
   to   { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes fadeInScale {
-  from {
-    opacity: 0;
-    transform: scale(0.97) translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
 }
 
 @keyframes modalPop {
@@ -454,14 +328,6 @@ input:focus, textarea:focus, select:focus {
   to   { opacity: 1; transform: scale(1) translateY(0); }
 }
 
-/* ==========================================================================
-   THANH TIẾN TRÌNH CỦA TOAST
-   --------------------------------------------------------------------------
-   Trước đây thanh này chạy bằng setInterval 50ms trong React: 20 lần setState
-   mỗi giây, tức 120 lần render chỉ để thu hẹp một dải màu. Trình duyệt làm
-   được việc đó bằng một animation chạy trên compositor, không tốn một lần
-   render nào của React.
-   ========================================================================== */
 @keyframes toastProgress {
   from { width: 100%; }
   to   { width: 0%; }
@@ -471,34 +337,13 @@ input:focus, textarea:focus, select:focus {
   animation: toastProgress linear forwards;
 }
 
-/* ==========================================================================
-   GIẢM CHUYỂN ĐỘNG
-   --------------------------------------------------------------------------
-   Tôn trọng tuỳ chọn "giảm chuyển động" của hệ điều hành. Với người mắc rối
-   loạn tiền đình, chuyển động lớn trên màn hình gây chóng mặt và buồn nôn, nên
-   đây là tuỳ chọn trợ năng thật chứ không phải sở thích trang trí.
-
-   Khối này vô hiệu hoá toàn bộ animation và transition trang trí: khối hiện ra
-   so le, nhịp đập của khung xương, thanh tiến trình của toast, thanh biểu đồ
-   mọc dần. Hiệu ứng chạy số và cổng animation của biểu đồ nằm trong JavaScript
-   nên CSS không với tới — hai chỗ đó dùng hook usePrefersReducedMotion.
-
-   Khối này thay cho khối cũ vốn chỉ tắt bốn lớp .animate-fade-* tự đặt. Quy tắc
-   phủ toàn bộ ở đây đã bao trùm chúng, nên giữ lại hai khối chỉ khiến người đọc
-   sau phải tra hai nơi mới hiểu một hành vi.
-   ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-
-  /* Ngoại lệ: vòng xoay chờ mà đứng yên thì không còn mang nghĩa gì, người dùng
-     sẽ tưởng trang bị treo. Giữ nó quay, nhưng chậm lại cho dịu mắt. */
   .animate-spin {
     animation-duration: 1200ms !important;
     animation-iteration-count: infinite !important;

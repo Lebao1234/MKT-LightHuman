@@ -83,7 +83,7 @@ export const TodayPanel: React.FC = () => {
               <span className="truncate text-sm font-medium">{task.title}</span>
               <span className="flex flex-wrap items-center gap-x-2 text-xs text-fg-faint">
                 <span>{TASK_TYPE_LABEL[task.type]}</span>
-                {task.customer?.name && <span className="truncate">· {task.customer.name}</span>}
+                {taskTargetLabel(task) && <span className="truncate">· {taskTargetLabel(task)}</span>}
                 {task.location && (
                   <span className="inline-flex items-center gap-1 truncate">
                     <MapPin className="h-3 w-3" /> {task.location}

@@ -60,6 +60,18 @@ const formatIssues = (err: ZodError) =>
   }));
 
 /**
+ * Bỏ các key mang giá trị undefined ở cấp ngoài cùng.
+ *
+ * Controller phân biệt "không gửi" với "gửi rỗng" bằng `key in data`. Zod v4
+ * lại giữ key undefined cho trường tuỳ chọn có transform, nên không dọn ở đây
+ * thì mọi trường đều bị coi là "đã gửi".
+ */
+const dropUndefined = <T>(value: T): T => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
+};
+
+/**
  * Kiểm tra dữ liệu đầu vào trước khi controller chạy.
  *
  * Trước đây controller nhận thẳng req.body và tin tuyệt đối, nên mọi kiểu ép
@@ -71,7 +83,7 @@ export const validate = (targets: ValidationTargets) => {
     req.valid = {};
 
     try {
-      if (targets.body)   req.valid.body   = targets.body.parse(req.body);
+      if (targets.body)   req.valid.body   = dropUndefined(targets.body.parse(req.body));
       if (targets.query)  req.valid.query  = targets.query.parse(req.query);
       if (targets.params) req.valid.params = targets.params.parse(req.params);
       return next();

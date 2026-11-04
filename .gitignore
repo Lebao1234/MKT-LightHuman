@@ -27,3 +27,7 @@ Thumbs.db
 
 # Temporary tool files
 .ua/
+
+# Local backups
+backups/
+

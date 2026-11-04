@@ -8,7 +8,9 @@
     "build": "prisma generate && prisma migrate deploy && tsc",
     "start": "node dist/index.js",
     "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev"
+    "prisma:migrate": "prisma migrate dev",
+    "backup": "ts-node scripts/backup.ts",
+    "seed": "prisma db seed"
   },
   "keywords": [],
   "author": "",
@@ -44,5 +46,8 @@
     "prisma": "^6.12.0",
     "ts-node-dev": "^2.0.0",
     "typescript": "^5.4.5"
+  },
+  "prisma": {
+    "seed": "ts-node --transpile-only prisma/seed.ts"
   }
 }

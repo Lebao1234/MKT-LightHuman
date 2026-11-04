@@ -14,7 +14,7 @@ import logoMark from '../../assets/logo-mark.png';
    ========================================================================== */
 
 /** Tỉ lệ rộng/cao của logo đầy đủ sau khi cắt sát viền (1243 / 344). */
-const FULL_RATIO = 3.613;
+const FULL_RATIO = 2.369;
 
 interface BrandMarkProps {
   /** Chiều cao hiển thị (px). */
@@ -41,7 +41,7 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
     return (
       <img
         src={logoMark}
-        alt="BD-Hệ Thống"
+        alt="Light Human"
         width={size}
         height={size}
         className={`shrink-0 select-none ${className}`}
@@ -57,7 +57,7 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
     return (
       <img
         src={tone === 'dark' ? logoFullDark : logoFull}
-        alt="BD-Hệ Thống Ecommerce"
+        alt="Light Human"
         className={`shrink-0 select-none ${className}`}
         {...common}
       />
@@ -66,7 +66,7 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
 
   return (
     <span className={`inline-flex shrink-0 select-none ${className}`}>
-      <img src={logoFull} alt="BD-Hệ Thống Ecommerce" className="dark:hidden" {...common} />
+      <img src={logoFull} alt="Light Human" className="dark:hidden" {...common} />
       <img src={logoFullDark} alt="" aria-hidden className="hidden dark:block" {...common} />
     </span>
   );

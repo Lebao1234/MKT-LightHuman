@@ -17,7 +17,7 @@ export const USER_SAFE_SELECT = {
   avatar_url: true,
 } as const;
 
-// Tóm tắt thông tin người phụ trách / người tạo (dùng cho quan hệ owner/writer trong Customer, Task, Note, Asset)
+// Tóm tắt thông tin người phụ trách / người tạo (dùng cho quan hệ owner/writer trong Post, Campaign, Channel, Note, Asset)
 export const USER_SUMMARY_SELECT = {
   id: true,
   name: true,

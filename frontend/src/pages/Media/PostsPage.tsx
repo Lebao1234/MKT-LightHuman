@@ -1,0 +1,257 @@
+import React, { useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Columns3, ExternalLink, List, Plus, Search } from 'lucide-react';
+import { AppLayout } from '../../components/Layout/AppLayout';
+import { PostFormModal } from '../../components/Media/PostFormModal';
+import { PostKanban } from '../../components/Media/PostKanban';
+import { Avatar, EmptyState, engagementOf, formatCompactNumber } from '../../components/Media/MediaUi';
+import { StatusBadge } from '../../components/common/StatusBadge';
+import { pageTitle, primaryButton, toolbarButton, toolbarSearch, toolbarSelect } from '../../components/common/ui';
+import { Pagination } from '../../components/ui/pagination';
+import { EmptyCell, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import { useCampaigns, useChannels, usePosts, useTags, type PostFilters } from '../../hooks/useMedia';
+import { formatDate } from '../../utils/datetime';
+import {
+  PLATFORM_LABEL,
+  POST_STATUSES,
+  POST_STATUS_COLOR,
+  POST_STATUS_LABEL,
+  POST_TYPES,
+  POST_TYPE_LABEL,
+  VIDEO_TYPES,
+  type PostStatus,
+  type PostType,
+} from '../../types/media';
+
+/* ==========================================================================
+   DANH SÁCH BÀI ĐĂNG
+   --------------------------------------------------------------------------
+   Dùng chung cho hai mục menu: "Bài đăng" (mọi loại) và "Video" (lọc sẵn
+   VIDEO + REEL). Bộ lọc nằm trên URL để gửi link cho đồng nghiệp là thấy
+   đúng danh sách đang xem.
+   ========================================================================== */
+
+type ViewMode = 'table' | 'kanban';
+
+const VIEW_KEY = 'lh_posts_view';
+const readView = (): ViewMode => {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'kanban' ? 'kanban' : 'table';
+  } catch {
+    return 'table';
+  }
+};
+
+const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' }) => {
+  const [params, setParams] = useSearchParams();
+  const [view, setView] = useState<ViewMode>(readView);
+  const [creating, setCreating] = useState(false);
+  const [searchDraft, setSearchDraft] = useState(params.get('search') ?? '');
+
+  const { data: channels = [] } = useChannels();
+  const { data: campaigns } = useCampaigns({ limit: 200 });
+  const { data: tags = [] } = useTags();
+
+  const presetTypes: PostType[] | undefined = variant === 'video' ? VIDEO_TYPES : undefined;
+  const typeParam = params.get('type') as PostType | null;
+  const statusParam = params.get('status') as PostStatus | null;
+  const page = Number(params.get('page') ?? 1);
+
+  const filters: PostFilters = {
+    page: view === 'kanban' ? 1 : page,
+    limit: view === 'kanban' ? 500 : 20,
+    type: typeParam ? [typeParam] : presetTypes,
+    status: statusParam ? [statusParam] : undefined,
+    channel_id: params.get('channel_id') ? Number(params.get('channel_id')) : '',
+    campaign_id: params.get('campaign_id') ? Number(params.get('campaign_id')) : '',
+    tag: params.get('tag') ?? undefined,
+    mine: params.get('mine') === 'true',
+    search: params.get('search') ?? undefined,
+    sort: (params.get('sort') as PostFilters['sort']) ?? 'newest',
+  };
+
+  const { data, isLoading, isPlaceholderData } = usePosts(filters);
+  const posts = useMemo(() => data?.data ?? [], [data]);
+
+  const setParam = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    if (key !== 'page') next.delete('page');
+    setParams(next, { replace: true });
+  };
+
+  const changeView = (mode: ViewMode) => {
+    setView(mode);
+    try {
+      localStorage.setItem(VIEW_KEY, mode);
+    } catch {
+      /* chế độ riêng tư: bỏ qua */
+    }
+  };
+
+  const typeOptions = presetTypes ?? [...POST_TYPES];
+  const title = variant === 'video' ? 'Video & Reel' : 'Bài đăng';
+
+  return (
+    <AppLayout>
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className={pageTitle}>{title}</h1>
+            <p className="mt-1 text-sm text-fg-subtle">
+              {data ? `${data.total.toLocaleString('vi-VN')} nội dung` : 'Đang tải…'} · kéo thẻ trên bảng kanban để đổi trạng thái
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <div className="flex h-8 rounded-control border border-line bg-surface p-0.5" role="group" aria-label="Kiểu hiển thị">
+              <button type="button" onClick={() => changeView('table')} aria-pressed={view === 'table'} className={`flex items-center gap-1 rounded-chip px-2.5 text-xs ${view === 'table' ? 'bg-raised font-medium text-fg' : 'text-fg-subtle'}`}>
+                <List className="h-3.5 w-3.5" /> Bảng
+              </button>
+              <button type="button" onClick={() => changeView('kanban')} aria-pressed={view === 'kanban'} className={`flex items-center gap-1 rounded-chip px-2.5 text-xs ${view === 'kanban' ? 'bg-raised font-medium text-fg' : 'text-fg-subtle'}`}>
+                <Columns3 className="h-3.5 w-3.5" /> Kanban
+              </button>
+            </div>
+            <button type="button" className={primaryButton} onClick={() => setCreating(true)}>
+              <Plus className="h-3.5 w-3.5" /> Tạo {variant === 'video' ? 'video' : 'bài đăng'}
+            </button>
+          </div>
+        </div>
+
+        {/* Bộ lọc */}
+        <div className="flex flex-wrap items-center gap-2">
+          <form
+            className="relative w-full sm:w-64"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setParam('search', searchDraft.trim());
+            }}
+          >
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-faint" />
+            <input className={toolbarSearch} value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} onBlur={() => setParam('search', searchDraft.trim())} placeholder="Tìm tiêu đề, nội dung…" aria-label="Tìm bài đăng" />
+          </form>
+
+          <select className={toolbarSelect} value={typeParam ?? ''} onChange={(e) => setParam('type', e.target.value)} aria-label="Loại nội dung">
+            <option value="">{variant === 'video' ? 'Video + Reel' : 'Mọi loại'}</option>
+            {typeOptions.map((t) => <option key={t} value={t}>{POST_TYPE_LABEL[t]}</option>)}
+          </select>
+
+          {view === 'table' && (
+            <select className={toolbarSelect} value={statusParam ?? ''} onChange={(e) => setParam('status', e.target.value)} aria-label="Trạng thái">
+              <option value="">Mọi trạng thái</option>
+              {POST_STATUSES.map((s) => <option key={s} value={s}>{POST_STATUS_LABEL[s]}</option>)}
+            </select>
+          )}
+
+          <select className={toolbarSelect} value={params.get('channel_id') ?? ''} onChange={(e) => setParam('channel_id', e.target.value)} aria-label="Kênh">
+            <option value="">Mọi kênh</option>
+            {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+
+          <select className={toolbarSelect} value={params.get('campaign_id') ?? ''} onChange={(e) => setParam('campaign_id', e.target.value)} aria-label="Chiến dịch">
+            <option value="">Mọi chiến dịch</option>
+            {(campaigns?.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+
+          {tags.length > 0 && (
+            <select className={toolbarSelect} value={params.get('tag') ?? ''} onChange={(e) => setParam('tag', e.target.value)} aria-label="Tag">
+              <option value="">Mọi tag</option>
+              {tags.map((t) => <option key={t.id} value={t.name}>#{t.name}</option>)}
+            </select>
+          )}
+
+          {view === 'table' && (
+            <select className={toolbarSelect} value={filters.sort} onChange={(e) => setParam('sort', e.target.value)} aria-label="Sắp xếp">
+              <option value="newest">Mới tạo</option>
+              <option value="published">Mới đăng</option>
+              <option value="scheduled">Lịch đăng sắp tới</option>
+              <option value="views">Nhiều lượt xem</option>
+            </select>
+          )}
+
+          <label className={`${toolbarButton} select-none`}>
+            <input type="checkbox" className="accent-[var(--color-brand)]" checked={filters.mine ?? false} onChange={(e) => setParam('mine', e.target.checked ? 'true' : '')} />
+            Việc của tôi
+          </label>
+        </div>
+
+        {isLoading ? (
+          <div className="flex flex-col gap-2">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-12 w-full" />)}</div>
+        ) : posts.length === 0 ? (
+          <EmptyState
+            title="Chưa có nội dung nào khớp bộ lọc"
+            description="Thử bỏ bớt bộ lọc, hoặc tạo bài mới từ một ý tưởng."
+            action={<button type="button" className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Tạo nội dung</button>}
+          />
+        ) : view === 'kanban' ? (
+          <div className={isPlaceholderData ? 'opacity-60' : ''}>
+            <PostKanban posts={posts} showArchived={statusParam === 'ARCHIVED'} />
+          </div>
+        ) : (
+          <div className={`flex flex-col gap-3 ${isPlaceholderData ? 'opacity-60' : ''}`}>
+            <TableContainer>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Nội dung</TableHead>
+                    <TableHead>Trạng thái</TableHead>
+                    <TableHead>Kênh</TableHead>
+                    <TableHead>Chiến dịch</TableHead>
+                    <TableHead>Người làm</TableHead>
+                    <TableHead className="text-right">Lượt xem</TableHead>
+                    <TableHead className="text-right">Tương tác</TableHead>
+                    <TableHead>Ngày đăng</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {posts.map((p) => (
+                    <TableRow key={p.id}>
+                      <TableCell className="max-w-[340px]">
+                        <Link to={`/media/posts/${p.id}`} className="block truncate font-medium text-fg hover:text-brand-text">{p.title}</Link>
+                        <div className="mt-0.5 flex items-center gap-1.5 text-xs text-fg-subtle">
+                          {POST_TYPE_LABEL[p.type]}
+                          {p.tags.slice(0, 2).map((t) => <span key={t.id}>#{t.name}</span>)}
+                          {p.url && (
+                            <a href={p.url} target="_blank" rel="noopener noreferrer" aria-label="Mở bài trên nền tảng" className="text-fg-faint hover:text-fg">
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell><StatusBadge label={POST_STATUS_LABEL[p.status]} color={POST_STATUS_COLOR[p.status]} /></TableCell>
+                      <TableCell>{p.channel ? <span className="whitespace-nowrap">{p.channel.name}<span className="ml-1 text-xs text-fg-faint">{PLATFORM_LABEL[p.channel.platform]}</span></span> : <EmptyCell />}</TableCell>
+                      <TableCell className="max-w-[180px] truncate">{p.campaign ? <Link to={`/media/campaigns?id=${p.campaign.id}`} className="hover:text-brand-text">{p.campaign.name}</Link> : <EmptyCell />}</TableCell>
+                      <TableCell>
+                        <div className="flex -space-x-1.5">
+                          {p.owner && <Avatar name={p.owner.name} src={p.owner.avatar_url} />}
+                          {p.assignees.slice(0, 3).map((a) => <Avatar key={a.user_id} name={a.user.name} src={a.user.avatar_url} />)}
+                        </div>
+                      </TableCell>
+                      <TableCell className="tnum text-right">{p.latest_metric?.views != null ? formatCompactNumber(p.latest_metric.views) : <EmptyCell />}</TableCell>
+                      <TableCell className="tnum text-right">{p.latest_metric ? formatCompactNumber(engagementOf(p.latest_metric)) : <EmptyCell />}</TableCell>
+                      <TableCell className="tnum whitespace-nowrap">
+                        {p.published_at ? formatDate(p.published_at) : p.scheduled_at ? <span className="text-fg-subtle">Lịch {formatDate(p.scheduled_at)}</span> : <EmptyCell />}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+            {(data?.totalPages ?? 1) > 1 && (
+              <Pagination className="justify-end" page={page} totalPages={data?.totalPages ?? 1} onPageChange={(p) => setParam('page', String(p))} />
+            )}
+          </div>
+        )}
+      </div>
+
+      {creating && (
+        <PostFormModal
+          defaults={{ type: typeParam ?? presetTypes?.[0] }}
+          onClose={() => setCreating(false)}
+        />
+      )}
+    </AppLayout>
+  );
+};
+
+export default PostsPage;

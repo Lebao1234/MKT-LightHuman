@@ -20,7 +20,7 @@ const TICK_MS = 60_000;
 
 // Khoá giữ hơi ngắn hơn một lượt: nếu instance đang giữ khoá chết giữa chừng,
 // lượt kế tiếp vẫn có người khác nhận được thay vì kẹt cho tới khi khoá hết hạn.
-const LOCK_KEY = 'sidcorp:lock:task-reminder';
+const LOCK_KEY = 'lighthuman:lock:task-reminder';
 const LOCK_TTL_MS = TICK_MS - 5_000;
 
 // Chặn trường hợp server tắt vài giờ rồi bật lại và bắn một loạt nhắc đã lỡ
@@ -44,7 +44,10 @@ export const runTaskReminderTick = async (now: Date = new Date()): Promise<numbe
       start_at:    { not: null, lte: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000) },
       remind_before_minutes: { not: null },
     },
-    include: { customer: { select: { id: true, name: true } } },
+    include: {
+      post:     { select: { id: true, title: true } },
+      campaign: { select: { id: true, name: true } },
+    },
     take: 200,
   });
 
@@ -65,17 +68,20 @@ export const runTaskReminderTick = async (now: Date = new Date()): Promise<numbe
 
     const when  = formatTime(task.start_at);
     const label = task.type === 'MEETING' ? 'Cuộc họp' : 'Công việc';
-    const withWho = task.customer?.name ? ` với ${task.customer.name}` : '';
+    const about = task.post?.title ?? task.campaign?.name;
+    const aboutText = about ? ` (${about})` : '';
 
     try {
       const notification = await Notification.create({
         user_id:           task.owner_id,
         type:              'reminder',
         title:             `${label} lúc ${when}`,
-        content:           `${task.title}${withWho} bắt đầu lúc ${when}.`,
-        note_content:      task.location ?? null,
-        ref_customer_id:   task.customer_id,
-        ref_customer_name: task.customer?.name ?? null,
+        content:      `${task.title}${aboutText} bắt đầu lúc ${when}.`,
+        note_content: task.location ?? null,
+        // Bấm vào thông báo thì mở đối tượng gắn với việc; không gắn gì thì mở chính việc đó
+        ref_type:     task.post ? 'post' : task.campaign ? 'campaign' : 'task',
+        ref_id:       task.post?.id ?? task.campaign?.id ?? task.id,
+        ref_title:    about ?? task.title,
         is_read:           false,
       });
 

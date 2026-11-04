@@ -15,6 +15,7 @@ import { startTaskReminderJob, stopTaskReminderJob } from './jobs/taskReminder';
 import { corsOriginHandler, allowedOrigins } from './config/cors';
 import { disconnectRedis } from './config/redis';
 import { uploadErrorResponse } from './middlewares/upload';
+import { HttpError, prismaErrorResponse } from './helpers/http';
 
 dotenv.config();
 
@@ -46,6 +47,14 @@ app.use(cors({
   credentials: true
 }));
 app.use(express.json({ limit: '1mb' }));
+
+// Các cột số liệu (views, reach, impressions...) là BigInt trong PostgreSQL.
+// res.json mặc định ném "Do not know how to serialize a BigInt", nên đổi sang
+// number khi còn nằm trong vùng an toàn của JS, quá ngưỡng thì trả chuỗi.
+app.set('json replacer', (_key: string, value: unknown) => {
+  if (typeof value !== 'bigint') return value;
+  return value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : value.toString();
+});
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // ─── RATE LIMIT ───────────────────────────────────────────────────────────────
@@ -138,6 +147,17 @@ const start = async () => {
     const uploadError = uploadErrorResponse(err);
     if (uploadError) {
       return res.status(uploadError.status).json({ error: uploadError.error });
+    }
+
+    // Lỗi nghiệp vụ do controller ném ra (403, 404...)
+    if (err instanceof HttpError) {
+      return res.status(err.status).json({ error: err.message });
+    }
+
+    // Trùng khoá unique (409), không tìm thấy bản ghi (404)...
+    const prismaError = prismaErrorResponse(err);
+    if (prismaError) {
+      return res.status(prismaError.status).json({ error: prismaError.error });
     }
 
     // Body JSON hỏng

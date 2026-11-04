@@ -4,6 +4,7 @@ import { AuthRequest } from '../middlewares/auth';
 import { validBody, validQuery } from '../middlewares/validate';
 import { prisma } from '../config/db';
 import { parseId } from '../helpers/parseId';
+import { vnToday } from '../helpers/vnTime';
 import type { CreateTaskInput, UpdateTaskInput, ListTasksQuery } from '../schemas/task';
 
 // Công việc luôn thuộc về một người. Khác khách hàng, admin KHÔNG xem việc của
@@ -11,7 +12,27 @@ import type { CreateTaskInput, UpdateTaskInput, ListTasksQuery } from '../schema
 const ownerScope = (userId: number): Prisma.TaskWhereInput => ({ owner_id: userId });
 
 const taskInclude = {
-  customer: { select: { id: true, name: true, phone_number: true } },
+  post:     { select: { id: true, title: true, type: true, status: true } },
+  campaign: { select: { id: true, name: true, status: true } },
+};
+
+// Bài đăng và chiến dịch là dữ liệu chung, mọi user đã duyệt đều xem được, nên
+// gắn việc vào chúng chỉ cần kiểm tra đối tượng có tồn tại. Kiểm tra phải chạy
+// ở CẢ create lẫn update: bản cũ chỉ kiểm ở create, nên update gắn được việc
+// vào khách hàng của người khác và đọc ra tên, số điện thoại của họ.
+const findMissingTarget = async (data: {
+  post_id?: number | null;
+  campaign_id?: number | null;
+}): Promise<string | null> => {
+  if (data.post_id) {
+    const post = await prisma.post.findUnique({ where: { id: data.post_id }, select: { id: true } });
+    if (!post) return 'Không tìm thấy bài đăng.';
+  }
+  if (data.campaign_id) {
+    const campaign = await prisma.campaign.findUnique({ where: { id: data.campaign_id }, select: { id: true } });
+    if (!campaign) return 'Không tìm thấy chiến dịch.';
+  }
+  return null;
 };
 
 const OPEN_STATUSES: TaskStatus[] = ['TODO', 'IN_PROGRESS'];
@@ -33,9 +54,9 @@ const buildScopeFilter = (scope: ListTasksQuery['scope']): Prisma.TaskWhereInput
 
   switch (scope) {
     case 'today': {
-      const from = new Date(now); from.setHours(0, 0, 0, 0);
-      const to   = new Date(now); to.setHours(23, 59, 59, 999);
-      return { status: { in: OPEN_STATUSES }, ...withinRange(from, to) };
+      // Theo giờ VN, không theo giờ máy chủ (Render chạy UTC)
+      const { start, end } = vnToday(now);
+      return { status: { in: OPEN_STATUSES }, ...withinRange(start, new Date(end.getTime() - 1)) };
     }
     case 'upcoming': {
       const to = new Date(now);
@@ -68,7 +89,7 @@ export const GetAll = async (req: AuthRequest, res: Response) => {
   const user = req.user;
   if (!user) return res.status(401).json({ error: 'Chưa xác thực.' });
 
-  const { page, limit, status, type, customer_id, from, to, scope } =
+  const { page, limit, status, type, post_id, campaign_id, from, to, scope } =
     validQuery<ListTasksQuery>(req);
 
   try {
@@ -81,7 +102,8 @@ export const GetAll = async (req: AuthRequest, res: Response) => {
       ...ownerScope(user.id),
       ...(status ? { status } : {}),
       ...(type ? { type } : {}),
-      ...(customer_id ? { customer_id } : {}),
+      ...(post_id ? { post_id } : {}),
+      ...(campaign_id ? { campaign_id } : {}),
       ...buildScopeFilter(scope),
       ...rangeFilter,
     };
@@ -124,17 +146,8 @@ export const Create = async (req: AuthRequest, res: Response) => {
   const data = validBody<CreateTaskInput>(req);
 
   try {
-    // Chỉ cho gắn việc vào khách hàng mình phụ trách
-    if (data.customer_id) {
-      const customer = await prisma.customer.findUnique({
-        where: { id: data.customer_id },
-        select: { owner_id: true },
-      });
-      if (!customer) return res.status(404).json({ error: 'Không tìm thấy khách hàng.' });
-      if (user.role !== 'admin' && customer.owner_id !== user.id) {
-        return res.status(403).json({ error: 'Bạn không có quyền gắn việc cho khách hàng này.' });
-      }
-    }
+    const missing = await findMissingTarget(data);
+    if (missing) return res.status(404).json({ error: missing });
 
     const task = await prisma.task.create({
       data: {
@@ -149,7 +162,8 @@ export const Create = async (req: AuthRequest, res: Response) => {
         all_day:     data.all_day ?? false,
         location:    data.location,
         remind_before_minutes: data.remind_before_minutes,
-        customer_id: data.customer_id,
+        post_id:     data.post_id,
+        campaign_id: data.campaign_id,
         owner_id:    user.id,
       },
       include: taskInclude,
@@ -181,6 +195,9 @@ export const Update = async (req: AuthRequest, res: Response) => {
       return res.status(403).json({ error: 'Bạn không có quyền sửa công việc này.' });
     }
 
+    const missing = await findMissingTarget(data);
+    if (missing) return res.status(404).json({ error: missing });
+
     const payload: Prisma.TaskUpdateInput = {};
 
     if (sent('title'))       payload.title       = data.title;
@@ -204,10 +221,12 @@ export const Update = async (req: AuthRequest, res: Response) => {
       payload.completed_at = data.status === 'DONE' ? new Date() : null;
     }
 
-    if (sent('customer_id')) {
-      payload.customer = data.customer_id
-        ? { connect: { id: data.customer_id } }
-        : { disconnect: true };
+    if (sent('post_id')) {
+      payload.post = data.post_id ? { connect: { id: data.post_id } } : { disconnect: true };
+    }
+
+    if (sent('campaign_id')) {
+      payload.campaign = data.campaign_id ? { connect: { id: data.campaign_id } } : { disconnect: true };
     }
 
     const task = await prisma.task.update({ where: { id }, data: payload, include: taskInclude });
@@ -249,9 +268,8 @@ export const Summary = async (req: AuthRequest, res: Response) => {
   if (!user) return res.status(401).json({ error: 'Chưa xác thực.' });
 
   try {
-    const now  = new Date();
-    const from = new Date(now); from.setHours(0, 0, 0, 0);
-    const to   = new Date(now); to.setHours(23, 59, 59, 999);
+    const { start: from, end } = vnToday();
+    const to = new Date(end.getTime() - 1);
 
     const [today, overdue, openCount] = await prisma.$transaction([
       prisma.task.findMany({

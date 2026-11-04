@@ -2,29 +2,29 @@ import { z } from 'zod';
 
 /**
  * Hợp đồng dữ liệu cho công việc và lịch họp.
- * Giống schemas/customer.ts: chỉ phụ thuộc zod, không kéo theo Prisma.
+ * Chỉ phụ thuộc zod, không kéo theo Prisma, để sau này tách được thành gói dùng chung với frontend.
  */
 
 export const TASK_TYPES      = ['TASK', 'MEETING', 'CALL', 'FOLLOW_UP'] as const;
 export const TASK_STATUSES   = ['TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED'] as const;
 export const TASK_PRIORITIES = ['LOW', 'NORMAL', 'HIGH'] as const;
 
-const blank = (v: unknown) => v === '' || v === null || v === undefined;
+const blank = (v: unknown) => v === '' || v == null || v === undefined;
 
 const optionalText = (max: number) =>
   z
     .union([z.string(), z.null()])
     .optional()
-    .transform((v) => (blank(v) ? null : String(v).trim()))
-    .refine((v) => v === null || v.length <= max, { message: `Nội dung vượt quá ${max} ký tự.` });
+    .transform((v) => (v === undefined ? undefined : blank(v) ? null : String(v).trim()))
+    .refine((v) => v == null || v.length <= max, { message: `Nội dung vượt quá ${max} ký tự.` });
 
 // Thời điểm luôn đi qua đây dưới dạng ISO (UTC). Frontend chịu trách nhiệm
 // quy đổi từ giờ địa phương — xem utils/datetime.ts.
 const optionalInstant = z
   .union([z.string(), z.null()])
   .optional()
-  .transform((v) => (blank(v) ? null : String(v)))
-  .refine((v) => v === null || !Number.isNaN(Date.parse(v)), {
+  .transform((v) => (v === undefined ? undefined : blank(v) ? null : String(v)))
+  .refine((v) => v == null || !Number.isNaN(Date.parse(v)), {
     message: 'Thời điểm không đúng định dạng.',
   });
 
@@ -32,6 +32,7 @@ const optionalId = z
   .union([z.number(), z.string(), z.null()])
   .optional()
   .transform((v) => {
+    if (v === undefined) return undefined;
     if (blank(v)) return null;
     const n = Number(v);
     return Number.isInteger(n) && n > 0 ? n : null;
@@ -54,12 +55,14 @@ const taskCoreFields = {
     .union([z.number(), z.string(), z.null()])
     .optional()
     .transform((v) => {
+      if (v === undefined) return undefined;
       if (blank(v)) return null;
       const n = Number(v);
       return Number.isInteger(n) && n >= 0 && n <= 10080 ? n : null;
     }),
 
-  customer_id: optionalId,
+  post_id:     optionalId,
+  campaign_id: optionalId,
 };
 
 // Kết thúc phải sau bắt đầu — kiểm ở đây để controller khỏi phải nhớ.
@@ -88,7 +91,8 @@ export const listTasksQuerySchema = z.object({
   limit:       z.coerce.number().int().min(1).max(500).default(50),
   status:      z.enum(TASK_STATUSES).optional(),
   type:        z.enum(TASK_TYPES).optional(),
-  customer_id: z.coerce.number().int().positive().optional(),
+  post_id:     z.coerce.number().int().positive().optional(),
+  campaign_id: z.coerce.number().int().positive().optional(),
   // Khoảng thời gian dùng cho khung lịch: lấy việc giao với [from, to]
   from:        z.string().optional(),
   to:          z.string().optional(),

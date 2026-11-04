@@ -8,144 +8,330 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+// ─── QUY TẮC XOÁ ──────────────────────────────────────────────────────────────
+// Mọi quan hệ đều khai báo onDelete tường minh. Mặc định của Prisma với quan hệ
+// bắt buộc là Restrict, nên trước đây xoá một nhân viên đã từng viết ghi chú
+// hay tạo việc luôn rơi vào lỗi 500.
+//
+//   - Dữ liệu cá nhân (task) đi theo người sở hữu: Cascade.
+//   - Dữ liệu chung của team (kênh, chiến dịch, bài đăng, tài nguyên, ghi chú)
+//     ở lại khi người tạo nghỉ việc: SetNull.
+
 model User {
-  id                Int                   @id @default(autoincrement())
-  email             String                @unique
-  name              String?
-  password          String
-  role              Role                  @default(user)
-  approved          Boolean               @default(false)
-  avatar_url        String?
+  id         Int     @id @default(autoincrement())
+  email      String  @unique
+  name       String?
+  password   String
+  role       Role    @default(user)
+  approved   Boolean @default(false)
+  avatar_url String?
 
   // Mốc đổi mật khẩu gần nhất. Token nào được ký TRƯỚC mốc này đều bị từ chối,
   // nên đổi mật khẩu cũng đồng thời đăng xuất mọi thiết bị khác. Không có cột
   // này thì kẻ đã lấy được token cũ vẫn giữ quyền truy cập suốt 7 ngày, kể cả
   // sau khi nạn nhân đã đổi mật khẩu.
   password_changed_at DateTime?
-  uploadedDocuments CustomerDocument[]    @relation("DocumentUploader")
-  mentionsMade      CustomerNoteMention[] @relation("MentionedBy")
-  mentionsReceived  CustomerNoteMention[] @relation("MentionedUser")
-  customers         Customer[]            @relation("CustomerOwner")
-  exchanges         Exchange[]            @relation("ExchangeWriter")
-  tasks             Task[]                @relation("TaskOwner")
+
+  channels          Channel[]
+  campaigns         Campaign[]
+  posts             Post[]         @relation("PostOwner")
+  assignments       PostAssignee[]
+  uploadedDocuments PostDocument[] @relation("DocumentUploader")
+  exchanges         Exchange[]     @relation("ExchangeWriter")
+  mentionsMade      NoteMention[]  @relation("MentionedBy")
+  mentionsReceived  NoteMention[]  @relation("MentionedUser")
+  tasks             Task[]         @relation("TaskOwner")
   assets            Asset[]
 
   @@index([approved])
   @@map("users")
 }
 
-model Customer {
-  id           Int                   @id @default(autoincrement())
-  name         String?
-  field        String?
-  from_source  String?
-  price        Decimal?              @db.Decimal(15, 0)
-  status       String?
-  classified   Classified?
-  email        String?               @unique
-  phone_number String?               @unique
-  address      String?
-  link_url     String?
-  appointment  DateTime?
-  note         String?
-  reject_reason String?
-  current_step  String?
-  owner_id     Int?
-  created_at   DateTime              @default(now())
-  updated_at   DateTime              @updatedAt
-  company_id   Int?
-  documents    CustomerDocument[]
-  mentions     CustomerNoteMention[]
-  company      Company?              @relation(fields: [company_id], references: [id])
-  owner        User?                 @relation("CustomerOwner", fields: [owner_id], references: [id])
-  exchanges    Exchange[]
-  tasks        Task[]
-  assetUsages  AssetUsage[]
+enum Role {
+  admin
+  user
+}
 
-  @@index([owner_id, created_at])
+// ─── KÊNH TRUYỀN THÔNG ────────────────────────────────────────────────────────
+
+model Channel {
+  id         Int      @id @default(autoincrement())
+  name       String
+  platform   Platform
+  url        String?
+  handle     String?
+  is_active  Boolean  @default(true)
+  owner_id   Int?
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  owner   User?           @relation(fields: [owner_id], references: [id], onDelete: SetNull)
+  posts   Post[]
+  metrics ChannelMetric[]
+
+  @@index([platform])
+  @@index([owner_id])
+  @@map("channels")
+}
+
+enum Platform {
+  FACEBOOK
+  TIKTOK
+  YOUTUBE
+  INSTAGRAM
+  WEBSITE
+  OTHER
+}
+
+// Số liệu theo ngày của một kênh. Mỗi kênh mỗi ngày đúng một dòng: nhập lại
+// cùng ngày là ghi đè chứ không sinh bản sao.
+model ChannelMetric {
+  id         Int      @id @default(autoincrement())
+  channel_id Int
+  date       DateTime @db.Date
+  followers  Int?
+  reach      BigInt?
+  engagement BigInt?
+  created_at DateTime @default(now())
+
+  channel Channel @relation(fields: [channel_id], references: [id], onDelete: Cascade)
+
+  @@unique([channel_id, date])
+  @@index([date])
+  @@map("channel_metrics")
+}
+
+// ─── CHIẾN DỊCH ───────────────────────────────────────────────────────────────
+
+model Campaign {
+  id         Int            @id @default(autoincrement())
+  name       String
+  objective  String?
+  // Tiền tính bằng VND, không có phần lẻ
+  budget     Decimal?       @db.Decimal(15, 0)
+  spent      Decimal        @default(0) @db.Decimal(15, 0)
+  start_date DateTime?
+  end_date   DateTime?
+  status     CampaignStatus @default(PLANNED)
+  owner_id   Int?
+  created_at DateTime       @default(now())
+  updated_at DateTime       @updatedAt
+
+  owner     User?      @relation(fields: [owner_id], references: [id], onDelete: SetNull)
+  posts     Post[]
+  exchanges Exchange[]
+  tasks     Task[]
+
   @@index([status])
-  @@index([company_id])
-  // Tìm kiếm dùng ILIKE '%từ khoá%'; chỉ GIN + pg_trgm mới phục vụ được dạng
-  // khớp có wildcard ở đầu chuỗi. Không có index này thì mỗi phím gõ là một
-  // lần quét toàn bảng.
-  @@index([name(ops: raw("gin_trgm_ops"))], map: "customers_name_trgm_idx", type: Gin)
-  @@index([email(ops: raw("gin_trgm_ops"))], map: "customers_email_trgm_idx", type: Gin)
-  @@index([phone_number(ops: raw("gin_trgm_ops"))], map: "customers_phone_number_trgm_idx", type: Gin)
-  @@map("customers")
+  @@index([start_date])
+  @@index([owner_id])
+  @@map("campaigns")
 }
 
-model CustomerDocument {
+enum CampaignStatus {
+  PLANNED
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+// ─── BÀI ĐĂNG ─────────────────────────────────────────────────────────────────
+// Bài viết, video, reel, ảnh đều là một Post. Các mục "Bài đăng", "Video" trên
+// giao diện chỉ là bộ lọc theo `type`, không phải bảng riêng.
+
+model Post {
+  id            Int        @id @default(autoincrement())
+  title         String
+  type          PostType   @default(ARTICLE)
+  status        PostStatus @default(IDEA)
+  content       String?
+  url           String?
+  thumbnail_url String?
+  channel_id    Int?
+  campaign_id   Int?
+  owner_id      Int?
+  scheduled_at  DateTime?
+  published_at  DateTime?
+  created_at    DateTime   @default(now())
+  updated_at    DateTime   @updatedAt
+
+  channel     Channel?       @relation(fields: [channel_id], references: [id], onDelete: SetNull)
+  campaign    Campaign?      @relation(fields: [campaign_id], references: [id], onDelete: SetNull)
+  owner       User?          @relation("PostOwner", fields: [owner_id], references: [id], onDelete: SetNull)
+  assignees   PostAssignee[]
+  metrics     PostMetric[]
+  tags        PostTag[]
+  documents   PostDocument[]
+  exchanges   Exchange[]
+  tasks       Task[]
+  assetUsages AssetUsage[]
+
+  @@index([published_at])
+  @@index([status])
+  @@index([type, status])
+  @@index([channel_id])
+  @@index([campaign_id])
+  @@index([owner_id])
+  // Tìm kiếm tiêu đề dùng ILIKE '%từ khoá%'; chỉ GIN + pg_trgm phục vụ được
+  // dạng khớp có wildcard ở đầu chuỗi.
+  @@index([title(ops: raw("gin_trgm_ops"))], map: "posts_title_trgm_idx", type: Gin)
+  @@map("posts")
+}
+
+enum PostType {
+  ARTICLE
+  VIDEO
+  REEL
+  IMAGE
+  OTHER
+}
+
+enum PostStatus {
+  IDEA
+  SCRIPTING
+  PRODUCING
+  REVIEW
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+}
+
+// Người thực hiện bài đăng. Cùng với owner và admin, họ là những người được
+// sửa bài; chỉ owner và admin được xoá.
+model PostAssignee {
+  id         Int          @id @default(autoincrement())
+  post_id    Int
+  user_id    Int
+  role       AssigneeRole @default(OTHER)
+  created_at DateTime     @default(now())
+
+  post Post @relation(fields: [post_id], references: [id], onDelete: Cascade)
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([post_id, user_id])
+  @@index([user_id])
+  @@map("post_assignees")
+}
+
+enum AssigneeRole {
+  WRITER
+  DESIGNER
+  EDITOR
+  REVIEWER
+  OTHER
+}
+
+// Ảnh chụp số liệu của một bài tại một thời điểm. Lưu thành chuỗi snapshot thay
+// vì một bộ số ghi đè, để vẽ được biểu đồ tăng trưởng theo thời gian.
+model PostMetric {
+  id                 Int          @id @default(autoincrement())
+  post_id            Int
+  captured_at        DateTime
+  views              BigInt?
+  likes              BigInt?
+  comments           BigInt?
+  shares             BigInt?
+  reach              BigInt?
+  impressions        BigInt?
+  watch_time_seconds BigInt?
+  clicks             BigInt?
+  source             MetricSource @default(MANUAL)
+  created_at         DateTime     @default(now())
+
+  post Post @relation(fields: [post_id], references: [id], onDelete: Cascade)
+
+  @@unique([post_id, captured_at])
+  @@index([captured_at])
+  @@map("post_metrics")
+}
+
+enum MetricSource {
+  MANUAL
+  CSV
+  API
+}
+
+model Tag {
+  id         Int      @id @default(autoincrement())
+  name       String   @unique
+  created_at DateTime @default(now())
+
+  posts PostTag[]
+
+  @@map("tags")
+}
+
+model PostTag {
+  post_id Int
+  tag_id  Int
+
+  post Post @relation(fields: [post_id], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tag_id], references: [id], onDelete: Cascade)
+
+  @@id([post_id, tag_id])
+  @@index([tag_id])
+  @@map("post_tags")
+}
+
+model PostDocument {
   id          Int      @id @default(autoincrement())
-  customer_id Int
+  post_id     Int
   file_name   String?
-  file_url    String?
-  uploaded_by Int
+  file_url    String
+  uploaded_by Int?
   created_at  DateTime @default(now())
-  updated_at  DateTime @updatedAt
-  customer    Customer @relation(fields: [customer_id], references: [id], onDelete: Cascade)
-  uploader    User     @relation("DocumentUploader", fields: [uploaded_by], references: [id])
 
-  @@index([customer_id, created_at])
-  @@index([uploaded_by])
-  @@map("customer_documents")
+  post     Post  @relation(fields: [post_id], references: [id], onDelete: Cascade)
+  uploader User? @relation("DocumentUploader", fields: [uploaded_by], references: [id], onDelete: SetNull)
+
+  @@index([post_id, created_at])
+  @@map("post_documents")
 }
+
+// ─── GHI CHÚ TIMELINE ─────────────────────────────────────────────────────────
+// Một ghi chú gắn với ĐÚNG MỘT trong hai: bài đăng hoặc chiến dịch. Ràng buộc
+// "đúng một" nằm ở CHECK constraint `exchanges_target_check` trong migration,
+// vì Prisma chưa biểu diễn được CHECK trong schema.
 
 model Exchange {
   id          Int      @id @default(autoincrement())
-  customer_id Int
-  writer_id   Int
-  content     String?
+  post_id     Int?
+  campaign_id Int?
+  writer_id   Int?
+  content     String
   created_at  DateTime @default(now())
   updated_at  DateTime @updatedAt
-  customer    Customer @relation(fields: [customer_id], references: [id], onDelete: Cascade)
-  writer      User     @relation("ExchangeWriter", fields: [writer_id], references: [id])
 
-  @@index([customer_id, created_at])
+  post     Post?         @relation(fields: [post_id], references: [id], onDelete: Cascade)
+  campaign Campaign?     @relation(fields: [campaign_id], references: [id], onDelete: Cascade)
+  writer   User?         @relation("ExchangeWriter", fields: [writer_id], references: [id], onDelete: SetNull)
+  mentions NoteMention[]
+
+  @@index([post_id, created_at])
+  @@index([campaign_id, created_at])
   @@map("exchanges")
 }
 
-model CustomerNoteMention {
+// Ai đã được tag trong ghi chú nào. Có note_id nên sửa ghi chú chỉ báo cho
+// người MỚI được tag, thay vì báo lại toàn bộ như hệ thống cũ.
+model NoteMention {
   id                Int      @id @default(autoincrement())
-  customer_id       Int
+  note_id           Int
   mentioned_user_id Int
-  mentioned_by      Int
+  mentioned_by      Int?
   created_at        DateTime @default(now())
-  customer          Customer @relation(fields: [customer_id], references: [id], onDelete: Cascade)
-  mentionedByUser   User     @relation("MentionedBy", fields: [mentioned_by], references: [id])
-  mentionedUser     User     @relation("MentionedUser", fields: [mentioned_user_id], references: [id])
 
-  @@index([customer_id])
+  note            Exchange @relation(fields: [note_id], references: [id], onDelete: Cascade)
+  mentionedUser   User     @relation("MentionedUser", fields: [mentioned_user_id], references: [id], onDelete: Cascade)
+  mentionedByUser User?    @relation("MentionedBy", fields: [mentioned_by], references: [id], onDelete: SetNull)
+
+  @@unique([note_id, mentioned_user_id])
   @@index([mentioned_user_id])
-  @@map("customer_note_mentions")
+  @@map("note_mentions")
 }
 
-model Company {
-  id              Int           @id @default(autoincrement())
-  name            String
-  tax_code        String?       @unique
-  email           String?       @unique
-  phone           String?
-  website         String?
-  facebook        String?
-  linkedin        String?
-  zalo            String?
-  address         String?
-  location        String?
-  field           String?
-  status          CompanyStatus @default(potential)
-  note            String?
-  bank_name       String?
-  bank_account_no String?
-  bank_branch     String?
-  created_at      DateTime      @default(now())
-  updated_at      DateTime      @updatedAt
-  customers       Customer[]
-
-  @@index([name])
-  @@index([created_at])
-  @@index([name(ops: raw("gin_trgm_ops"))], map: "companies_name_trgm_idx", type: Gin)
-  @@map("companies")
-}
+// ─── CÔNG VIỆC & LỊCH ─────────────────────────────────────────────────────────
 
 model Task {
   id          Int          @id @default(autoincrement())
@@ -155,31 +341,34 @@ model Task {
   status      TaskStatus   @default(TODO)
   priority    TaskPriority @default(NORMAL)
 
-  // start_at/end_at cho việc có khung giờ (họp, buổi làm việc).
+  // start_at/end_at cho việc có khung giờ (họp, buổi quay).
   // due_at cho việc chỉ có hạn chót, không gắn giờ cụ thể.
-  start_at    DateTime?
-  end_at      DateTime?
-  due_at      DateTime?
-  all_day     Boolean      @default(false)
+  start_at DateTime?
+  end_at   DateTime?
+  due_at   DateTime?
+  all_day  Boolean   @default(false)
 
-  location    String?
+  location String?
 
   // Nhắc trước bao nhiêu phút; reminded_at là chốt chặn để không nhắc lặp
   remind_before_minutes Int?
-  reminded_at DateTime?
+  reminded_at           DateTime?
 
-  customer_id  Int?
+  post_id      Int?
+  campaign_id  Int?
   owner_id     Int
   completed_at DateTime?
-  created_at   DateTime    @default(now())
-  updated_at   DateTime    @updatedAt
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @updatedAt
 
-  customer Customer? @relation(fields: [customer_id], references: [id])
-  owner    User      @relation("TaskOwner", fields: [owner_id], references: [id])
+  post     Post?     @relation(fields: [post_id], references: [id], onDelete: SetNull)
+  campaign Campaign? @relation(fields: [campaign_id], references: [id], onDelete: SetNull)
+  owner    User      @relation("TaskOwner", fields: [owner_id], references: [id], onDelete: Cascade)
 
   @@index([owner_id, status, start_at])
   @@index([owner_id, due_at])
-  @@index([customer_id])
+  @@index([post_id])
+  @@index([campaign_id])
   // Vòng chạy nhắc lịch quét theo reminded_at + start_at, không lọc theo người,
   // nên các index bắt đầu bằng owner_id ở trên không dùng được.
   @@index([reminded_at, start_at])
@@ -206,41 +395,26 @@ enum TaskPriority {
   HIGH
 }
 
-enum Role {
-  admin
-  user
-}
-
-enum Classified {
-  VIP
-  Normal
-  Lead
-}
-
-enum CompanyStatus {
-  active
-  inactive
-  potential
-}
+// ─── THƯ VIỆN TÀI NGUYÊN THƯƠNG HIỆU ──────────────────────────────────────────
 
 model Asset {
-  id          Int          @id @default(autoincrement())
-  type        AssetType    @default(DOCUMENT)
+  id          Int         @id @default(autoincrement())
+  type        AssetType   @default(DOCUMENT)
   title       String
   description String?
   category    String?
-  status      AssetStatus  @default(READY)
-  tags        String[]     @default([])
-  file_url    String       // Link Google Drive
+  status      AssetStatus @default(READY)
+  tags        String[]    @default([])
+  file_url    String // Link Google Drive hoặc Supabase Storage
   file_name   String?
-  format      String?      // docs, sheets, slides, folder, pdf, other
+  format      String? // docs, sheets, slides, folder, pdf, other
   meta        Json?
-  owner_id    Int
-  created_at  DateTime     @default(now())
-  updated_at  DateTime     @updatedAt
+  owner_id    Int?
+  created_at  DateTime    @default(now())
+  updated_at  DateTime    @updatedAt
 
-  owner       User         @relation(fields: [owner_id], references: [id])
-  usages      AssetUsage[]
+  owner  User?        @relation(fields: [owner_id], references: [id], onDelete: SetNull)
+  usages AssetUsage[]
 
   @@index([type, category])
   @@index([owner_id])
@@ -248,17 +422,17 @@ model Asset {
 }
 
 model AssetUsage {
-  id          Int       @id @default(autoincrement())
-  asset_id    Int
-  customer_id Int?
-  used_at     DateTime  @default(now())
-  note        String?
+  id       Int      @id @default(autoincrement())
+  asset_id Int
+  post_id  Int?
+  used_at  DateTime @default(now())
+  note     String?
 
-  asset       Asset     @relation(fields: [asset_id], references: [id], onDelete: Cascade)
-  customer    Customer? @relation(fields: [customer_id], references: [id], onDelete: SetNull)
+  asset Asset @relation(fields: [asset_id], references: [id], onDelete: Cascade)
+  post  Post? @relation(fields: [post_id], references: [id], onDelete: SetNull)
 
   @@index([asset_id])
-  @@index([customer_id])
+  @@index([post_id])
   @@map("asset_usages")
 }
 

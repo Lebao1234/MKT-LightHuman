@@ -23,8 +23,10 @@ export interface Task {
   remind_before_minutes?: number | null;
   reminded_at?: string | null;
 
-  customer_id?: number | null;
-  customer?: { id: number; name: string | null; phone_number: string | null } | null;
+  post_id?: number | null;
+  campaign_id?: number | null;
+  post?: { id: number; title: string; type: string; status: string } | null;
+  campaign?: { id: number; name: string; status: string } | null;
 
   owner_id: number;
   completed_at?: string | null;
@@ -81,6 +83,10 @@ export const TASK_PRIORITY_LABEL: Record<TaskPriority, string> = {
   NORMAL: 'Bình thường',
   HIGH:   'Cao',
 };
+
+/** Tên bài đăng / chiến dịch mà việc đang gắn vào, để hiện cạnh tiêu đề việc. */
+export const taskTargetLabel = (task: Pick<Task, 'post' | 'campaign'>): string | null =>
+  task.post?.title ?? task.campaign?.name ?? null;
 
 export const REMIND_OPTIONS: { value: number | ''; label: string }[] = [
   { value: '',   label: 'Không nhắc' },

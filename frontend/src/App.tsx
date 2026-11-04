@@ -24,12 +24,16 @@ import { Login } from './pages/Auth/Login';
 import { Register } from './pages/Auth/Register';
 
 const AdminDashboard     = lazy(() => import('./pages/Admin/Dashboard').then(m => ({ default: m.AdminDashboard })));
-const UserDashboard      = lazy(() => import('./pages/User/Customer'));
 const ChatPage           = lazy(() => import('./pages/Chat/ChatPage'));
 const TasksPage          = lazy(() => import('./pages/Tasks/TasksPage'));
 const UserProfilePage    = lazy(() => import('./pages/User/Profile'));
 const AdminProfilePage   = lazy(() => import('./pages/Admin/Profile'));
-const ReportDashboard    = lazy(() => import('./components/reports/ReportDashboard').then(m => ({ default: m.ReportDashboard })));
+const MediaOverview      = lazy(() => import('./pages/Media/OverviewPage'));
+const PostsPage          = lazy(() => import('./pages/Media/PostsPage'));
+const PostDetailPage     = lazy(() => import('./pages/Media/PostDetailPage'));
+const MetricsPage        = lazy(() => import('./pages/Media/MetricsPage'));
+const CampaignsPage      = lazy(() => import('./pages/Media/CampaignsPage'));
+const ChannelsPage       = lazy(() => import('./pages/Media/ChannelsPage'));
 const SettingsPage       = lazy(() => import('./pages/Settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
 const ResourceHubPage    = lazy(() => import('./pages/Resources/ResourceHubPage').then(m => ({ default: m.ResourceHubPage })));
 const NotesPage          = lazy(() => import('./pages/Notes/NotesPage'));
@@ -42,7 +46,8 @@ const PrivateRoute = ({ children, allowedRoles }: {
 }) => {
   const { user } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
-  if (!allowedRoles.includes(user.role.toLowerCase())) return <Navigate to="/login" replace />;
+  // Sai quyền (user thường mở trang admin) thì về trang chủ, không đá ra màn hình đăng nhập
+  if (!allowedRoles.includes(user.role.toLowerCase())) return <Navigate to="/" replace />;
   return <>{children}</>;
 };
 
@@ -57,28 +62,52 @@ function App() {
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
 
-            {/* Trang chủ Root '/' & '/dashboard' hiển thị trực tiếp ReportDashboard */}
-            <Route path="/" element={
+            {/* Trang chủ là Tổng quan truyền thông. /dashboard và /reports giữ lại
+                để link cũ không gãy. */}
+            {['/', '/dashboard', '/reports', '/media'].map((path) => (
+              <Route key={path} path={path} element={
+                <PrivateRoute allowedRoles={[ROLE.USER, ROLE.ADMIN]}>
+                  <MediaOverview />
+                </PrivateRoute>
+              }/>
+            ))}
+
+            {/* Bài đăng và Video là cùng một trang, khác bộ lọc loại nội dung.
+                `key` để đổi qua lại giữa hai mục thì trang dựng lại từ đầu. */}
+            <Route path="/media/posts" element={
               <PrivateRoute allowedRoles={[ROLE.USER, ROLE.ADMIN]}>
-                <ReportDashboard />
+                <PostsPage key="all" variant="all" />
               </PrivateRoute>
             }/>
-
-            <Route path="/dashboard" element={
+            <Route path="/media/videos" element={
               <PrivateRoute allowedRoles={[ROLE.USER, ROLE.ADMIN]}>
-                <ReportDashboard />
+                <PostsPage key="video" variant="video" />
+              </PrivateRoute>
+            }/>
+            <Route path="/media/posts/:id" element={
+              <PrivateRoute allowedRoles={[ROLE.USER, ROLE.ADMIN]}>
+                <PostDetailPage />
+              </PrivateRoute>
+            }/>
+            <Route path="/media/metrics" element={
+              <PrivateRoute allowedRoles={[ROLE.USER, ROLE.ADMIN]}>
+                <MetricsPage />
+              </PrivateRoute>
+            }/>
+            <Route path="/media/campaigns" element={
+              <PrivateRoute allowedRoles={[ROLE.USER, ROLE.ADMIN]}>
+                <CampaignsPage />
+              </PrivateRoute>
+            }/>
+            <Route path="/media/channels" element={
+              <PrivateRoute allowedRoles={[ROLE.USER, ROLE.ADMIN]}>
+                <ChannelsPage />
               </PrivateRoute>
             }/>
 
             <Route path="/admin/dashboard" element={
               <PrivateRoute allowedRoles={[ROLE.ADMIN]}>
                 <AdminDashboard />
-              </PrivateRoute>
-            }/>
-
-            <Route path="/customers" element={
-              <PrivateRoute allowedRoles={[ROLE.USER, ROLE.ADMIN]}>
-                <UserDashboard />
               </PrivateRoute>
             }/>
 
@@ -97,12 +126,6 @@ function App() {
             <Route path="/chat" element={
               <PrivateRoute allowedRoles={[ROLE.USER, ROLE.ADMIN]}>
                 <ChatPage />
-              </PrivateRoute>
-            }/>
-
-            <Route path="/reports" element={
-              <PrivateRoute allowedRoles={[ROLE.USER, ROLE.ADMIN]}>
-                <ReportDashboard />
               </PrivateRoute>
             }/>
 

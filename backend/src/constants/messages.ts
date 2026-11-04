@@ -15,14 +15,9 @@ export const MSG = {
   LOGIN_PENDING:       'Tài khoản của bạn đang chờ quản trị viên duyệt.',
   JWT_NOT_CONFIGURED:  'JWT_SECRET chưa được cấu hình.',
 
-  // Customer
-  CUSTOMER_NOT_FOUND:      'Không tìm thấy khách hàng.',
-  CUSTOMER_FORBIDDEN:      'Bạn không có quyền thao tác khách hàng này.',
-  CUSTOMER_NOTE_FORBIDDEN: 'Bạn không có quyền xem ghi chú này.',
-
   // Note
   NOTE_NOT_FOUND:      'Không tìm thấy ghi chú.',
-  NOTE_MISSING_FIELDS: 'Thiếu customer_id hoặc content.',
+  NOTE_MISSING_FIELDS: 'Ghi chú phải gắn với một bài đăng hoặc chiến dịch, và có nội dung.',
   NOTE_EMPTY_CONTENT:  'Content không được trống.',
   NOTE_FORBIDDEN:      'Bạn không có quyền thao tác ghi chú này.',
   NOTE_DELETED:        'Xóa ghi chú thành công.',
@@ -38,8 +33,8 @@ export const MSG = {
 // ─── NOTIFICATION TEMPLATES ───────────────────────────────────────────────────
 
 export const NOTIFY = {
-  mention: (authorName: string, customerName: string) => ({
+  mention: (authorName: string, targetLabel: string, targetTitle: string) => ({
     title: `Bạn được tag bởi ${authorName}`,
-    content: `${authorName} đã nhắc đến bạn trong ghi chú khách hàng "${customerName}".`,
+    content: `${authorName} đã nhắc đến bạn trong ghi chú ${targetLabel} "${targetTitle}".`,
   }),
 } as const;

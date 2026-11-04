@@ -11,6 +11,8 @@ interface TaskFilters {
   type?: TaskType | '';
   from?: string;
   to?: string;
+  post_id?: number;
+  campaign_id?: number;
 }
 
 const buildQuery = (f: TaskFilters): string => {
@@ -21,6 +23,8 @@ const buildQuery = (f: TaskFilters): string => {
   if (f.type)   qs.append('type', f.type);
   if (f.from)   qs.append('from', f.from);
   if (f.to)     qs.append('to', f.to);
+  if (f.post_id)     qs.append('post_id', String(f.post_id));
+  if (f.campaign_id) qs.append('campaign_id', String(f.campaign_id));
   return qs.toString();
 };
 

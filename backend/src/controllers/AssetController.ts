@@ -1,9 +1,19 @@
 import { Response } from 'express';
+import { Prisma } from '@prisma/client';
 import { AuthRequest } from '../middlewares/auth';
 import { prisma } from '../config/db';
 import { supabase } from '../config/supabase';
 import { parseId } from '../helpers/parseId';
 import { cleanFileNameForStorage } from '../helpers/fileUtils';
+import { validBody } from '../middlewares/validate';
+import type {
+  BulkCreateAssetsInput,
+  BulkDeleteAssetsInput,
+  CreateAssetInput,
+  RecordUsageInput,
+  UpdateAssetInput,
+} from '../schemas/asset';
+import { ASSET_TYPES } from '../schemas/asset';
 
 // Bảng quy tắc nhận diện định dạng tài nguyên từ URL
 interface DriveFormatRule {
@@ -114,29 +124,28 @@ export const createAsset = async (req: AuthRequest, res: Response) => {
   const user = req.user;
   if (!user) return res.status(401).json({ error: 'Chưa xác thực người dùng.' });
 
-  const { title, description, category, file_url, format, tags, type = 'DOCUMENT', meta, status = 'READY', file_name } = req.body;
+  const { title, description, category, file_url, format, tags, type, meta, status, file_name } =
+    validBody<CreateAssetInput>(req);
 
-  if (!title || !title.trim()) {
-    return res.status(400).json({ error: 'Tiêu đề tài liệu là bắt buộc.' });
-  }
-  
-  const effectiveUrl = file_url && file_url.trim() ? file_url.trim() : `https://crm.sidcorp.vn/templates/${Date.now()}`;
+  // Mẫu email / bài social không có tệp: để trống thay vì bịa ra một đường dẫn
+  // giả như bản cũ (`https://crm.sidcorp.vn/templates/...`) mà bấm vào là 404.
+  const effectiveUrl = file_url ?? '';
 
   try {
     const detectedFormat = format || (file_url ? detectDriveFormat(file_url) : 'other');
 
     const newAsset = await prisma.asset.create({
       data: {
-        title: title.trim(),
-        description: description?.trim() || null,
-        category: category?.trim() || 'Khác',
+        title,
+        description,
+        category: category || 'Khác',
         file_url: effectiveUrl,
-        file_name: file_name || null,
+        file_name,
         format: detectedFormat,
-        tags: Array.isArray(tags) ? tags : [],
-        type: type || 'DOCUMENT',
-        status: status || 'READY',
-        meta: meta || undefined,
+        tags: tags ?? [],
+        type: type ?? 'DOCUMENT',
+        status: status ?? 'READY',
+        meta: meta as Prisma.InputJsonValue | undefined,
         owner_id: user.id,
       }
     });
@@ -153,31 +162,22 @@ export const bulkCreateAssets = async (req: AuthRequest, res: Response) => {
   const user = req.user;
   if (!user) return res.status(401).json({ error: 'Chưa xác thực người dùng.' });
 
-  const { assets } = req.body;
-  if (!Array.isArray(assets) || assets.length === 0) {
-    return res.status(400).json({ error: 'Danh sách tài nguyên không được rỗng.' });
-  }
+  const { assets } = validBody<BulkCreateAssetsInput>(req);
 
   try {
-    const dataToInsert = assets.map((item: any) => {
-      const effectiveUrl =
-        item.file_url && String(item.file_url).trim()
-          ? String(item.file_url).trim()
-          : `https://crm.sidcorp.vn/templates/${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-      return {
-        title: (item.title || 'Email tiếp thị').trim(),
-        description: item.description?.trim() || null,
-        category: item.category?.trim() || 'Cold Outreach',
-        file_url: effectiveUrl,
-        file_name: item.file_name || null,
-        format: item.format || 'email',
-        tags: Array.isArray(item.tags) ? item.tags : [],
-        type: item.type || 'EMAIL_TEMPLATE',
-        status: item.status || 'PUBLISHED',
-        meta: item.meta || undefined,
-        owner_id: user.id,
-      };
-    });
+    const dataToInsert = assets.map((item) => ({
+      title: item.title || 'Email tiếp thị',
+      description: item.description,
+      category: item.category || 'Cold Outreach',
+      file_url: item.file_url ?? '',
+      file_name: item.file_name,
+      format: item.format || 'email',
+      tags: item.tags ?? [],
+      type: item.type ?? 'EMAIL_TEMPLATE',
+      status: item.status ?? 'PUBLISHED',
+      meta: item.meta as Prisma.InputJsonValue | undefined,
+      owner_id: user.id,
+    }));
 
     const result = await prisma.asset.createMany({
       data: dataToInsert,
@@ -205,7 +205,8 @@ export const updateAsset = async (req: AuthRequest, res: Response) => {
     return res.status(400).json({ error: 'ID tài nguyên không hợp lệ.' });
   }
 
-  const { title, description, category, file_url, format, tags, meta, status, file_name } = req.body;
+  const { title, description, category, file_url, format, tags, meta, status, file_name } =
+    validBody<UpdateAssetInput>(req);
 
   try {
     const existing = await prisma.asset.findUnique({
@@ -225,14 +226,14 @@ export const updateAsset = async (req: AuthRequest, res: Response) => {
     const updated = await prisma.asset.update({
       where: { id: parsedId },
       data: {
-        ...(title !== undefined && { title: title.trim() }),
-        ...(description !== undefined && { description: description?.trim() || null }),
-        ...(category !== undefined && { category: category?.trim() || 'Khác' }),
-        ...(file_url !== undefined && { file_url: file_url.trim() }),
-        ...(file_name !== undefined && { file_name: file_name || null }),
+        ...(title !== undefined && { title }),
+        ...(description !== undefined && { description }),
+        ...(category !== undefined && { category: category || 'Khác' }),
+        ...(file_url !== undefined && { file_url: file_url ?? '' }),
+        ...(file_name !== undefined && { file_name }),
         ...(detectedFormat !== undefined && { format: detectedFormat }),
-        ...(tags !== undefined && { tags: Array.isArray(tags) ? tags : [] }),
-        ...(meta !== undefined && { meta }),
+        ...(tags !== undefined && { tags }),
+        ...(meta !== undefined && { meta: meta as Prisma.InputJsonValue }),
         ...(status !== undefined && { status }),
       }
     });
@@ -301,7 +302,8 @@ export const uploadAsset = async (req: AuthRequest, res: Response) => {
         file_name: decodedFileName,
         format: detectedFormat,
         tags: parsedTags,
-        type: type || 'DOCUMENT',
+        // Form multipart không qua được validate() của zod, nên tự chặn enum lạ
+        type: (ASSET_TYPES as readonly string[]).includes(type) ? type : 'DOCUMENT',
         status: 'READY',
         owner_id: user.id,
       },
@@ -369,15 +371,7 @@ export const bulkDeleteAssets = async (req: AuthRequest, res: Response) => {
   const user = req.user;
   if (!user) return res.status(401).json({ error: 'Chưa xác thực người dùng.' });
 
-  const { ids } = req.body;
-  if (!Array.isArray(ids) || ids.length === 0) {
-    return res.status(400).json({ error: 'Danh sách ID không được rỗng.' });
-  }
-
-  const numericIds = ids.map((id: unknown) => parseId(String(id))).filter((id): id is number => id !== null);
-  if (numericIds.length === 0) {
-    return res.status(400).json({ error: 'Không có ID nào hợp lệ.' });
-  }
+  const { ids: numericIds } = validBody<BulkDeleteAssetsInput>(req);
 
   try {
     const whereClause: { id: { in: number[] }; owner_id?: number } = { id: { in: numericIds } };
@@ -418,11 +412,11 @@ export const bulkDeleteAssets = async (req: AuthRequest, res: Response) => {
 };
 
 // ── POST /api/assets/:id/usage ───────────────────────────────────────────────
-// Ghi nhận lịch sử mỗi khi Consultant chia sẻ tài liệu hoặc gửi cho khách hàng
+// Ghi nhận lịch sử mỗi khi tài nguyên được dùng, có thể gắn với một bài đăng
 export const recordAssetUsage = async (req: AuthRequest, res: Response) => {
   const user = req.user;
   const { id } = req.params;
-  const { customer_id, note } = req.body;
+  const { post_id, note } = validBody<RecordUsageInput>(req);
 
   if (!user) return res.status(401).json({ error: 'Chưa xác thực người dùng.' });
 
@@ -445,32 +439,24 @@ export const recordAssetUsage = async (req: AuthRequest, res: Response) => {
       return res.status(403).json({ error: 'Không có quyền truy cập hoặc ghi nhận cho tài nguyên này.' });
     }
 
-    // 2. Nếu có customer_id, xác thực ID và kiểm tra quyền sở hữu khách hàng (chống IDOR)
-    let validCustomerId: number | null = null;
-    if (customer_id !== undefined && customer_id !== null && customer_id !== '') {
-      validCustomerId = parseId(customer_id);
-      if (validCustomerId === null) {
-        return res.status(400).json({ error: 'ID khách hàng không hợp lệ.' });
-      }
-
-      const existingCustomer = await prisma.customer.findUnique({
-        where: { id: validCustomerId }
+    // 2. Bài đăng là dữ liệu chung của team nên chỉ cần kiểm tra tồn tại
+    const validPostId = post_id ?? null;
+    if (validPostId !== null) {
+      const existingPost = await prisma.post.findUnique({
+        where:  { id: validPostId },
+        select: { id: true }
       });
 
-      if (!existingCustomer) {
-        return res.status(404).json({ error: 'Không tìm thấy khách hàng được chỉ định.' });
-      }
-
-      if (existingCustomer.owner_id !== user.id && user.role !== 'admin') {
-        return res.status(403).json({ error: 'Không có quyền liên kết tài nguyên với khách hàng của người khác.' });
+      if (!existingPost) {
+        return res.status(404).json({ error: 'Không tìm thấy bài đăng được chỉ định.' });
       }
     }
 
     const usage = await prisma.assetUsage.create({
       data: {
         asset_id: assetId,
-        customer_id: validCustomerId,
-        note: note ? String(note).trim() : 'Đã sao chép/mở tài liệu',
+        post_id:  validPostId,
+        note: note ?? 'Đã sao chép/mở tài liệu',
       }
     });
 
@@ -480,4 +466,3 @@ export const recordAssetUsage = async (req: AuthRequest, res: Response) => {
     return res.status(500).json({ error: 'Không thể ghi nhận lượt sử dụng.' });
   }
 };
-

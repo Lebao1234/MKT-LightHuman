@@ -1,0 +1,403 @@
+import { Response } from 'express';
+import { Prisma } from '@prisma/client';
+import { AuthRequest } from '../middlewares/auth';
+import { validBody, validQuery } from '../middlewares/validate';
+import { prisma } from '../config/db';
+import { supabase } from '../config/supabase';
+import { parseId } from '../helpers/parseId';
+import { formatPaginated } from '../helpers/pagination';
+import { cleanFileNameForStorage } from '../helpers/fileUtils';
+import { badRequest, HttpError, notFound } from '../helpers/http';
+import {
+  assertCanDeletePost,
+  assertCanEditPost,
+  assertRefsExist,
+  canEditPostRecord,
+  isAdminOrOwner,
+} from '../helpers/permissions';
+import { USER_MINIMAL_SELECT, USER_SUMMARY_SELECT } from '../helpers/userSelect';
+import { Notification } from '../models/Notification';
+import { sendRealtimeNotification } from '../sockets/socketManager';
+import type {
+  CreatePostInput,
+  ListPostsQuery,
+  SetAssigneesInput,
+  UpdatePostInput,
+} from '../schemas/media';
+
+const BUCKET = 'attachments';
+
+const listInclude = {
+  channel:   { select: { id: true, name: true, platform: true } },
+  campaign:  { select: { id: true, name: true } },
+  owner:     { select: USER_SUMMARY_SELECT },
+  assignees: { select: { user_id: true, role: true, user: { select: USER_SUMMARY_SELECT } } },
+  tags:      { select: { tag: { select: { id: true, name: true } } } },
+  // Snapshot số liệu mới nhất, để bảng hiển thị lượt xem mà không cần gọi thêm
+  metrics:   { orderBy: { captured_at: 'desc' as const }, take: 1 },
+} satisfies Prisma.PostInclude;
+
+type PostWithList = Prisma.PostGetPayload<{ include: typeof listInclude }>;
+
+// Phẳng hoá quan hệ cho frontend: tags thành mảng {id, name}, metrics[0]
+// thành latest_metric, kèm cờ can_edit để giao diện ẩn/hiện nút sửa.
+const present = (post: PostWithList, user: { id: number; role: string }) => {
+  const { tags, metrics, ...rest } = post;
+  return {
+    ...rest,
+    tags:          tags.map((t) => t.tag),
+    latest_metric: metrics[0] ?? null,
+    can_edit:      canEditPostRecord(user, post),
+    can_delete:    isAdminOrOwner(user, post.owner_id),
+  };
+};
+
+const requireId = (raw: string) => {
+  const id = parseId(raw);
+  if (id === null) throw badRequest('ID bài đăng không hợp lệ.');
+  return id;
+};
+
+const toDate = (v: string | null | undefined) => (v === undefined ? undefined : v ? new Date(v) : null);
+
+// Tag nhập bằng tên: tên chưa có thì tạo mới. So khớp không phân biệt hoa
+// thường để "Tuyển dụng" và "tuyển dụng" không thành hai tag.
+const resolveTagIds = async (names: string[]): Promise<number[]> => {
+  if (names.length === 0) return [];
+
+  const existing = await prisma.tag.findMany({
+    where:  { OR: names.map((name) => ({ name: { equals: name, mode: 'insensitive' as const } })) },
+    select: { id: true, name: true },
+  });
+  const byLower = new Map(existing.map((t) => [t.name.toLowerCase(), t.id]));
+
+  const missing = names.filter((n) => !byLower.has(n.toLowerCase()));
+  if (missing.length > 0) {
+    await prisma.tag.createMany({ data: missing.map((name) => ({ name })), skipDuplicates: true });
+    const created = await prisma.tag.findMany({ where: { name: { in: missing } }, select: { id: true, name: true } });
+    created.forEach((t) => byLower.set(t.name.toLowerCase(), t.id));
+  }
+
+  return names.map((n) => byLower.get(n.toLowerCase())).filter((id): id is number => id !== undefined);
+};
+
+// Chuyển sang PUBLISHED mà chưa có ngày đăng thì lấy thời điểm hiện tại, để
+// bài không biến mất khỏi các báo cáo lọc theo ngày đăng.
+const publishedAtFor = (
+  status: string | undefined,
+  publishedAt: string | null | undefined,
+  current: Date | null = null
+): Date | null | undefined => {
+  if (publishedAt !== undefined) return toDate(publishedAt);
+  if (status === 'PUBLISHED' && !current) return new Date();
+  return undefined;
+};
+
+// ─── LIST ─────────────────────────────────────────────────────────────────────
+
+export const list = async (req: AuthRequest, res: Response) => {
+  const user = req.user!;
+  const q = validQuery<ListPostsQuery>(req);
+
+  const and: Prisma.PostWhereInput[] = [];
+  if (q.type)        and.push({ type: { in: q.type } });
+  if (q.status)      and.push({ status: { in: q.status } });
+  if (q.channel_id)  and.push({ channel_id: q.channel_id });
+  if (q.campaign_id) and.push({ campaign_id: q.campaign_id });
+  if (q.owner_id)    and.push({ owner_id: q.owner_id });
+  if (q.mine)        and.push({ OR: [{ owner_id: user.id }, { assignees: { some: { user_id: user.id } } }] });
+  if (q.tag)         and.push({ tags: { some: { tag: { name: { equals: q.tag, mode: 'insensitive' } } } } });
+  if (q.from)        and.push({ published_at: { gte: new Date(q.from) } });
+  if (q.to)          and.push({ published_at: { lte: new Date(q.to) } });
+  if (q.search) {
+    and.push({
+      OR: [
+        { title:   { contains: q.search, mode: 'insensitive' } },
+        { content: { contains: q.search, mode: 'insensitive' } },
+      ],
+    });
+  }
+
+  const where: Prisma.PostWhereInput = and.length ? { AND: and } : {};
+
+  // Sắp theo lượt xem cần snapshot mới nhất của từng bài, thứ Prisma không
+  // sắp được trực tiếp. Lấy thứ tự id bằng SQL trước rồi mới tải chi tiết.
+  if (q.sort === 'views') {
+    const total = await prisma.post.count({ where });
+    const ids = await prisma.post.findMany({ where, select: { id: true } });
+    const ordered = ids.length
+      ? await prisma.$queryRaw<Array<{ id: number }>>`
+          SELECT p.id
+          FROM posts p
+          LEFT JOIN LATERAL (
+            SELECT views FROM post_metrics m
+            WHERE m.post_id = p.id ORDER BY m.captured_at DESC LIMIT 1
+          ) l ON TRUE
+          WHERE p.id = ANY(${ids.map((i) => i.id)}::int[])
+          ORDER BY l.views DESC NULLS LAST, p.id DESC
+          OFFSET ${(q.page - 1) * q.limit} LIMIT ${q.limit}`
+      : [];
+
+    const posts = await prisma.post.findMany({ where: { id: { in: ordered.map((o) => o.id) } }, include: listInclude });
+    const byId = new Map(posts.map((p) => [p.id, p]));
+    const data = ordered.map((o) => byId.get(o.id)).filter((p): p is PostWithList => Boolean(p));
+
+    return res.json(formatPaginated(data.map((p) => present(p, user)), total, q));
+  }
+
+  const orderBy: Prisma.PostOrderByWithRelationInput[] =
+    q.sort === 'published' ? [{ published_at: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }]
+    : q.sort === 'scheduled' ? [{ scheduled_at: { sort: 'asc', nulls: 'last' } }, { id: 'desc' }]
+    : [{ created_at: 'desc' }];
+
+  const [posts, total] = await prisma.$transaction([
+    prisma.post.findMany({ where, include: listInclude, orderBy, skip: (q.page - 1) * q.limit, take: q.limit }),
+    prisma.post.count({ where }),
+  ]);
+
+  res.json(formatPaginated(posts.map((p) => present(p, user)), total, q));
+};
+
+// ─── DETAIL ───────────────────────────────────────────────────────────────────
+
+export const getById = async (req: AuthRequest, res: Response) => {
+  const user = req.user!;
+  const id = requireId(req.params.id);
+
+  const post = await prisma.post.findUnique({
+    where: { id },
+    include: {
+      ...listInclude,
+      documents: {
+        include: { uploader: { select: USER_MINIMAL_SELECT } },
+        orderBy: { created_at: 'desc' },
+      },
+      _count: { select: { exchanges: true, metrics: true } },
+    },
+  });
+  if (!post) throw notFound('Không tìm thấy bài đăng.');
+
+  // Lịch sử số liệu đầy đủ đi qua GET /posts/:id/metrics; ở đây chỉ cần bản mới nhất
+  res.json({ ...present(post, user), documents: post.documents, _count: post._count });
+};
+
+// ─── CREATE ───────────────────────────────────────────────────────────────────
+
+export const create = async (req: AuthRequest, res: Response) => {
+  const user = req.user!;
+  const data = validBody<CreatePostInput>(req);
+
+  await assertRefsExist(data);
+  const tagIds = await resolveTagIds(data.tags ?? []);
+
+  const post = await prisma.post.create({
+    data: {
+      title:         data.title,
+      type:          data.type,
+      status:        data.status,
+      content:       data.content,
+      url:           data.url,
+      thumbnail_url: data.thumbnail_url,
+      channel_id:    data.channel_id,
+      campaign_id:   data.campaign_id,
+      scheduled_at:  toDate(data.scheduled_at),
+      published_at:  publishedAtFor(data.status, data.published_at) ?? null,
+      owner_id:      user.id,
+      tags:          { create: tagIds.map((tag_id) => ({ tag_id })) },
+    },
+    include: listInclude,
+  });
+
+  res.status(201).json(present(post, user));
+};
+
+// ─── UPDATE ───────────────────────────────────────────────────────────────────
+
+export const update = async (req: AuthRequest, res: Response) => {
+  const user = req.user!;
+  const id = requireId(req.params.id);
+  await assertCanEditPost(user, id);
+
+  const data = validBody<UpdatePostInput>(req);
+  await assertRefsExist(data);
+
+  const current = await prisma.post.findUnique({ where: { id }, select: { published_at: true } });
+
+  const payload: Prisma.PostUncheckedUpdateInput = {
+    title:         data.title,
+    type:          data.type,
+    status:        data.status,
+    content:       data.content,
+    url:           data.url,
+    thumbnail_url: data.thumbnail_url,
+    channel_id:    data.channel_id,
+    campaign_id:   data.campaign_id,
+    scheduled_at:  toDate(data.scheduled_at),
+    published_at:  publishedAtFor(data.status, data.published_at, current?.published_at ?? null),
+  };
+
+  const post = await prisma.$transaction(async (tx) => {
+    if (data.tags !== undefined) {
+      const tagIds = await resolveTagIds(data.tags);
+      await tx.postTag.deleteMany({ where: { post_id: id } });
+      await tx.postTag.createMany({ data: tagIds.map((tag_id) => ({ post_id: id, tag_id })) });
+    }
+    return tx.post.update({ where: { id }, data: payload, include: listInclude });
+  });
+
+  res.json(present(post, user));
+};
+
+// ─── DELETE ───────────────────────────────────────────────────────────────────
+
+const storagePathOf = (fileUrl: string): string | null => {
+  const parts = fileUrl.split(`/${BUCKET}/`);
+  return parts.length > 1 ? parts[1] : null;
+};
+
+export const remove = async (req: AuthRequest, res: Response) => {
+  const id = requireId(req.params.id);
+  await assertCanDeletePost(req.user!, id);
+
+  const documents = await prisma.postDocument.findMany({ where: { post_id: id }, select: { file_url: true } });
+  await prisma.post.delete({ where: { id } });
+
+  // Dọn tệp và thông báo sau khi bản ghi đã xoá: lỗi ở đây chỉ để lại rác,
+  // không được làm hỏng thao tác xoá chính.
+  const paths = documents.map((d) => storagePathOf(d.file_url)).filter((p): p is string => Boolean(p));
+  if (paths.length > 0) {
+    const { error } = await supabase.storage.from(BUCKET).remove(paths);
+    if (error) console.warn('Không xoá được tệp của bài đăng trên Supabase:', error.message);
+  }
+  try {
+    await Notification.deleteMany({ ref_type: 'post', ref_id: id });
+  } catch (err) {
+    console.error('Không dọn được thông báo của bài đăng đã xoá:', err);
+  }
+
+  res.json({ message: 'Đã xoá bài đăng.' });
+};
+
+// ─── NGƯỜI THỰC HIỆN ──────────────────────────────────────────────────────────
+
+/**
+ * Thay toàn bộ danh sách người thực hiện. Người mới được thêm vào nhận thông
+ * báo "assignment"; người vẫn còn trong danh sách thì không bị báo lại.
+ */
+export const setAssignees = async (req: AuthRequest, res: Response) => {
+  const user = req.user!;
+  const id = requireId(req.params.id);
+  const post = await assertCanEditPost(user, id);
+
+  const { assignees } = validBody<SetAssigneesInput>(req);
+
+  // Một người chỉ xuất hiện một lần; trùng thì lấy vai trò cuối cùng
+  const byUser = new Map(assignees.map((a) => [a.user_id, a.role]));
+  const userIds = [...byUser.keys()];
+
+  const validUsers = await prisma.user.findMany({
+    where:  { id: { in: userIds }, approved: true },
+    select: { id: true },
+  });
+  if (validUsers.length !== userIds.length) {
+    throw badRequest('Có người thực hiện không tồn tại hoặc chưa được duyệt.');
+  }
+
+  const before = new Set(post.assignees.map((a) => a.user_id));
+
+  await prisma.$transaction([
+    prisma.postAssignee.deleteMany({ where: { post_id: id } }),
+    prisma.postAssignee.createMany({
+      data: userIds.map((user_id) => ({ post_id: id, user_id, role: byUser.get(user_id)! })),
+    }),
+  ]);
+
+  const added = userIds.filter((uid) => !before.has(uid) && uid !== user.id);
+  if (added.length > 0) {
+    try {
+      const created = await Notification.insertMany(
+        added.map((uid) => ({
+          user_id:     uid,
+          type:        'assignment',
+          title:       `${user.name || 'Một đồng nghiệp'} giao bài cho bạn`,
+          content:     `Bạn được giao thực hiện bài đăng "${post.title}".`,
+          author_name: user.name || null,
+          ref_type:    'post',
+          ref_id:      id,
+          ref_title:   post.title,
+          is_read:     false,
+        })),
+        { ordered: false }
+      );
+      for (const n of created) sendRealtimeNotification(n.user_id, n);
+    } catch (err) {
+      console.error('Không gửi được thông báo giao bài:', err);
+    }
+  }
+
+  const updated = await prisma.post.findUniqueOrThrow({ where: { id }, include: listInclude });
+  res.json(present(updated, user));
+};
+
+// ─── TAG ──────────────────────────────────────────────────────────────────────
+
+export const listTags = async (_req: AuthRequest, res: Response) => {
+  const tags = await prisma.tag.findMany({
+    include: { _count: { select: { posts: true } } },
+    orderBy: { name: 'asc' },
+  });
+  res.json(tags.map((t) => ({ id: t.id, name: t.name, post_count: t._count.posts })));
+};
+
+// ─── TỆP ĐÍNH KÈM ─────────────────────────────────────────────────────────────
+
+export const uploadDocument = async (req: AuthRequest, res: Response) => {
+  const user = req.user!;
+  const id = requireId(req.params.id);
+  await assertCanEditPost(user, id);
+
+  const file = req.file;
+  if (!file) throw badRequest('Không tìm thấy tệp để tải lên.');
+
+  // Multer giải mã tên tệp theo latin1; đổi lại UTF-8 để giữ dấu tiếng Việt
+  const decodedFileName = Buffer.from(file.originalname, 'latin1').toString('utf8');
+  const filePath = `posts/${id}/${Date.now()}_${cleanFileNameForStorage(decodedFileName)}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from(BUCKET)
+    .upload(filePath, file.buffer, { contentType: file.mimetype, cacheControl: '3600', upsert: false });
+
+  if (uploadError) {
+    console.error('Lỗi upload tệp bài đăng lên Supabase:', uploadError);
+    throw new HttpError(502, 'Không thể tải tệp lên Cloud Storage.');
+  }
+
+  const { data: { publicUrl } } = supabase.storage.from(BUCKET).getPublicUrl(filePath);
+
+  const document = await prisma.postDocument.create({
+    data:    { post_id: id, file_name: decodedFileName, file_url: publicUrl, uploaded_by: user.id },
+    include: { uploader: { select: USER_MINIMAL_SELECT } },
+  });
+
+  res.status(201).json(document);
+};
+
+export const deleteDocument = async (req: AuthRequest, res: Response) => {
+  const docId = parseId(req.params.documentId);
+  if (docId === null) throw badRequest('ID tệp không hợp lệ.');
+
+  const document = await prisma.postDocument.findUnique({ where: { id: docId } });
+  if (!document) throw notFound('Không tìm thấy tệp đính kèm.');
+
+  // Quyền xoá bám theo bài đăng, không theo người đã tải lên
+  await assertCanEditPost(req.user!, document.post_id);
+
+  const path = storagePathOf(document.file_url);
+  if (path) {
+    const { error } = await supabase.storage.from(BUCKET).remove([path]);
+    if (error) console.warn('Không xoá được tệp trên Supabase:', error.message);
+  }
+
+  await prisma.postDocument.delete({ where: { id: docId } });
+  res.json({ message: 'Đã xoá tệp đính kèm.' });
+};

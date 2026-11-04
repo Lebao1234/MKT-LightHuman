@@ -1,33 +1,56 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useSidebar } from '../../context/SidebarContext';
 import {
   LayoutDashboard,
-  Users,
-  Building2,
+  Megaphone,
+  ChevronDown,
   MessageSquare,
   CalendarCheck,
   Calendar,
-  StickyNote,
   Settings,
   FolderKanban,
   LogOut,
   User,
 } from 'lucide-react';
-import { BrandMark } from '../common/BrandMark';
+
 import { useChatStore } from '../../store/useChatStore';
+import { BrandMark } from '../common/BrandMark';
+
+type IconType = React.ComponentType<{ className?: string; strokeWidth?: number }>;
+
+interface NavChild {
+  title: string;
+  path: string;
+  activeCheck: (p: string) => boolean;
+}
+
+interface NavItem {
+  title: string;
+  path: string;
+  icon: IconType;
+  activeCheck: (p: string) => boolean;
+  badgeCount?: number;
+  /** Mục con hiện khi mở rộng (menu xổ xuống) */
+  children?: NavChild[];
+}
 
 interface NavGroup {
   groupTitle: string;
-  items: {
-    title: string;
-    path: string;
-    icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-    activeCheck: (p: string) => boolean;
-    badgeCount?: number;
-  }[];
+  items: NavItem[];
 }
+
+// Lưu trạng thái đóng/mở của các dropdown vào localStorage
+const NAV_OPEN_MENUS_KEY = 'lh_nav_open_menus';
+const readOpenMenus = (): Record<string, boolean> => {
+  try {
+    const saved = localStorage.getItem(NAV_OPEN_MENUS_KEY);
+    return saved ? JSON.parse(saved) : { '/media': true, '/tasks': true };
+  } catch {
+    return { '/media': true, '/tasks': true };
+  }
+};
 
 export const Sidebar: React.FC = () => {
   const { user, logout } = useAuth();
@@ -37,13 +60,26 @@ export const Sidebar: React.FC = () => {
   const unreadCounts = useChatStore((s) => s.unreadCounts);
   const unreadForumCount = useChatStore((s) => s.unreadForumCount);
 
+  // Quản lý trạng thái mở/đóng của nhiều dropdown
+  const [openMenus, setOpenMenus] = useState<Record<string, boolean>>(readOpenMenus);
+
   const totalUnreadChat =
     Object.values(unreadCounts).reduce((acc, c) => acc + (c || 0), 0) + (unreadForumCount || 0);
 
   const isAdmin = user?.role === 'admin' || user?.role === 'ADMIN';
 
-  // Thứ tự theo tần suất dùng: khách hàng & doanh nghiệp ngay dưới Trang chủ,
-  // việc hằng ngày ở giữa, tài liệu và ghi chú xuống dưới, cài đặt cuối cùng.
+  const toggleDropdown = (path: string) => {
+    setOpenMenus((prev) => {
+      const updated = { ...prev, [path]: !prev[path] };
+      try {
+        localStorage.setItem(NAV_OPEN_MENUS_KEY, JSON.stringify(updated));
+      } catch {
+        /* Chế độ ẩn danh: bỏ qua */
+      }
+      return updated;
+    });
+  };
+
   const navGroups: NavGroup[] = [
     {
       groupTitle: 'Tổng quan',
@@ -52,24 +88,21 @@ export const Sidebar: React.FC = () => {
           title: 'Trang chủ',
           path: '/',
           icon: LayoutDashboard,
-          activeCheck: (p: string) =>
-            (p === '/' || p === '/dashboard' || p === '/reports' || p === '/admin/dashboard') &&
-            !location.search.includes('tab=company'),
+          activeCheck: (p: string) => p === '/' || p === '/dashboard' || p === '/reports',
         },
         {
-          title: 'Khách hàng',
-          path: '/customers',
-          icon: Users,
-          activeCheck: (p: string) =>
-            p === '/customers' &&
-            !location.search.includes('tab=company') &&
-            !location.search.includes('status='),
-        },
-        {
-          title: 'Doanh nghiệp',
-          path: '/customers?tab=company',
-          icon: Building2,
-          activeCheck: () => location.search.includes('tab=company'),
+          title: 'Truyền thông',
+          path: '/media',
+          icon: Megaphone,
+          activeCheck: (p: string) => p.startsWith('/media'),
+          children: [
+            { title: 'Tổng quan', path: '/media', activeCheck: (p: string) => p === '/media' },
+            { title: 'Bài đăng', path: '/media/posts', activeCheck: (p: string) => p.startsWith('/media/posts') },
+            { title: 'Video', path: '/media/videos', activeCheck: (p: string) => p === '/media/videos' },
+            { title: 'Số liệu', path: '/media/metrics', activeCheck: (p: string) => p === '/media/metrics' },
+            { title: 'Chiến dịch', path: '/media/campaigns', activeCheck: (p: string) => p === '/media/campaigns' },
+            { title: 'Kênh', path: '/media/channels', activeCheck: (p: string) => p === '/media/channels' },
+          ],
         },
       ],
     },
@@ -80,7 +113,13 @@ export const Sidebar: React.FC = () => {
           title: 'Công việc',
           path: '/tasks',
           icon: CalendarCheck,
-          activeCheck: (p: string) => p === '/tasks',
+          activeCheck: (p: string) => p.startsWith('/tasks'),
+          children: [
+            { title: 'Tất cả công việc', path: '/tasks', activeCheck: (p: string) => p === '/tasks' },
+            { title: 'Bảng Kanban', path: '/tasks/board', activeCheck: (p: string) => p === '/tasks/board' },
+            { title: 'Việc của tôi', path: '/tasks/my-tasks', activeCheck: (p: string) => p === '/tasks/my-tasks' },
+            { title: 'Báo cáo tiến độ', path: '/tasks/reports', activeCheck: (p: string) => p === '/tasks/reports' },
+          ],
         },
         {
           title: 'Lịch làm việc',
@@ -101,16 +140,15 @@ export const Sidebar: React.FC = () => {
       groupTitle: 'Tài liệu',
       items: [
         {
-          title: 'Tài liệu Drive',
+          title: 'Tài nguyên & Ghi chú',
           path: '/resources',
           icon: FolderKanban,
-          activeCheck: (p: string) => p === '/resources',
-        },
-        {
-          title: 'Ghi chú',
-          path: '/notes',
-          icon: StickyNote,
-          activeCheck: (p: string) => p === '/notes',
+          activeCheck: (p: string) => p.startsWith('/resources') || p.startsWith('/notes'),
+          children: [
+            { title: 'Tài nguyên thương hiệu', path: '/resources', activeCheck: (p: string) => p === '/resources' },
+            { title: 'Ghi chú & Soạn thảo', path: '/notes', activeCheck: (p: string) => p === '/notes' },
+            { title: 'Kho tệp tin', path: '/resources/files', activeCheck: (p: string) => p === '/resources/files' },
+          ],
         },
       ],
     },
@@ -118,19 +156,32 @@ export const Sidebar: React.FC = () => {
       groupTitle: 'Hệ thống',
       items: [
         {
-          title: 'Cài đặt',
+          title: 'Cài đặt hệ thống',
           path: '/settings',
           icon: Settings,
-          activeCheck: (p: string) => p === '/settings',
+          activeCheck: (p: string) => p.startsWith('/settings') || p.startsWith('/admin'),
+          children: [
+            { title: 'Cài đặt chung', path: '/settings', activeCheck: (p: string) => p === '/settings' },
+            ...(isAdmin
+              ? [
+                  {
+                    title: 'Quản trị người dùng',
+                    path: '/admin/dashboard',
+                    activeCheck: (p: string) => p === '/admin/dashboard',
+                  },
+                  {
+                    title: 'Phân quyền & Vai trò',
+                    path: '/admin/roles',
+                    activeCheck: (p: string) => p === '/admin/roles',
+                  },
+                ]
+              : []),
+            { title: 'Bảo mật & Tài khoản', path: '/settings/security', activeCheck: (p: string) => p === '/settings/security' },
+          ],
         },
       ],
     },
   ];
-
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
 
   return (
     <aside
@@ -139,11 +190,10 @@ export const Sidebar: React.FC = () => {
       }`}
     >
       <div className="flex flex-col h-full overflow-hidden">
-        {/* Logo — nút thu gọn đã chuyển lên thanh trên cùng, trước đây nó nằm
-            đè lên biểu tượng logo khi sidebar thu gọn. */}
-        <div className={`flex h-16 shrink-0 items-center ${collapsed ? 'justify-center' : 'px-5'}`}>
-          <Link to="/" aria-label="BD-Hệ Thống — Trang chủ" className="flex min-w-0 items-center">
-            <BrandMark size={collapsed ? 36 : 38} compact={collapsed} />
+        {/* Logo */}
+        <div className={`flex h-16 shrink-0 items-center justify-center mb-4 px-3 mt-4 ${collapsed ? 'px-0' : ''}`}>
+          <Link to="/" aria-label="Light Human — Trang chủ" className="flex min-w-0 items-center">
+            <BrandMark size={48} compact={collapsed} />
           </Link>
         </div>
 
@@ -160,18 +210,22 @@ export const Sidebar: React.FC = () => {
               {group.items.map((item) => {
                 const IconComp = item.icon;
                 const isActive = item.activeCheck(location.pathname);
+                const hasChildren = Boolean(item.children?.length);
+                const isMenuOpen = openMenus[item.path] ?? false;
+                
+                // Đang đứng ở trang con thì dropdown đó luôn tự động mở
+                const expanded = hasChildren && !collapsed && (isMenuOpen || isActive);
 
-                return (
-                  <Link
-                    key={item.title}
-                    to={item.path}
-                    title={collapsed ? item.title : undefined}
-                    className={`group relative flex h-9 items-center gap-3 rounded-control px-3 text-sm font-medium transition-colors duration-150 ${
-                      isActive
-                        ? 'bg-brand-soft text-brand-text'
-                        : 'text-fg-body hover:bg-raised hover:text-fg'
-                    } ${collapsed ? 'justify-center px-0' : ''}`}
-                  >
+                const rowClass = `group relative flex h-9 w-full items-center gap-3 rounded-control px-3 text-sm font-medium transition-colors duration-150 ${
+                  isActive && !hasChildren
+                    ? 'bg-brand-soft text-brand-text'
+                    : isActive
+                      ? 'text-brand-text hover:bg-raised'
+                      : 'text-fg-body hover:bg-raised hover:text-fg'
+                } ${collapsed ? 'justify-center px-0' : ''}`;
+
+                const inner = (
+                  <>
                     <IconComp
                       className={`h-4 w-4 shrink-0 transition-colors ${
                         isActive
@@ -187,7 +241,16 @@ export const Sidebar: React.FC = () => {
                       </span>
                     )}
 
-                    {/* Số tin nhắn chưa đọc */}
+                    {/* Mũi tên xoay mượt mà với duration-250 */}
+                    {hasChildren && !collapsed && (
+                      <ChevronDown
+                        className={`ml-auto h-3.5 w-3.5 text-fg-faint transition-transform duration-250 ease-out ${
+                          expanded ? 'rotate-0' : '-rotate-90'
+                        }`}
+                      />
+                    )}
+
+                    {/* Số tin nhắn badge */}
                     {item.badgeCount && item.badgeCount > 0 ? (
                       <span
                         title={`${item.badgeCount} tin nhắn mới`}
@@ -199,13 +262,67 @@ export const Sidebar: React.FC = () => {
                       </span>
                     ) : null}
 
-                    {/* Nhãn nổi khi sidebar thu gọn */}
+                    {/* Tooltip khi sidebar thu nhỏ */}
                     {collapsed && (
                       <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-control bg-fg px-2.5 py-1 text-xs font-medium text-canvas shadow-lg opacity-0 transition-opacity group-hover:opacity-100">
                         {item.title}
                       </span>
                     )}
-                  </Link>
+                  </>
+                );
+
+                return (
+                  <div key={item.title}>
+                    {hasChildren && !collapsed ? (
+                      <button
+                        type="button"
+                        onClick={() => toggleDropdown(item.path)}
+                        aria-expanded={expanded}
+                        className={rowClass}
+                      >
+                        {inner}
+                      </button>
+                    ) : (
+                      <Link to={item.path} title={collapsed ? item.title : undefined} className={rowClass}>
+                        {inner}
+                      </Link>
+                    )}
+
+                    {/* HIỆU ỨNG TRƯỢT MƯỢT MÀ BẰNG CSS GRID ACCORDION */}
+                    {hasChildren && !collapsed && (
+                      <div
+                        className={`grid transition-[grid-template-rows,opacity] duration-250 ease-out ${
+                          expanded
+                            ? 'grid-rows-[1fr] opacity-100'
+                            : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                        }`}
+                        aria-hidden={!expanded}
+                      >
+                        <div className="overflow-hidden">
+                          <div className="ml-[22px] mt-0.5 space-y-0.5 border-l border-line pl-2.5 pt-0.5">
+                            {item.children!.map((child) => {
+                              const childActive = child.activeCheck(location.pathname);
+                              return (
+                                <Link
+                                  key={child.path}
+                                  to={child.path}
+                                  tabIndex={expanded ? 0 : -1}
+                                  aria-current={childActive ? 'page' : undefined}
+                                  className={`flex h-8 items-center rounded-control px-2.5 text-[13px] transition-colors duration-150 ${
+                                    childActive
+                                      ? 'bg-brand-soft font-medium text-brand-text'
+                                      : 'text-fg-subtle hover:bg-raised hover:text-fg'
+                                  }`}
+                                >
+                                  {child.title}
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -230,7 +347,6 @@ export const Sidebar: React.FC = () => {
                     className="h-full w-full object-cover"
                   />
                 ) : user?.name ? (
-                  // Tên tiếng Việt: chữ cái đầu của tên gọi (từ cuối)
                   (user.name.trim().split(/\s+/).pop() || user.name).charAt(0).toUpperCase()
                 ) : (
                   <User className="h-4 w-4" />
@@ -243,7 +359,7 @@ export const Sidebar: React.FC = () => {
                     {user?.name || 'Tài khoản'}
                   </span>
                   <span className="mt-0.5 block truncate text-xs text-fg-subtle">
-                    {user?.email || (isAdmin ? 'Quản trị viên' : 'Nhân viên kinh doanh')}
+                    {user?.email || (isAdmin ? 'Quản trị viên' : 'Thành viên')}
                   </span>
                 </div>
               )}
@@ -251,7 +367,7 @@ export const Sidebar: React.FC = () => {
 
             {!collapsed && (
               <button
-                onClick={handleLogout}
+                onClick={logout}
                 title="Đăng xuất"
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-fg-faint transition hover:bg-danger/10 hover:text-danger"
               >

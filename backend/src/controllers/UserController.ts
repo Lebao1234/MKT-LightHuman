@@ -9,19 +9,38 @@ import { hashPassword, verifyPassword } from '../helpers/password';
 import { generateToken } from './AuthController';
 import { USER_SAFE_SELECT } from '../helpers/userSelect';
 import { Prisma } from '@prisma/client';
+import { validBody } from '../middlewares/validate';
+import { disconnectUserSockets } from '../sockets/socketManager';
+import type { ChangeRoleInput, CreateUserInput, ResetPasswordInput, UpdateUserInput } from '../schemas/auth';
 
 // Prisma ném P2025 khi update/delete không tìm thấy bản ghi. Đó là 404 chứ
 // không phải lỗi hệ thống.
 const isRecordNotFound = (err: unknown): boolean =>
   err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025';
 
+class LastAdminError extends Error {}
+
+const LAST_ADMIN_MESSAGE = 'Không thể thực hiện: đây là quản trị viên cuối cùng của hệ thống.';
+
+/**
+ * Chặn mọi thao tác làm hệ thống mất quản trị viên cuối cùng (hạ quyền hoặc
+ * xoá). Mất admin cuối cùng thì không ai duyệt được tài khoản mới, và cách
+ * duy nhất để cứu là sửa thẳng trong cơ sở dữ liệu.
+ *
+ * Chạy trong cùng transaction với thao tác ghi, để hai admin cùng hạ quyền
+ * nhau một lúc không lọt qua được cả hai lần đếm.
+ */
+const assertKeepsAnAdmin = async (tx: Prisma.TransactionClient, targetId: number) => {
+  const target = await tx.user.findUnique({ where: { id: targetId }, select: { role: true } });
+  if (target?.role !== 'admin') return;
+
+  const otherAdmins = await tx.user.count({ where: { role: 'admin', id: { not: targetId } } });
+  if (otherAdmins === 0) throw new LastAdminError(LAST_ADMIN_MESSAGE);
+};
+
 // ─── Tạo người dùng mới ────────────────────────────────────────────────────────
 export const createUser = async (req: Request, res: Response) => {
-  const { email, password, role, approved, name } = req.body;
-
-  if (!email || !password) {
-    return res.status(400).json({ error: 'Email và Mật khẩu là bắt buộc.' });
-  }
+  const { email, password, role, approved, name } = validBody<CreateUserInput>(req);
 
   try {
     const duplicate = await prisma.user.findUnique({ where: { email } });
@@ -71,7 +90,7 @@ export const getUsers = async (req: Request, res: Response) => {
 export const getPendingUsers = async (req: Request, res: Response) => {
   try {
     const users = await prisma.user.findMany({
-      where: { approved: false } as any,
+      where: { approved: false },
       select: USER_SAFE_SELECT,
     });
     const formattedUsers = users.map(u => ({ ...u, displayId: formatUserId(u.id) }));
@@ -125,7 +144,7 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
   // `password` KHÔNG nằm trong danh sách này, và updateUserSchema dùng .strict()
   // nên payload chứa `password` bị từ chối ngay ở middleware validate. Đổi mật
   // khẩu chỉ còn một đường duy nhất: PATCH /users/:id/reset-password.
-  const { email, role, approved, name, avatar_url } = req.body;
+  const { email, role, approved, name, avatar_url } = validBody<UpdateUserInput>(req);
 
   // Normal user cannot change their own role or approved status
   if (req.user.role !== 'admin' && (role !== undefined || approved !== undefined)) {
@@ -146,23 +165,35 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
       }
     }
 
-    const dataToUpdate: any = { email, role, approved, name };
+    const dataToUpdate: Prisma.UserUpdateInput = { email, role, approved, name };
     if (avatar_url !== undefined) {
       dataToUpdate.avatar_url = avatar_url;
     }
 
-    const updatedUser = await prisma.user.update({
-      where: { id: parsedId },
-      data: dataToUpdate,
-      select: USER_SAFE_SELECT,
+    const updatedUser = await prisma.$transaction(async (tx) => {
+      if (role === 'user') await assertKeepsAnAdmin(tx, parsedId);
+      return tx.user.update({
+        where: { id: parsedId },
+        data: dataToUpdate,
+        select: USER_SAFE_SELECT,
+      });
     });
 
     // Payload có thể chứa role/approved — bỏ bản đệm cũ để thay đổi có hiệu lực
     // ngay ở request kế tiếp thay vì phải đợi hết TTL.
     invalidateUserStatus(parsedId);
 
+    // Thu hồi duyệt thì cắt luôn phiên chat đang mở
+    if (approved === false && updatedUser.role !== 'admin') disconnectUserSockets(parsedId);
+
     return res.json({ ...updatedUser, displayId: formatUserId(updatedUser.id) });
   } catch (err) {
+    if (err instanceof LastAdminError) {
+      return res.status(400).json({ error: err.message });
+    }
+    if (isRecordNotFound(err)) {
+      return res.status(404).json({ error: 'Không tìm thấy người dùng này.' });
+    }
     console.error('Lỗi cập nhật người dùng:', err);
     return res.status(500).json({ error: 'Lỗi hệ thống khi cập nhật.' });
   }
@@ -180,11 +211,21 @@ export const deleteUser = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'Không thể tự xóa chính mình.' });
     }
 
-    await prisma.user.delete({ where: { id: parsedId } });
+    // Mọi quan hệ đã khai báo onDelete (xem schema.prisma): việc cá nhân xoá
+    // theo, dữ liệu chung của team ở lại với người tạo = null. Trước đây xoá
+    // một người từng viết ghi chú luôn rơi vào lỗi khoá ngoại 500.
+    await prisma.$transaction(async (tx) => {
+      await assertKeepsAnAdmin(tx, parsedId);
+      await tx.user.delete({ where: { id: parsedId } });
+    });
     invalidateUserStatus(parsedId);
+    disconnectUserSockets(parsedId);
 
     return res.json({ message: 'Xóa người dùng thành công.' });
   } catch (err) {
+    if (err instanceof LastAdminError) {
+      return res.status(400).json({ error: err.message });
+    }
     if (isRecordNotFound(err)) {
       return res.status(404).json({ error: 'Không tìm thấy người dùng này.' });
     }
@@ -230,16 +271,15 @@ export const changeRole = async (req: Request, res: Response) => {
   }
 
   try {
-    const { role } = req.body;
+    const { role } = validBody<ChangeRoleInput>(req);
 
-    if (!['admin', 'user'].includes(role)) {
-      return res.status(400).json({ error: 'Role không hợp lệ' });
-    }
-
-    const user = await prisma.user.update({
-      where: { id: parsedId },
-      data:  { role },
-      select: { id: true, name: true, email: true, role: true, approved: true }
+    const user = await prisma.$transaction(async (tx) => {
+      if (role === 'user') await assertKeepsAnAdmin(tx, parsedId);
+      return tx.user.update({
+        where: { id: parsedId },
+        data:  { role },
+        select: { id: true, name: true, email: true, role: true, approved: true }
+      });
     });
 
     invalidateUserStatus(parsedId);
@@ -249,6 +289,9 @@ export const changeRole = async (req: Request, res: Response) => {
       displayId: formatUserId(user.id)
     });
   } catch (err) {
+    if (err instanceof LastAdminError) {
+      return res.status(400).json({ error: err.message });
+    }
     if (isRecordNotFound(err)) {
       return res.status(404).json({ error: 'Không tìm thấy người dùng này.' });
     }
@@ -275,10 +318,7 @@ export const resetPassword = async (req: AuthRequest, res: Response) => {
   }
 
   try {
-    const { newPassword, currentPassword } = req.body as {
-      newPassword: string;
-      currentPassword?: string;
-    };
+    const { newPassword, currentPassword } = validBody<ResetPasswordInput>(req);
 
     const isSelf = req.user.id === parsedId;
 

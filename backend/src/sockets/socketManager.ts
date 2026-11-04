@@ -4,6 +4,8 @@ import jwt from 'jsonwebtoken';
 import { GlobalMessage } from '../models/GlobalMessage';
 import { corsOriginHandler } from '../config/cors';
 import { createRedisPair } from '../config/redis';
+import { prisma } from '../config/db';
+import { getUserStatus } from '../helpers/userStatusCache';
 
 // Định danh đã xác thực, gắn vào socket sau khi verify JWT
 interface SocketUser {
@@ -29,6 +31,20 @@ const MAX_MESSAGE_LENGTH = 4000;
 // Quy ước dùng chung với ChatController: receiver_id = 0 là kênh diễn đàn.
 const FORUM_RECEIVER_ID = 0;
 
+// Mỗi user một room. Room nằm trong adapter chứ không trong bộ nhớ một tiến
+// trình, nên khi chạy nhiều instance với Redis adapter, `io.to(room)` tới được
+// người dùng dù họ đang kết nối vào instance nào. Bản cũ tra một Map cục bộ
+// (`userSocketMap`) nên tin nhắn riêng chỉ tới được người cùng instance.
+const userRoom = (userId: number | string) => `user:${userId}`;
+
+// Tệp đính kèm trong chat phải là tệp vừa tải lên qua POST /chat/attachments,
+// tức nằm dưới thư mục chat/ của bucket. Không kiểm tra thì client sửa đổi
+// gửi được một đường dẫn bất kỳ, hiển thị như tệp đính kèm thật.
+const chatFilePrefix = (): string | null => {
+  const base = process.env.SUPABASE_URL?.trim().replace(/\/+$/, '');
+  return base ? `${base}/storage/v1/object/public/attachments/chat/` : null;
+};
+
 // Kiểm tra nội dung dùng chung cho cả tin nhắn riêng lẫn diễn đàn.
 // Trả về thông báo lỗi, hoặc null nếu hợp lệ.
 const validateMessageBody = (content?: string, fileUrl?: string): string | null => {
@@ -38,54 +54,50 @@ const validateMessageBody = (content?: string, fileUrl?: string): string | null 
   if (text.length > MAX_MESSAGE_LENGTH) {
     return `Tin nhắn quá dài (tối đa ${MAX_MESSAGE_LENGTH} ký tự).`;
   }
-  return null;
-};
-
-// Map lưu trữ: userId -> tập socket.id (1 user có thể mở nhiều tab/thiết bị)
-const userSocketMap = new Map<string, Set<string>>();
-
-let io: Server;
-
-// ── Helper: Broadcast danh sách online cho tất cả clients ────────────────────
-const broadcastOnlineUsers = () => {
-  if (!io) return;
-  io.emit('online_users', Array.from(userSocketMap.keys()));
-};
-
-const addUserSocket = (userId: string, socketId: string) => {
-  const existing = userSocketMap.get(userId);
-  if (existing) {
-    existing.add(socketId);
-  } else {
-    userSocketMap.set(userId, new Set([socketId]));
-  }
-};
-
-const removeUserSocket = (socketId: string): string | null => {
-  for (const [uid, sockets] of userSocketMap.entries()) {
-    if (sockets.delete(socketId)) {
-      // Chỉ coi là offline khi user không còn kết nối nào
-      if (sockets.size === 0) userSocketMap.delete(uid);
-      return uid;
+  if (fileUrl) {
+    const prefix = chatFilePrefix();
+    if (typeof fileUrl !== 'string' || !prefix || !fileUrl.startsWith(prefix)) {
+      return 'Tệp đính kèm không hợp lệ.';
     }
   }
   return null;
 };
 
-// Gửi một event tới mọi kết nối của user
-const emitToUser = (userId: string, event: string, payload: unknown): boolean => {
-  const sockets = userSocketMap.get(userId);
-  if (!sockets || sockets.size === 0) return false;
-  for (const socketId of sockets) {
-    io.to(socketId).emit(event, payload);
+let io: Server;
+
+// ── Danh sách online ─────────────────────────────────────────────────────────
+// Hỏi adapter thay vì đọc Map cục bộ, để đếm đủ người ở mọi instance.
+const getOnlineUserIds = async (): Promise<string[]> => {
+  if (!io) return [];
+  const sockets = await io.fetchSockets();
+  const ids = new Set<string>();
+  for (const s of sockets) {
+    const id = (s.data as { userId?: number }).userId;
+    if (id) ids.add(String(id));
   }
-  return true;
+  return [...ids];
 };
 
-// ── Xác thực JWT trước khi cho phép kết nối ──────────────────────────────────
+const broadcastOnlineUsers = () => {
+  getOnlineUserIds()
+    .then((ids) => io.emit('online_users', ids))
+    .catch((err) => console.error('Không lấy được danh sách online:', err));
+};
+
+// Gửi một event tới mọi kết nối của user
+const emitToUser = (userId: number | string, event: string, payload: unknown) => {
+  io.to(userRoom(userId)).emit(event, payload);
+};
+
+// ── Xác thực trước khi cho phép kết nối ──────────────────────────────────────
 // Token lấy từ handshake.auth.token (ưu tiên) hoặc header Authorization.
 // KHÔNG bao giờ tin userId do client tự khai báo.
-const authenticateSocket = (socket: Socket, next: (err?: Error) => void) => {
+//
+// Verify chữ ký thôi là chưa đủ. Bản cũ dừng ở đó, nên tài khoản đã bị xoá,
+// bị thu hồi duyệt, hoặc token bị đánh cắp từ trước lần đổi mật khẩu vẫn chat
+// và nhận thông báo được suốt 7 ngày. Lớp kiểm tra dưới đây giống hệt
+// middleware `approvedUser` của REST API.
+const authenticateSocket = async (socket: Socket, next: (err?: Error) => void) => {
   const rawToken =
     (socket.handshake.auth?.token as string | undefined) ||
     (socket.handshake.headers.authorization || '').replace(/^Bearer\s+/i, '');
@@ -100,28 +112,46 @@ const authenticateSocket = (socket: Socket, next: (err?: Error) => void) => {
     return next(new Error('Máy chủ chưa cấu hình xác thực.'));
   }
 
+  let decoded: Record<string, unknown>;
   try {
-    const decoded = jwt.verify(rawToken, secret) as Record<string, unknown>;
-
-    // Tương thích ngược với token cũ lưu id dạng "TK-001"
-    const rawId = decoded.id;
-    const parsedId = typeof rawId === 'string'
-      ? parseInt(rawId.replace(/^[A-Za-z]+-/, ''), 10)
-      : parseInt(String(rawId), 10);
-
-    if (!parsedId || isNaN(parsedId)) {
-      return next(new Error('Token không hợp lệ: thiếu định danh người dùng.'));
-    }
-
-    socket.authUser = {
-      id:   parsedId,
-      name: typeof decoded.name === 'string' ? decoded.name : '',
-      role: typeof decoded.role === 'string' ? decoded.role : 'user'
-    };
-
-    return next();
+    decoded = jwt.verify(rawToken, secret) as Record<string, unknown>;
   } catch {
     return next(new Error('Token không hợp lệ hoặc đã hết hạn.'));
+  }
+
+  const userId = parseInt(String(decoded.id), 10);
+  if (!userId || isNaN(userId)) {
+    return next(new Error('Token không hợp lệ: thiếu định danh người dùng.'));
+  }
+
+  try {
+    const status = await getUserStatus(userId);
+    if (!status) {
+      return next(new Error('Tài khoản không còn tồn tại. Vui lòng đăng nhập lại.'));
+    }
+    if (status.role !== 'admin' && !status.approved) {
+      return next(new Error('Tài khoản đang chờ duyệt.'));
+    }
+
+    // Cùng dung sai một giây với middleware approvedUser (xem middlewares/auth.ts)
+    const issuedAt = typeof decoded.iat === 'number' ? decoded.iat : undefined;
+    if (status.passwordChangedAt && issuedAt !== undefined) {
+      const changedAtSeconds = Math.floor(status.passwordChangedAt.getTime() / 1000);
+      if (issuedAt < changedAtSeconds - 1) {
+        return next(new Error('Mật khẩu đã được thay đổi. Vui lòng đăng nhập lại.'));
+      }
+    }
+
+    // Tên lấy từ CSDL chứ không từ token: token giữ tên tại lúc đăng nhập,
+    // đổi tên xong thì tin nhắn mới vẫn mang tên cũ suốt 7 ngày.
+    const row = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+
+    socket.authUser = { id: userId, name: row?.name ?? '', role: status.role };
+    socket.data.userId = userId;
+    return next();
+  } catch (err) {
+    console.error('Lỗi kiểm tra tài khoản khi kết nối socket:', err);
+    return next(new Error('Lỗi hệ thống khi xác thực.'));
   }
 };
 
@@ -134,9 +164,8 @@ export const initSocket = async (server: HttpServer) => {
     }
   });
 
-  // Adapter Redis cho phép nhiều instance cùng phục vụ socket: một tin nhắn
-  // phát ở instance A tới được người đang kết nối vào instance B. Không cấu
-  // hình REDIS_URL thì bỏ qua và chạy một instance như trước.
+  // Adapter Redis cho phép nhiều instance cùng phục vụ socket. Không cấu hình
+  // REDIS_URL thì bỏ qua và chạy một instance như trước.
   const redis = await createRedisPair();
   if (redis) {
     const { createAdapter } = await import('@socket.io/redis-adapter');
@@ -146,7 +175,9 @@ export const initSocket = async (server: HttpServer) => {
     console.log('Socket.io           : chế độ một instance (chưa cấu hình REDIS_URL)');
   }
 
-  io.use(authenticateSocket);
+  io.use((socket, next) => {
+    authenticateSocket(socket, next);
+  });
 
   io.on('connection', (socket: Socket) => {
     const authUser = socket.authUser;
@@ -155,21 +186,19 @@ export const initSocket = async (server: HttpServer) => {
       return;
     }
 
-    const userId = String(authUser.id);
-    addUserSocket(userId, socket.id);
-    console.log(`User kết nối Socket: ${userId} (SocketID: ${socket.id})`);
+    socket.join(userRoom(authUser.id));
     broadcastOnlineUsers();
 
     // Client yêu cầu danh sách online hiện tại
     socket.on('get_online_users', () => {
-      socket.emit('online_users', Array.from(userSocketMap.keys()));
+      getOnlineUserIds()
+        .then((ids) => socket.emit('online_users', ids))
+        .catch((err) => console.error('Không lấy được danh sách online:', err));
     });
 
-    // Giữ lại để tương thích với client cũ — định danh vẫn lấy từ token
-    socket.on('register', () => {
-      addUserSocket(userId, socket.id);
-      broadcastOnlineUsers();
-    });
+    // Giữ lại để tương thích với client cũ — định danh vẫn lấy từ token và room
+    // đã được join ngay khi kết nối
+    socket.on('register', () => broadcastOnlineUsers());
 
     // ── Tin nhắn trực tiếp (DM) ──────────────────────────────────────────────
     // senderId/senderName do client gửi lên bị bỏ qua: luôn dùng định danh đã xác thực.
@@ -177,7 +206,7 @@ export const initSocket = async (server: HttpServer) => {
       const { receiverId, content, fileUrl } = data ?? {};
 
       const receiver = Number(receiverId);
-      if (!receiver || isNaN(receiver)) {
+      if (!Number.isInteger(receiver) || receiver <= 0) {
         return socket.emit('error_message', { message: 'Người nhận không hợp lệ' });
       }
       const invalid = validateMessageBody(content, fileUrl);
@@ -186,6 +215,11 @@ export const initSocket = async (server: HttpServer) => {
       }
 
       try {
+        // Không ghi tin nhắn cho một người nhận không tồn tại
+        if (!(await getUserStatus(receiver))) {
+          return socket.emit('error_message', { message: 'Người nhận không tồn tại' });
+        }
+
         const newMsg = await GlobalMessage.create({
           sender_id:   authUser.id,
           sender_name: authUser.name,
@@ -194,13 +228,9 @@ export const initSocket = async (server: HttpServer) => {
           file_url:    fileUrl || null
         });
 
-        // Gửi cho người nhận (mọi thiết bị đang mở)
-        emitToUser(String(receiver), 'receive_message', newMsg);
-
-        // Đồng bộ sang các tab khác của chính người gửi
-        for (const sid of userSocketMap.get(userId) ?? []) {
-          if (sid !== socket.id) io.to(sid).emit('receive_message', newMsg);
-        }
+        // Người nhận (mọi thiết bị) + các tab khác của chính người gửi
+        io.to(userRoom(receiver)).emit('receive_message', newMsg);
+        socket.to(userRoom(authUser.id)).emit('receive_message', newMsg);
 
         socket.emit('message_sent', newMsg);
       } catch (err) {
@@ -253,17 +283,13 @@ export const initSocket = async (server: HttpServer) => {
         msg.is_revoked = true;
         await msg.save();
 
-        // Chỉ báo cho những người thực sự nhìn thấy tin nhắn đó. Bản cũ dùng
-        // `io.emit` phát cho TOÀN BỘ client đang kết nối, kể cả người không
-        // liên quan gì tới đoạn chat — vừa thừa băng thông, vừa để lộ ra rằng
-        // vừa có một tin nhắn nào đó bị thu hồi ở đâu đó trong hệ thống.
+        // Chỉ báo cho những người thực sự nhìn thấy tin nhắn đó
         const payload = { messageId };
 
         if (Number(msg.receiver_id) === FORUM_RECEIVER_ID) {
           io.emit('message_revoked', payload); // diễn đàn thì đúng là mọi người
         } else {
-          emitToUser(String(msg.sender_id), 'message_revoked', payload);
-          emitToUser(String(msg.receiver_id), 'message_revoked', payload);
+          io.to([userRoom(msg.sender_id), userRoom(msg.receiver_id)]).emit('message_revoked', payload);
         }
       } catch (err) {
         console.error('Lỗi thu hồi tin nhắn:', err);
@@ -272,10 +298,6 @@ export const initSocket = async (server: HttpServer) => {
 
     // ── Hủy kết nối ──────────────────────────────────────────────────────────
     socket.on('disconnect', () => {
-      const removed = removeUserSocket(socket.id);
-      if (removed && !userSocketMap.has(removed)) {
-        console.log(`User ngắt kết nối Socket: ${removed}`);
-      }
       broadcastOnlineUsers();
     });
   });
@@ -284,9 +306,10 @@ export const initSocket = async (server: HttpServer) => {
 };
 
 // Hàm gửi thông báo tức thời tới User cụ thể
-export const sendRealtimeNotification = (userId: string, notification: unknown): boolean => {
+export const sendRealtimeNotification = (userId: string | number, notification: unknown): boolean => {
   if (!io) return false;
-  return emitToUser(String(userId), 'notification', notification);
+  emitToUser(userId, 'notification', notification);
+  return true;
 };
 
 // Gửi một sự kiện bất kỳ tới mọi kết nối của một user, dùng từ tầng HTTP.
@@ -294,8 +317,19 @@ export const sendRealtimeNotification = (userId: string, notification: unknown):
 // đi qua REST, nhưng dấu đã xem ở màn hình người gửi phải đổi ngay.
 export const emitEventToUser = (userId: string | number, event: string, payload: unknown): boolean => {
   if (!io) return false;
-  return emitToUser(String(userId), event, payload);
+  emitToUser(userId, event, payload);
+  return true;
+};
+
+/**
+ * Cắt mọi kết nối socket của một user. Gọi khi tài khoản bị xoá hoặc bị thu
+ * hồi duyệt: lớp kiểm tra ở `authenticateSocket` chỉ chạy lúc kết nối, nên
+ * không cắt thì phiên đang mở vẫn nhận tin nhắn cho tới khi tự ngắt.
+ */
+export const disconnectUserSockets = (userId: number) => {
+  if (!io) return;
+  io.in(userRoom(userId)).disconnectSockets(true);
 };
 
 // Lấy danh sách các User đang online
-export const getOnlineUsers = () => Array.from(userSocketMap.keys());
+export const getOnlineUsers = getOnlineUserIds;

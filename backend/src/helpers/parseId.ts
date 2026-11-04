@@ -16,4 +16,3 @@ export const parseId = (raw: string | number | undefined | null): number | null 
 };
 
 export const formatUserId = (id: number): string => `TK-${String(id).padStart(3, '0')}`;
-export const formatCustomerId = (id: number): string => `KH-${String(id).padStart(3, '0')}`;
