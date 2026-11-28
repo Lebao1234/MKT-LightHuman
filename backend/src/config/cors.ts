@@ -2,12 +2,19 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+const DEFAULT_ORIGINS = ['https://mkt-lighthuman.vercel.app'];
+
 // FRONTEND_URL có thể chứa nhiều origin, phân tách bởi dấu phẩy.
 // VD: FRONTEND_URL=https://portal.sidcorp.vn,https://sidcorp.vercel.app
-export const allowedOrigins: string[] = (process.env.FRONTEND_URL || 'https://mkt-lighthuman.vercel.app')
-  .split(',')
-  .map(o => o.trim().replace(/\/$/, ''))  // loại bỏ trailing slash nếu có
-  .filter(Boolean);
+export const allowedOrigins: string[] = Array.from(
+  new Set([
+    ...DEFAULT_ORIGINS,
+    ...(process.env.FRONTEND_URL || '')
+      .split(',')
+      .map((o) => o.trim().replace(/\/$/, '')) // loại bỏ trailing slash nếu có
+      .filter(Boolean),
+  ])
+);
 
 // Cho phép request không có header Origin (Postman, health check, server-to-server)
 // hoặc origin đến từ localhost/127.0.0.1 khi chạy dev ở máy local
