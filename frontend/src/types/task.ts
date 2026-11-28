@@ -1,6 +1,6 @@
 // Công đoạn sản xuất nội dung — khớp enum TaskType ở backend/prisma/schema.prisma
 export const TASK_TYPES      = ['IDEA', 'CONTENT', 'DESIGN', 'SHOOTING', 'EDITING', 'PUBLISHING', 'REPORTING', 'OTHER'] as const;
-export const TASK_STATUSES   = ['TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED'] as const;
+export const TASK_STATUSES   = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE', 'CANCELLED'] as const;
 export const TASK_PRIORITIES = ['LOW', 'NORMAL', 'HIGH'] as const;
 
 export type TaskType     = (typeof TASK_TYPES)[number];
@@ -21,6 +21,7 @@ export interface Task {
   all_day: boolean;
 
   location?: string | null;
+  note?: string | null;
   remind_before_minutes?: number | null;
   reminded_at?: string | null;
 
@@ -34,6 +35,8 @@ export interface Task {
   assignee_id?: number | null;
   owner?: TaskPerson | null;
   assignee?: TaskPerson | null;
+  collaborators?: { user_id: number; user: TaskPerson }[];
+  collaborator_ids?: number[];
   completed_at?: string | null;
   created_at: string;
   updated_at: string;
@@ -100,6 +103,7 @@ export const TASK_TYPE_COLOR: Record<TaskType, string> = {
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   TODO:        'Chưa làm',
   IN_PROGRESS: 'Đang làm',
+  REVIEW:      'Chờ duyệt',
   DONE:        'Hoàn thành',
   CANCELLED:   'Đã huỷ',
 };
@@ -108,6 +112,7 @@ export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
 export const TASK_STATUS_DOT: Record<TaskStatus, string> = {
   TODO:        'bg-[#a3a9b3]',
   IN_PROGRESS: 'bg-[#3a6fc4]',
+  REVIEW:      'bg-[#c98a1a]',
   DONE:        'bg-[#12805c]',
   CANCELLED:   'bg-[#c93a3a]',
 };
@@ -116,6 +121,7 @@ export const TASK_STATUS_DOT: Record<TaskStatus, string> = {
 export const TASK_STATUS_COLOR: Record<TaskStatus, string> = {
   TODO:        '#a3a9b3',
   IN_PROGRESS: '#3a6fc4',
+  REVIEW:      '#c98a1a',
   DONE:        '#12805c',
   CANCELLED:   '#c93a3a',
 };
@@ -123,6 +129,7 @@ export const TASK_STATUS_COLOR: Record<TaskStatus, string> = {
 export const TASK_STATUS_CLASS: Record<TaskStatus, string> = {
   TODO:        'border border-gray-300 text-gray-700 bg-gray-50/60 dark:border-gray-600 dark:text-gray-300 dark:bg-gray-800/30',
   IN_PROGRESS: 'border border-blue-400 text-blue-600 bg-blue-50/60 dark:border-blue-400 dark:text-blue-400 dark:bg-blue-950/20',
+  REVIEW:      'border border-amber-400 text-amber-700 bg-amber-50/60 dark:border-amber-500 dark:text-amber-400 dark:bg-amber-950/20',
   DONE:        'border border-emerald-500 text-emerald-700 bg-emerald-50/60 dark:border-emerald-400 dark:text-emerald-400 dark:bg-emerald-950/20',
   CANCELLED:   'border border-rose-200 text-rose-600 bg-rose-100/80 dark:border-rose-900/60 dark:text-rose-400 dark:bg-rose-950/40',
 };

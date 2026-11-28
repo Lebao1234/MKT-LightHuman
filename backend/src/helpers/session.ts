@@ -1,23 +1,20 @@
-import { createHash, randomBytes, randomUUID } from 'crypto';
+import { createHash, createPublicKey, randomBytes, randomUUID, type JsonWebKey } from 'crypto';
 import type { CookieOptions, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import mongoose from 'mongoose';
-import { RefreshSession } from '../models/RefreshSession';
+import { prisma } from '../config/db';
 import { getUserStatus } from './userStatusCache';
-import { HttpError } from './http';
 import { MSG } from '../constants/messages';
 
 /* ==========================================================================
-   PHIÊN ĐĂNG NHẬP: ACCESS TOKEN + REFRESH TOKEN
+   PHIÊN ĐĂNG NHẬP: ACCESS TOKEN + REFRESH TOKEN (PostgreSQL)
    --------------------------------------------------------------------------
    • Access token  — JWT 15 phút, chỉ chứa id người dùng. Frontend giữ trong
      bộ nhớ (không localStorage), gửi qua header Authorization.
+     Hỗ trợ ký/xác thực bằng JWT_SECRET, SUPABASE_JWT_SECRET hoặc
+     SUPABASE_SECRET_KEY, và xác thực token từ Supabase Auth qua SUPABASE_JWKS_URL.
    • Refresh token — chuỗi ngẫu nhiên 384 bit trong cookie httpOnly (JS trên
      trang không đọc được), chỉ gửi tới /api/auth. Hạn 30 ngày, xoay vòng mỗi
-     lần dùng, lưu băm ở MongoDB (models/RefreshSession) để thu hồi được.
-
-   Đăng xuất / đổi mật khẩu / xoá tài khoản thu hồi phiên ngay trên máy chủ;
-   access token đã phát ra còn sống tối đa 15 phút.
+     lần dùng, lưu băm ở PostgreSQL (bảng refresh_sessions) để thu hồi được.
    ========================================================================== */
 
 export const ACCESS_TOKEN_TTL = '15m';
@@ -26,9 +23,15 @@ const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const REFRESH_COOKIE = 'lh_rt';
 const COOKIE_PATH = '/api/auth';
 
+export const getJwtSecret = (): string | undefined =>
+  process.env.JWT_SECRET?.trim() ||
+  process.env.SUPABASE_JWT_SECRET?.trim() ||
+  process.env.SUPABASE_SECRET_KEY?.trim() ||
+  undefined;
+
 const jwtSecret = (): string => {
-  const secret = process.env.JWT_SECRET;
-  if (!secret) throw new Error(MSG.JWT_NOT_CONFIGURED);
+  const secret = getJwtSecret();
+  if (!secret || secret.length < 32) throw new Error(MSG.JWT_NOT_CONFIGURED);
   return secret;
 };
 
@@ -46,22 +49,77 @@ export interface AccessClaims {
 /** Giải mã access token; ném lỗi nếu sai chữ ký, hết hạn, hoặc không phải access token. */
 export const verifyAccessToken = (token: string): AccessClaims => {
   const decoded = jwt.verify(token, jwtSecret()) as jwt.JwtPayload;
-  // Token kiểu cũ (7 ngày, không có `typ`) không còn được nhận
   if (decoded.typ !== 'access') throw new Error('Không phải access token.');
   const id = Number(decoded.id);
   if (!Number.isInteger(id) || id <= 0) throw new Error('Token thiếu định danh.');
   return { id, iat: typeof decoded.iat === 'number' ? decoded.iat : undefined };
 };
 
-// ─── COOKIE ───────────────────────────────────────────────────────────────────
+// ─── SUPABASE JWKS FALLBACK ───────────────────────────────────────────────────
+type CachedJwks = { fetchedAt: number; keys: Map<string, JsonWebKey> };
+let jwksCache: CachedJwks | null = null;
+const JWKS_TTL_MS = 10 * 60 * 1000;
+
+const fetchJwksKeys = async (jwksUrl: string, force = false): Promise<Map<string, JsonWebKey>> => {
+  if (!force && jwksCache && Date.now() - jwksCache.fetchedAt < JWKS_TTL_MS) {
+    return jwksCache.keys;
+  }
+  const res = await fetch(jwksUrl);
+  if (!res.ok) throw new Error(`Không tải được JWKS (${res.status})`);
+  const body = (await res.json()) as { keys?: Array<JsonWebKey & { kid?: string }> };
+  const keys = new Map<string, JsonWebKey>();
+  for (const k of body.keys ?? []) {
+    if (k.kid) keys.set(k.kid, k);
+  }
+  jwksCache = { fetchedAt: Date.now(), keys };
+  return keys;
+};
 
 /**
- * SameSite:
- *   - 'lax' (mặc định): frontend và API cùng site (cùng tên miền gốc, hoặc
- *     Vercel rewrite /api về backend). An toàn nhất.
- *   - 'none': frontend và API khác site (vd. *.vercel.app gọi *.onrender.com).
- *     Bắt buộc kèm Secure; Safari có thể chặn cookie bên thứ ba.
+ * Xác thực JWT do Supabase Auth phát hành thông qua SUPABASE_JWKS_URL (RS256/ES256)
+ * hoặc SUPABASE_JWT_SECRET (HS256), sau đó ánh xạ email về user trong bảng `users`.
  */
+export const verifyAccessOrSupabaseToken = async (token: string): Promise<AccessClaims> => {
+  try {
+    return verifyAccessToken(token);
+  } catch {
+    // Thử xác thực như Supabase Auth JWT nếu có cấu hình JWKS hoặc SUPABASE_JWT_SECRET
+  }
+
+  let payload: jwt.JwtPayload | null = null;
+  const header = jwt.decode(token, { complete: true })?.header;
+  const jwksUrl = process.env.SUPABASE_JWKS_URL?.trim();
+
+  if (jwksUrl && header?.kid) {
+    let keys = await fetchJwksKeys(jwksUrl);
+    let jwk = keys.get(header.kid);
+    if (!jwk) {
+      keys = await fetchJwksKeys(jwksUrl, true);
+      jwk = keys.get(header.kid);
+    }
+    if (jwk) {
+      const publicKey = createPublicKey({ key: jwk, format: 'jwk' });
+      payload = jwt.verify(token, publicKey) as jwt.JwtPayload;
+    }
+  } else if (process.env.SUPABASE_JWT_SECRET?.trim()) {
+    payload = jwt.verify(token, process.env.SUPABASE_JWT_SECRET.trim()) as jwt.JwtPayload;
+  }
+
+  if (!payload || typeof payload.email !== 'string') {
+    throw new Error('Token không hợp lệ hoặc đã hết hạn.');
+  }
+
+  const user = await prisma.user.findUnique({
+    where:  { email: payload.email.toLowerCase() },
+    select: { id: true },
+  });
+  if (!user) throw new Error('Tài khoản không tồn tại trong hệ thống.');
+
+  return { id: user.id, iat: typeof payload.iat === 'number' ? payload.iat : undefined };
+};
+
+// ─── COOKIE ───────────────────────────────────────────────────────────────────
+
 const cookieOptions = (): CookieOptions => {
   const sameSite = (process.env.COOKIE_SAMESITE || 'lax').toLowerCase() as 'lax' | 'strict' | 'none';
   const secure = sameSite === 'none' || process.env.NODE_ENV === 'production' || process.env.COOKIE_SECURE === 'true';
@@ -88,45 +146,36 @@ export const readRefreshCookie = (req: Request): string | null => {
   return null;
 };
 
-// ─── REFRESH SESSION ──────────────────────────────────────────────────────────
+// ─── REFRESH SESSION (PostgreSQL) ─────────────────────────────────────────────
 
 const hashToken = (raw: string) => createHash('sha256').update(raw).digest('hex');
 
-const assertStore = () => {
-  // 1 = connected. Không có MongoDB thì không có phiên — báo rõ thay vì treo.
-  if (mongoose.connection.readyState !== 1) {
-    throw new HttpError(503, 'Máy chủ phiên đăng nhập chưa sẵn sàng. Vui lòng thử lại sau.');
-  }
-};
-
 const insertSession = async (req: Request, userId: number, familyId: string) => {
   const raw = randomBytes(48).toString('base64url');
-  await RefreshSession.create({
-    user_id:    userId,
-    token_hash: hashToken(raw),
-    family_id:  familyId,
-    expires_at: new Date(Date.now() + REFRESH_TTL_MS),
-    user_agent: req.headers['user-agent']?.slice(0, 300) ?? null,
-    ip:         req.ip ?? null,
+  await prisma.refreshSession.create({
+    data: {
+      user_id:    userId,
+      token_hash: hashToken(raw),
+      family_id:  familyId,
+      expires_at: new Date(Date.now() + REFRESH_TTL_MS),
+      user_agent: req.headers['user-agent']?.slice(0, 300) ?? null,
+      ip:         req.ip ?? null,
+    },
   });
   return raw;
 };
 
 /** Mở phiên mới (đăng nhập, đổi mật khẩu) và đặt cookie. Trả về access token. */
 export const startSession = async (req: Request, res: Response, userId: number): Promise<string> => {
-  assertStore();
   const raw = await insertSession(req, userId, randomUUID());
   setRefreshCookie(res, raw);
   return signAccessToken(userId);
 };
 
-// Hai tab cùng làm mới bằng một cookie: tab thua thấy phiên "đã bị xoay". Trong
-// khoảng ngắn này coi là tranh chấp hợp lệ, KHÔNG phải token bị đánh cắp.
 const ROTATION_GRACE_MS = 15_000;
 
 export type RotateResult =
   | { status: 'ok'; userId: number; accessToken: string }
-  /** Thua tranh chấp giữa các tab — cookie mới đã về trình duyệt, gọi lại là được */
   | { status: 'retry' }
   | { status: 'invalid' };
 
@@ -137,14 +186,14 @@ export type RotateResult =
 export const rotateSession = async (req: Request, res: Response): Promise<RotateResult> => {
   const raw = readRefreshCookie(req);
   if (!raw) return { status: 'invalid' };
-  assertStore();
 
-  const session = await RefreshSession.findOne({ token_hash: hashToken(raw) });
+  const session = await prisma.refreshSession.findUnique({
+    where: { token_hash: hashToken(raw) },
+  });
   const fail = (): RotateResult => { clearRefreshCookie(res); return { status: 'invalid' }; };
 
   if (!session) return fail();
 
-  // Vừa bị xoay bởi một tab khác của chính người dùng -> bảo client thử lại.
   if (
     session.revoked_at &&
     session.revoked_reason === 'rotated' &&
@@ -153,12 +202,11 @@ export const rotateSession = async (req: Request, res: Response): Promise<Rotate
     return { status: 'retry' };
   }
 
-  // Token đã xoay từ lâu mà vẫn bị dùng lại => có bản sao bị đánh cắp. Thu hồi cả họ.
   if (session.revoked_at) {
-    await RefreshSession.updateMany(
-      { family_id: session.family_id, revoked_at: null },
-      { $set: { revoked_at: new Date(), revoked_reason: 'reuse' } }
-    );
+    await prisma.refreshSession.updateMany({
+      where: { family_id: session.family_id, revoked_at: null },
+      data:  { revoked_at: new Date(), revoked_reason: 'reuse' },
+    });
     return fail();
   }
   if (session.expires_at.getTime() <= Date.now()) return fail();
@@ -166,17 +214,15 @@ export const rotateSession = async (req: Request, res: Response): Promise<Rotate
   const status = await getUserStatus(session.user_id);
   if (!status) return fail();
   if (status.role !== 'admin' && !status.approved) return fail();
-  // Phiên mở trước lần đổi mật khẩu gần nhất không được làm mới
   if (status.passwordChangedAt && session.created_at.getTime() < status.passwordChangedAt.getTime() - 1000) {
     return fail();
   }
 
-  // Đánh dấu thu hồi có điều kiện: hai tab làm mới cùng lúc thì chỉ một tab thắng
-  const claimed = await RefreshSession.updateOne(
-    { _id: session._id, revoked_at: null },
-    { $set: { revoked_at: new Date(), revoked_reason: 'rotated' } }
-  );
-  if (claimed.modifiedCount !== 1) return { status: 'retry' };
+  const claimed = await prisma.refreshSession.updateMany({
+    where: { id: session.id, revoked_at: null },
+    data:  { revoked_at: new Date(), revoked_reason: 'rotated' },
+  });
+  if (claimed.count !== 1) return { status: 'retry' };
 
   const next = await insertSession(req, session.user_id, session.family_id);
   setRefreshCookie(res, next);
@@ -187,15 +233,17 @@ export const rotateSession = async (req: Request, res: Response): Promise<Rotate
 export const endSession = async (req: Request, res: Response) => {
   const raw = readRefreshCookie(req);
   clearRefreshCookie(res);
-  if (!raw || mongoose.connection.readyState !== 1) return;
-  await RefreshSession.updateOne(
-    { token_hash: hashToken(raw), revoked_at: null },
-    { $set: { revoked_at: new Date(), revoked_reason: 'logout' } }
-  );
+  if (!raw) return;
+  await prisma.refreshSession.updateMany({
+    where: { token_hash: hashToken(raw), revoked_at: null },
+    data:  { revoked_at: new Date(), revoked_reason: 'logout' },
+  });
 };
 
 /** Thu hồi mọi phiên của một người (đổi mật khẩu, xoá tài khoản, bị huỷ duyệt). */
 export const revokeAllSessions = async (userId: number) => {
-  if (mongoose.connection.readyState !== 1) return;
-  await RefreshSession.updateMany({ user_id: userId, revoked_at: null }, { $set: { revoked_at: new Date(), revoked_reason: 'revoked_all' } });
+  await prisma.refreshSession.updateMany({
+    where: { user_id: userId, revoked_at: null },
+    data:  { revoked_at: new Date(), revoked_reason: 'revoked_all' },
+  });
 };

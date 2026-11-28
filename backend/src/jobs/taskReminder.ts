@@ -1,6 +1,5 @@
 import { prisma } from '../config/db';
 import { TASK_TYPE_LABEL } from '../schemas/task';
-import { Notification } from '../models/Notification';
 import { sendRealtimeNotification } from '../sockets/socketManager';
 import { acquireJobLock } from '../config/redis';
 
@@ -40,7 +39,7 @@ export const runTaskReminderTick = async (now: Date = new Date()): Promise<numbe
   // Chỉ xét việc còn mở, có mốc bắt đầu, có đặt nhắc, và chưa từng nhắc
   const candidates = await prisma.task.findMany({
     where: {
-      status:      { in: ['TODO', 'IN_PROGRESS'] },
+      status:      { in: ['TODO', 'IN_PROGRESS', 'REVIEW'] },
       reminded_at: null,
       start_at:    { not: null, lte: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000) },
       remind_before_minutes: { not: null },
@@ -74,18 +73,20 @@ export const runTaskReminderTick = async (now: Date = new Date()): Promise<numbe
     const aboutText = about ? ` (${about})` : '';
 
     try {
-      const notification = await Notification.create({
-        // Nhắc người thực hiện; việc không giao cho ai thì nhắc người tạo
-        user_id:           recipient,
-        type:              'reminder',
-        title:             `${label} lúc ${when}`,
-        content:      `${task.title}${aboutText} bắt đầu lúc ${when}.`,
-        note_content: task.location ?? null,
-        // Bấm vào thông báo thì mở đối tượng gắn với việc; không gắn gì thì mở chính việc đó
-        ref_type:     task.post ? 'post' : task.campaign ? 'campaign' : 'task',
-        ref_id:       task.post?.id ?? task.campaign?.id ?? task.id,
-        ref_title:    about ?? task.title,
-        is_read:           false,
+      const notification = await prisma.notification.create({
+        data: {
+          // Nhắc người thực hiện; việc không giao cho ai thì nhắc người tạo
+          user_id:      recipient,
+          type:         'reminder',
+          title:        `${label} lúc ${when}`,
+          content:      `${task.title}${aboutText} bắt đầu lúc ${when}.`,
+          note_content: task.location ?? null,
+          // Bấm vào thông báo thì mở đối tượng gắn với việc; không gắn gì thì mở chính việc đó
+          ref_type:     task.post ? 'post' : task.campaign ? 'campaign' : 'task',
+          ref_id:       task.post?.id ?? task.campaign?.id ?? task.id,
+          ref_title:    about ?? task.title,
+          is_read:      false,
+        },
       });
 
       sendRealtimeNotification(String(recipient), notification);

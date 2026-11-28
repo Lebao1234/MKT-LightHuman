@@ -1,11 +1,10 @@
 import { prisma } from '../config/db';
-import { Notification, NotificationRefType } from '../models/Notification';
 import { sendRealtimeNotification } from '../sockets/socketManager';
 import { NOTIFY } from '../constants/messages';
 import { parseMentionedIds } from './mention';
 
 export interface MentionTarget {
-  type:  Extract<NotificationRefType, 'post' | 'campaign'>;
+  type:  'post' | 'campaign';
   id:    number;
   title: string;
 }
@@ -91,11 +90,10 @@ export const syncNoteMentions = async ({ noteId, content, author, target }: Sync
   const payload    = NOTIFY.mention(authorName, TARGET_LABEL[target.type], target.title);
   const preview    = buildPreview(content);
 
-  // Thông báo hỏng không được làm hỏng việc lưu ghi chú: ghi chú đã nằm trong
-  // PostgreSQL rồi, MongoDB trục trặc thì chỉ mất phần chuông báo.
+  // Thông báo hỏng không được làm hỏng việc lưu ghi chú
   try {
-    const created = await Notification.insertMany(
-      added.map((userId) => ({
+    const created = await prisma.notification.createManyAndReturn({
+      data: added.map((userId) => ({
         user_id:      userId,
         type:         'mention',
         title:        payload.title,
@@ -107,14 +105,13 @@ export const syncNoteMentions = async ({ noteId, content, author, target }: Sync
         ref_title:    target.title,
         is_read:      false,
       })),
-      { ordered: false }
-    );
+    });
 
     for (const notification of created) {
       sendRealtimeNotification(notification.user_id, notification);
     }
   } catch (err) {
-    console.error('Không thể lưu thông báo tag vào MongoDB:', err);
+    console.error('Không thể lưu thông báo tag vào PostgreSQL:', err);
   }
 
   return added.length;

@@ -2,10 +2,12 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import api from '../services/api';
 import { withErrorMessage } from '../lib/errors';
 import type {
+  AdminToolItem,
   Campaign,
   CampaignStatus,
   Channel,
   ChannelMetric,
+  KpiItem,
   MediaOverview,
   OverviewRange,
   Paginated,
@@ -14,6 +16,7 @@ import type {
   PostMetric,
   PostStatus,
   PostType,
+  SupportRequestItem,
   Tag,
   TimelineNote,
 } from '../types/media';
@@ -113,8 +116,12 @@ export const useCampaign = (id: number | null) =>
   });
 
 export type CampaignInput = {
+  code?: string | null;
   name?: string;
+  category?: string | null;
+  channels_note?: string | null;
   objective?: string | null;
+  doc_url?: string | null;
   budget?: number | string | null;
   spent?: number | string | null;
   start_date?: string | null;
@@ -187,9 +194,12 @@ export type PostInput = {
   url?: string | null;
   thumbnail_url?: string | null;
   channel_id?: number | null;
+  channel_ids?: number[];
   campaign_id?: number | null;
   scheduled_at?: string | null;
   published_at?: string | null;
+  review_due_at?: string | null;
+  note?: string | null;
   tags?: string[];
 };
 
@@ -309,10 +319,34 @@ export const useBulkPostMetrics = () => {
   });
 };
 
+export type ChannelMetricInput = {
+  channel_id: number;
+  date: string;
+  followers?: number | string | null;
+  new_followers?: number | string | null;
+  reach?: number | string | null;
+  engagement?: number | string | null;
+  views?: number | string | null;
+  views_organic?: number | string | null;
+  views_paid?: number | string | null;
+  viewers?: number | string | null;
+  views_3s?: number | string | null;
+  impressions?: number | string | null;
+  watch_time_seconds?: number | string | null;
+  likes?: number | string | null;
+  comments?: number | string | null;
+  shares?: number | string | null;
+  page_views?: number | string | null;
+  unique_visitors?: number | string | null;
+  clicks?: number | string | null;
+  searches?: number | string | null;
+  note?: string | null;
+};
+
 export const useSaveChannelMetric = () => {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (data: { channel_id: number; date: string; followers?: number | string | null; reach?: number | string | null; engagement?: number | string | null }) =>
+    mutationFn: (data: ChannelMetricInput) =>
       withErrorMessage(async () => (await api.post<ChannelMetric>('/metrics/channels', data)).data, 'Không lưu được số liệu kênh.'),
     onSuccess: () => invalidate('channelMetrics', 'channels'),
   });
@@ -421,3 +455,113 @@ export const useMediaOptions = () =>
         };
       }, 'Không tải được danh sách bài đăng và chiến dịch.'),
   });
+
+// ─── KPI THÁNG ────────────────────────────────────────────────────────────────
+
+export const useKpis = (month?: string) =>
+  useQuery({
+    queryKey: ['kpis', month ?? ''],
+    queryFn: () =>
+      withErrorMessage(
+        async () => (await api.get<{ month: string; items: KpiItem[] }>(`/kpis${qs({ month })}`)).data,
+        'Không tải được danh sách KPI.'
+      ),
+  });
+
+export const useSaveKpi = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...data }: Partial<KpiItem> & { id?: number; month?: string }) =>
+      withErrorMessage(
+        async () => (id ? await api.put<KpiItem>(`/kpis/${id}`, data) : await api.post<KpiItem>('/kpis', data)).data,
+        'Không lưu được KPI.'
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['kpis'] }),
+  });
+};
+
+export const useDeleteKpi = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => withErrorMessage(() => api.delete(`/kpis/${id}`), 'Không xoá được KPI.'),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['kpis'] }),
+  });
+};
+
+// ─── TRANG QUẢN TRỊ ───────────────────────────────────────────────────────────
+
+export const useAdminTools = (filters?: { platform?: string; status?: string }) =>
+  useQuery({
+    queryKey: ['adminTools', filters],
+    queryFn: () =>
+      withErrorMessage(
+        async () => (await api.get<AdminToolItem[]>(`/admin-tools${qs(filters ?? {})}`)).data,
+        'Không tải được danh sách trang quản trị.'
+      ),
+  });
+
+export const useSaveAdminTool = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...data }: Partial<AdminToolItem> & { id?: number }) =>
+      withErrorMessage(
+        async () =>
+          (id ? await api.put<AdminToolItem>(`/admin-tools/${id}`, data) : await api.post<AdminToolItem>('/admin-tools', data)).data,
+        'Không lưu được trang quản trị.'
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['adminTools'] }),
+  });
+};
+
+export const useCheckAdminTool = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status, note }: { id: number; status?: string; note?: string | null }) =>
+      withErrorMessage(
+        async () => (await api.patch<AdminToolItem>(`/admin-tools/${id}/check`, { status, note })).data,
+        'Không cập nhật được trạng thái kiểm tra.'
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['adminTools'] }),
+  });
+};
+
+export const useDeleteAdminTool = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => withErrorMessage(() => api.delete(`/admin-tools/${id}`), 'Không xoá được trang quản trị.'),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['adminTools'] }),
+  });
+};
+
+// ─── CẦN HỖ TRỢ ───────────────────────────────────────────────────────────────
+
+export const useSupportRequests = () =>
+  useQuery({
+    queryKey: ['supportRequests'],
+    queryFn: () =>
+      withErrorMessage(async () => (await api.get<SupportRequestItem[]>('/support-requests')).data, 'Không tải được mục cần hỗ trợ.'),
+  });
+
+export const useSaveSupportRequest = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...data }: Partial<SupportRequestItem> & { id?: number }) =>
+      withErrorMessage(
+        async () =>
+          (id
+            ? await api.put<SupportRequestItem>(`/support-requests/${id}`, data)
+            : await api.post<SupportRequestItem>('/support-requests', data)
+          ).data,
+        'Không lưu được yêu cầu hỗ trợ.'
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['supportRequests'] }),
+  });
+};
+
+export const useDeleteSupportRequest = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => withErrorMessage(() => api.delete(`/support-requests/${id}`), 'Không xoá được yêu cầu hỗ trợ.'),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['supportRequests'] }),
+  });
+};

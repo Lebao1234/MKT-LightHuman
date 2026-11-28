@@ -4,6 +4,8 @@ import { Field, inputClass, Modal, SelectInput, textareaClass } from './MediaUi'
 import { primaryButton, toolbarButton } from '../common/ui';
 import { notify } from '../../lib/notify';
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from '../../utils/datetime';
+import { useAuth } from '../../context/AuthContext';
+import { isManagerRole } from '../../constants/roles';
 import { useCampaigns, useChannels, useSavePost, useTags } from '../../hooks/useMedia';
 import {
   PLATFORM_LABEL,
@@ -25,27 +27,41 @@ interface Props {
 }
 
 export const PostFormModal: React.FC<Props> = ({ post, defaults, onClose, onSaved }) => {
+  const { user } = useAuth();
+  const isManager = isManagerRole(user?.role);
   const { data: channels = [] } = useChannels();
   const { data: campaigns } = useCampaigns({ limit: 200 });
   const { data: allTags = [] } = useTags();
   const save = useSavePost();
 
+  const initialChannelIds = post?.channels?.length
+    ? post.channels.map((c) => c.channel_id)
+    : (post?.channel_id ?? defaults?.channel_id)
+      ? [Number(post?.channel_id ?? defaults?.channel_id)]
+      : [];
+
   const [form, setForm] = useState({
     title:         post?.title ?? '',
     type:          (post?.type ?? defaults?.type ?? 'ARTICLE') as PostType,
     status:        (post?.status ?? defaults?.status ?? 'IDEA') as PostStatus,
-    channel_id:    String(post?.channel_id ?? defaults?.channel_id ?? ''),
     campaign_id:   String(post?.campaign_id ?? defaults?.campaign_id ?? ''),
     url:           post?.url ?? '',
     thumbnail_url: post?.thumbnail_url ?? '',
     scheduled_at:  toDateTimeLocalValue(post?.scheduled_at),
     published_at:  toDateTimeLocalValue(post?.published_at),
+    review_due_at: toDateTimeLocalValue(post?.review_due_at),
+    note:          post?.note ?? '',
     content:       post?.content ?? '',
   });
+  const [channelIds, setChannelIds] = useState<number[]>(initialChannelIds);
   const [tags, setTags] = useState<string[]>(post?.tags.map((t) => t.name) ?? []);
   const [tagInput, setTagInput] = useState('');
 
   const set = (k: keyof typeof form, v: string) => setForm((p) => ({ ...p, [k]: v }));
+
+  const toggleChannel = (id: number) => {
+    setChannelIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
 
   const addTag = (raw: string) => {
     const name = raw.trim().replace(/^#/, '');
@@ -64,13 +80,16 @@ export const PostFormModal: React.FC<Props> = ({ post, defaults, onClose, onSave
         title:         form.title.trim(),
         type:          form.type,
         status:        form.status,
-        channel_id:    form.channel_id ? Number(form.channel_id) : null,
+        channel_ids:   channelIds,
+        channel_id:    channelIds[0] ?? null,
         campaign_id:   form.campaign_id ? Number(form.campaign_id) : null,
         url:           form.url.trim() || null,
         thumbnail_url: form.thumbnail_url.trim() || null,
         scheduled_at:  fromDateTimeLocalValue(form.scheduled_at),
         // Để trống khi chuyển sang "Đã đăng" thì máy chủ tự lấy thời điểm hiện tại
         published_at:  fromDateTimeLocalValue(form.published_at),
+        review_due_at: fromDateTimeLocalValue(form.review_due_at),
+        note:          form.note.trim() || null,
         content:       form.content.trim() || null,
         tags,
       });
@@ -113,14 +132,11 @@ export const PostFormModal: React.FC<Props> = ({ post, defaults, onClose, onSave
 
         <Field label="Trạng thái">
           <SelectInput value={form.status} onChange={(e) => set('status', e.target.value)}>
-            {POST_STATUSES.map((s) => <option key={s} value={s}>{POST_STATUS_LABEL[s]}</option>)}
-          </SelectInput>
-        </Field>
-
-        <Field label="Kênh đăng">
-          <SelectInput value={form.channel_id} onChange={(e) => set('channel_id', e.target.value)}>
-            <option value="">Chưa chọn kênh</option>
-            {channels.map((c) => <option key={c.id} value={c.id}>{c.name} · {PLATFORM_LABEL[c.platform]}</option>)}
+            {POST_STATUSES.map((s) => (
+              <option key={s} value={s} disabled={s === 'APPROVED' && !isManager}>
+                {POST_STATUS_LABEL[s]}{s === 'APPROVED' && !isManager ? ' (Chỉ quản lý)' : ''}
+              </option>
+            ))}
           </SelectInput>
         </Field>
 
@@ -130,6 +146,34 @@ export const PostFormModal: React.FC<Props> = ({ post, defaults, onClose, onSave
             {(campaigns?.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </SelectInput>
         </Field>
+
+        <Field label="Hạn nộp duyệt">
+          <input type="datetime-local" className={inputClass} value={form.review_due_at} onChange={(e) => set('review_due_at', e.target.value)} />
+        </Field>
+
+        <div className="flex flex-col gap-1.5 sm:col-span-2">
+          <span className="text-xs font-medium text-fg-body">Kênh đăng (chọn nhiều kênh)</span>
+          <div className="flex flex-wrap gap-1.5 rounded-control border border-line bg-surface p-2">
+            {channels.length === 0 && <span className="text-xs text-fg-faint">Chưa có kênh nào</span>}
+            {channels.map((c) => {
+              const selected = channelIds.includes(c.id);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => toggleChannel(c.id)}
+                  className={`inline-flex h-7 items-center gap-1.5 rounded-chip border px-2.5 text-xs font-medium transition cursor-pointer ${
+                    selected
+                      ? 'border-brand bg-brand-soft text-brand-text'
+                      : 'border-line bg-raised text-fg-subtle hover:border-line-strong hover:text-fg'
+                  }`}
+                >
+                  {c.name} · {PLATFORM_LABEL[c.platform]}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         <Field label="Lịch đăng dự kiến">
           <input type="datetime-local" className={inputClass} value={form.scheduled_at} onChange={(e) => set('scheduled_at', e.target.value)} />
@@ -183,6 +227,10 @@ export const PostFormModal: React.FC<Props> = ({ post, defaults, onClose, onSave
             </div>
           )}
         </div>
+
+        <Field label="Ghi chú lịch đăng" className="sm:col-span-2">
+          <input className={inputClass} value={form.note} onChange={(e) => set('note', e.target.value)} placeholder="VD: Đăng khi có job, cần chèn CTA..." />
+        </Field>
 
         <Field label="Nội dung / kịch bản" className="sm:col-span-2">
           <textarea rows={6} className={textareaClass} value={form.content} onChange={(e) => set('content', e.target.value)} placeholder="Caption, kịch bản, ghi chú sản xuất…" />

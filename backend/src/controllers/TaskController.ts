@@ -7,25 +7,26 @@ import { parseId } from '../helpers/parseId';
 import { vnToday } from '../helpers/vnTime';
 import { isManager } from '../helpers/permissions';
 import { getUserStatus } from '../helpers/userStatusCache';
-import { Notification } from '../models/Notification';
 import { sendRealtimeNotification } from '../sockets/socketManager';
 import type { CreateTaskInput, UpdateTaskInput, ListTasksQuery } from '../schemas/task';
 
 /* ==========================================================================
    CÔNG VIỆC — QUYỀN
    --------------------------------------------------------------------------
-   Mỗi việc có người tạo (owner) và người thực hiện (assignee, null = người tạo
-   tự làm).
-     Xem / sửa : owner, assignee, quản lý (admin, trưởng nhóm)
+   Mỗi việc có người tạo (owner), người thực hiện (assignee, null = người tạo
+   tự làm), và người phối hợp (collaborators).
+     Xem       : owner, assignee, người phối hợp, quản lý (admin, trưởng nhóm)
+     Sửa       : owner, assignee, quản lý
      Đổi người thực hiện, xoá : owner, quản lý
    "Việc của tôi" = việc giao cho tôi + việc tôi tạo mà không giao cho ai.
    ========================================================================== */
 
 type Actor = { id: number; role: string; name?: string };
-type TaskRow = { owner_id: number; assignee_id: number | null };
+type TaskRow = { owner_id: number; assignee_id: number | null; collaborators?: Array<{ user_id: number }> };
 
-const canView   = (u: Actor, t: TaskRow) => isManager(u) || t.owner_id === u.id || t.assignee_id === u.id;
-const canEdit   = canView;
+const canView   = (u: Actor, t: TaskRow) =>
+  isManager(u) || t.owner_id === u.id || t.assignee_id === u.id || (t.collaborators?.some((c) => c.user_id === u.id) ?? false);
+const canEdit   = (u: Actor, t: TaskRow) => isManager(u) || t.owner_id === u.id || t.assignee_id === u.id;
 const canManage = (u: Actor, t: TaskRow) => isManager(u) || t.owner_id === u.id;
 
 /** Việc tôi phải làm */
@@ -35,7 +36,7 @@ const mineFilter = (userId: number): Prisma.TaskWhereInput => ({
 
 /** Mọi việc tôi được phép nhìn thấy (không phải quản lý) */
 const accessFilter = (userId: number): Prisma.TaskWhereInput => ({
-  OR: [{ owner_id: userId }, { assignee_id: userId }],
+  OR: [{ owner_id: userId }, { assignee_id: userId }, { collaborators: { some: { user_id: userId } } }],
 });
 
 const viewFilter = (user: Actor, view: ListTasksQuery['view']): Prisma.TaskWhereInput => {
@@ -53,10 +54,11 @@ const viewFilter = (user: Actor, view: ListTasksQuery['view']): Prisma.TaskWhere
 const personSelect = { select: { id: true, name: true, avatar_url: true } } as const;
 
 const taskInclude = {
-  post:     { select: { id: true, title: true, type: true, status: true } },
-  campaign: { select: { id: true, name: true, status: true } },
-  owner:    personSelect,
-  assignee: personSelect,
+  post:          { select: { id: true, title: true, type: true, status: true } },
+  campaign:      { select: { id: true, name: true, status: true } },
+  owner:         personSelect,
+  assignee:      personSelect,
+  collaborators: { select: { user_id: true, user: personSelect } },
 };
 
 /** Gắn cờ quyền để giao diện ẩn / hiện nút cho đúng. */
@@ -98,16 +100,18 @@ const invalidAssignee = async (assigneeId: number | null | undefined): Promise<s
 const notifyAssignee = async (actor: Actor, task: { id: number; title: string; assignee_id: number | null }) => {
   if (!task.assignee_id || task.assignee_id === actor.id) return;
   try {
-    const n = await Notification.create({
-      user_id:     task.assignee_id,
-      type:        'assignment',
-      title:       `${actor.name || 'Một đồng nghiệp'} giao việc cho bạn`,
-      content:     `Bạn được giao công việc "${task.title}".`,
-      author_name: actor.name || null,
-      ref_type:    'task',
-      ref_id:      task.id,
-      ref_title:   task.title,
-      is_read:     false,
+    const n = await prisma.notification.create({
+      data: {
+        user_id:     task.assignee_id,
+        type:        'assignment',
+        title:       `${actor.name || 'Một đồng nghiệp'} giao việc cho bạn`,
+        content:     `Bạn được giao công việc "${task.title}".`,
+        author_name: actor.name || null,
+        ref_type:    'task',
+        ref_id:      task.id,
+        ref_title:   task.title,
+        is_read:     false,
+      },
     });
     sendRealtimeNotification(task.assignee_id, n);
   } catch (err) {
@@ -115,7 +119,47 @@ const notifyAssignee = async (actor: Actor, task: { id: number; title: string; a
   }
 };
 
-const OPEN_STATUSES: TaskStatus[] = ['TODO', 'IN_PROGRESS'];
+const notifyCollaborators = async (
+  actor: Actor,
+  task: { id: number; title: string },
+  userIds: number[]
+) => {
+  const targets = userIds.filter((uid) => uid !== actor.id);
+  if (targets.length === 0) return;
+  try {
+    const created = await prisma.notification.createManyAndReturn({
+      data: targets.map((uid) => ({
+        user_id:     uid,
+        type:        'assignment',
+        title:       `${actor.name || 'Một đồng nghiệp'} thêm bạn phối hợp`,
+        content:     `Bạn được thêm làm người phối hợp cho công việc "${task.title}".`,
+        author_name: actor.name || null,
+        ref_type:    'task',
+        ref_id:      task.id,
+        ref_title:   task.title,
+        is_read:     false,
+      })),
+    });
+    for (const n of created) sendRealtimeNotification(n.user_id, n);
+  } catch (err) {
+    console.error('Không gửi được thông báo người phối hợp:', err);
+  }
+};
+
+const invalidCollaborators = async (ids: number[] | undefined): Promise<string | null> => {
+  if (!ids || ids.length === 0) return null;
+  const unique = [...new Set(ids)];
+  const users = await prisma.user.findMany({
+    where:  { id: { in: unique }, approved: true },
+    select: { id: true },
+  });
+  if (users.length !== unique.length) {
+    return 'Có người phối hợp không tồn tại hoặc chưa được duyệt.';
+  }
+  return null;
+};
+
+const OPEN_STATUSES: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'REVIEW'];
 
 // Việc có thể gắn giờ (start_at) hoặc chỉ có hạn chót (due_at). Khi lọc theo
 // khoảng thời gian phải xét cả hai, nếu không việc chỉ có hạn chót sẽ biến mất
@@ -232,8 +276,14 @@ export const Create = async (req: AuthRequest, res: Response) => {
   const data = validBody<CreateTaskInput>(req);
 
   try {
-    const missing = (await findMissingTarget(data)) ?? (await invalidAssignee(data.assignee_id));
+    const missing =
+      (await findMissingTarget(data)) ??
+      (await invalidAssignee(data.assignee_id)) ??
+      (await invalidCollaborators(data.collaborator_ids));
     if (missing) return res.status(404).json({ error: missing });
+
+    const collaboratorIds = [...new Set(data.collaborator_ids ?? [])];
+    const assigneeId = data.assignee_id && data.assignee_id !== user.id ? data.assignee_id : null;
 
     const task = await prisma.task.create({
       data: {
@@ -247,17 +297,22 @@ export const Create = async (req: AuthRequest, res: Response) => {
         due_at:      data.due_at ? new Date(data.due_at) : null,
         all_day:     data.all_day ?? false,
         location:    data.location,
+        note:        data.note,
         remind_before_minutes: data.remind_before_minutes,
         post_id:     data.post_id,
         campaign_id: data.campaign_id,
         owner_id:    user.id,
         // Giao cho chính mình = không giao
-        assignee_id: data.assignee_id && data.assignee_id !== user.id ? data.assignee_id : null,
+        assignee_id: assigneeId,
+        collaborators: collaboratorIds.length > 0
+          ? { create: collaboratorIds.map((user_id) => ({ user_id })) }
+          : undefined,
       },
       include: taskInclude,
     });
 
     await notifyAssignee(user, task);
+    await notifyCollaborators(user, task, collaboratorIds.filter((uid) => uid !== assigneeId));
     return res.status(201).json(present(task, user));
   } catch (err) {
     console.error('Lỗi tạo công việc:', err);
@@ -278,7 +333,10 @@ export const Update = async (req: AuthRequest, res: Response) => {
   const sent = (key: keyof UpdateTaskInput) => key in data;
 
   try {
-    const existing = await prisma.task.findUnique({ where: { id } });
+    const existing = await prisma.task.findUnique({
+      where:   { id },
+      include: { collaborators: { select: { user_id: true } } },
+    });
     // Không lộ sự tồn tại của việc mình không được xem
     if (!existing || !canView(user, existing)) return res.status(404).json({ error: 'Không tìm thấy công việc.' });
     if (!canEdit(user, existing)) {
@@ -293,7 +351,10 @@ export const Update = async (req: AuthRequest, res: Response) => {
       return res.status(403).json({ error: 'Chỉ người giao việc hoặc quản lý được đổi người thực hiện.' });
     }
 
-    const missing = (await findMissingTarget(data)) ?? (reassigning ? await invalidAssignee(newAssignee) : null);
+    const missing =
+      (await findMissingTarget(data)) ??
+      (reassigning ? await invalidAssignee(newAssignee) : null) ??
+      (sent('collaborator_ids') ? await invalidCollaborators(data.collaborator_ids) : null);
     if (missing) return res.status(404).json({ error: missing });
 
     const payload: Prisma.TaskUpdateInput = {};
@@ -303,6 +364,7 @@ export const Update = async (req: AuthRequest, res: Response) => {
     if (sent('type'))        payload.type        = data.type;
     if (sent('priority'))    payload.priority    = data.priority;
     if (sent('location'))    payload.location    = data.location;
+    if (sent('note'))        payload.note        = data.note;
     if (sent('all_day'))     payload.all_day     = data.all_day;
     if (sent('due_at'))      payload.due_at      = data.due_at ? new Date(data.due_at) : null;
     if (sent('end_at'))      payload.end_at      = data.end_at ? new Date(data.end_at) : null;
@@ -333,8 +395,28 @@ export const Update = async (req: AuthRequest, res: Response) => {
       payload.reminded_at = null;
     }
 
-    const task = await prisma.task.update({ where: { id }, data: payload, include: taskInclude });
+    const beforeCollaborators = new Set(existing.collaborators.map((c) => c.user_id));
+    const nextCollaborators = sent('collaborator_ids') ? [...new Set(data.collaborator_ids ?? [])] : undefined;
+
+    const task = await prisma.$transaction(async (tx) => {
+      if (nextCollaborators !== undefined) {
+        await tx.taskCollaborator.deleteMany({ where: { task_id: id } });
+        if (nextCollaborators.length > 0) {
+          await tx.taskCollaborator.createMany({
+            data: nextCollaborators.map((user_id) => ({ task_id: id, user_id })),
+          });
+        }
+      }
+      return tx.task.update({ where: { id }, data: payload, include: taskInclude });
+    });
+
     if (reassigning) await notifyAssignee(user, task);
+    if (nextCollaborators !== undefined) {
+      const addedCollaborators = nextCollaborators.filter(
+        (uid) => !beforeCollaborators.has(uid) && uid !== task.assignee_id
+      );
+      await notifyCollaborators(user, task, addedCollaborators);
+    }
     return res.json(present(task, user));
   } catch (err) {
     console.error('Lỗi cập nhật công việc:', err);
@@ -352,7 +434,10 @@ export const Delete = async (req: AuthRequest, res: Response) => {
   if (id === null) return res.status(400).json({ error: 'ID công việc không hợp lệ.' });
 
   try {
-    const existing = await prisma.task.findUnique({ where: { id } });
+    const existing = await prisma.task.findUnique({
+      where:   { id },
+      include: { collaborators: { select: { user_id: true } } },
+    });
     if (!existing || !canView(user, existing)) return res.status(404).json({ error: 'Không tìm thấy công việc.' });
     if (!canManage(user, existing)) {
       return res.status(403).json({ error: 'Chỉ người giao việc hoặc quản lý được xoá công việc này.' });

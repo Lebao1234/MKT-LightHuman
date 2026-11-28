@@ -5,11 +5,11 @@
    backend/src/schemas/media.ts.
    ========================================================================== */
 
-export const PLATFORMS        = ['FACEBOOK', 'TIKTOK', 'YOUTUBE', 'INSTAGRAM', 'WEBSITE', 'OTHER'] as const;
-export const CAMPAIGN_STATUSES = ['PLANNED', 'ACTIVE', 'PAUSED', 'COMPLETED', 'CANCELLED'] as const;
-export const POST_TYPES       = ['ARTICLE', 'VIDEO', 'REEL', 'IMAGE', 'OTHER'] as const;
-export const POST_STATUSES    = ['IDEA', 'SCRIPTING', 'PRODUCING', 'REVIEW', 'SCHEDULED', 'PUBLISHED', 'ARCHIVED'] as const;
-export const ASSIGNEE_ROLES   = ['WRITER', 'DESIGNER', 'EDITOR', 'REVIEWER', 'OTHER'] as const;
+export const PLATFORMS        = ['FACEBOOK', 'TIKTOK', 'YOUTUBE', 'INSTAGRAM', 'WEBSITE', 'THREADS', 'LINKEDIN', 'ZALO', 'OTHER'] as const;
+export const CAMPAIGN_STATUSES = ['PLANNED', 'PENDING_REVIEW', 'ACTIVE', 'PAUSED', 'COMPLETED', 'CANCELLED'] as const;
+export const POST_TYPES       = ['ARTICLE', 'VIDEO', 'REEL', 'IMAGE', 'POSTER', 'JD', 'OTHER'] as const;
+export const POST_STATUSES    = ['IDEA', 'SCRIPTING', 'PRODUCING', 'REVIEW', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'ARCHIVED', 'CANCELLED'] as const;
+export const ASSIGNEE_ROLES   = ['WRITER', 'DESIGNER', 'EDITOR', 'REVIEWER', 'PUBLISHER', 'OTHER'] as const;
 
 export type Platform       = (typeof PLATFORMS)[number];
 export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
@@ -41,8 +41,12 @@ export interface Channel {
 
 export interface Campaign {
   id: number;
+  code: string | null;
   name: string;
+  category: string | null;
+  channels_note: string | null;
   objective: string | null;
+  doc_url: string | null;
   budget: string | number | null;
   spent: string | number;
   start_date: string | null;
@@ -77,8 +81,33 @@ export interface ChannelMetric {
   channel_id: number;
   date: string;
   followers: number | null;
+  new_followers?: number | null;
   reach: number | null;
   engagement: number | null;
+  views?: number | null;
+  views_organic?: number | null;
+  views_paid?: number | null;
+  viewers?: number | null;
+  views_3s?: number | null;
+  impressions?: number | null;
+  watch_time_seconds?: number | null;
+  likes?: number | null;
+  comments?: number | null;
+  shares?: number | null;
+  page_views?: number | null;
+  unique_visitors?: number | null;
+  clicks?: number | null;
+  searches?: number | null;
+  extra?: Record<string, number> | null;
+  note?: string | null;
+}
+
+export interface PostChannelItem {
+  id: number;
+  channel_id: number;
+  url: string | null;
+  published_at: string | null;
+  channel: { id: number; name: string; platform: Platform };
 }
 
 export interface PostAssignee {
@@ -115,9 +144,12 @@ export interface Post {
   owner_id: number | null;
   scheduled_at: string | null;
   published_at: string | null;
+  review_due_at?: string | null;
+  note?: string | null;
   created_at: string;
   updated_at: string;
   channel: { id: number; name: string; platform: Platform } | null;
+  channels?: PostChannelItem[];
   campaign: { id: number; name: string } | null;
   owner: UserSummary | null;
   assignees: PostAssignee[];
@@ -214,6 +246,9 @@ export const PLATFORM_LABEL: Record<Platform, string> = {
   YOUTUBE:   'YouTube',
   INSTAGRAM: 'Instagram',
   WEBSITE:   'Website',
+  THREADS:   'Threads',
+  LINKEDIN:  'LinkedIn',
+  ZALO:      'Zalo',
   OTHER:     'Khác',
 };
 
@@ -222,6 +257,8 @@ export const POST_TYPE_LABEL: Record<PostType, string> = {
   VIDEO:   'Video',
   REEL:    'Reel / Short',
   IMAGE:   'Ảnh',
+  POSTER:  'Poster / Thiết kế',
+  JD:      'Tuyển dụng (JD)',
   OTHER:   'Khác',
 };
 
@@ -230,9 +267,11 @@ export const POST_STATUS_LABEL: Record<PostStatus, string> = {
   SCRIPTING: 'Viết kịch bản',
   PRODUCING: 'Đang sản xuất',
   REVIEW:    'Chờ duyệt',
+  APPROVED:  'Đã duyệt',
   SCHEDULED: 'Đã lên lịch',
   PUBLISHED: 'Đã đăng',
   ARCHIVED:  'Lưu trữ',
+  CANCELLED: 'Đã huỷ',
 };
 
 // Màu chỉ nằm ở chấm 6px (xem StatusBadge), đi từ xám -> xanh -> xanh lá theo tiến độ
@@ -241,33 +280,112 @@ export const POST_STATUS_COLOR: Record<PostStatus, string> = {
   SCRIPTING: '#8a7fd1',
   PRODUCING: '#3a6fc4',
   REVIEW:    '#c98a1a',
+  APPROVED:  '#0ea5e9',
   SCHEDULED: '#1f9bb5',
   PUBLISHED: '#12805c',
   ARCHIVED:  '#6b7280',
-};
-
-export const CAMPAIGN_STATUS_LABEL: Record<CampaignStatus, string> = {
-  PLANNED:   'Kế hoạch',
-  ACTIVE:    'Đang chạy',
-  PAUSED:    'Tạm dừng',
-  COMPLETED: 'Hoàn thành',
-  CANCELLED: 'Đã huỷ',
-};
-
-export const CAMPAIGN_STATUS_COLOR: Record<CampaignStatus, string> = {
-  PLANNED:   '#a3a9b3',
-  ACTIVE:    '#12805c',
-  PAUSED:    '#c98a1a',
-  COMPLETED: '#3a6fc4',
   CANCELLED: '#c93a3a',
 };
 
+export const CAMPAIGN_STATUS_LABEL: Record<CampaignStatus, string> = {
+  PLANNED:        'Kế hoạch',
+  PENDING_REVIEW: 'Chờ duyệt',
+  ACTIVE:         'Đang chạy',
+  PAUSED:         'Tạm dừng',
+  COMPLETED:      'Hoàn thành',
+  CANCELLED:      'Đã huỷ',
+};
+
+export const CAMPAIGN_STATUS_COLOR: Record<CampaignStatus, string> = {
+  PLANNED:        '#a3a9b3',
+  PENDING_REVIEW: '#c98a1a',
+  ACTIVE:         '#12805c',
+  PAUSED:         '#d97706',
+  COMPLETED:      '#3a6fc4',
+  CANCELLED:      '#c93a3a',
+};
+
 export const ASSIGNEE_ROLE_LABEL: Record<AssigneeRole, string> = {
-  WRITER:   'Viết nội dung',
-  DESIGNER: 'Thiết kế',
-  EDITOR:   'Dựng / biên tập',
-  REVIEWER: 'Duyệt',
-  OTHER:    'Hỗ trợ',
+  WRITER:    'Viết nội dung',
+  DESIGNER:  'Thiết kế',
+  EDITOR:    'Dựng / biên tập',
+  REVIEWER:  'Duyệt',
+  PUBLISHER: 'Đăng bài',
+  OTHER:     'Hỗ trợ',
 };
 
 export const VIDEO_TYPES: PostType[] = ['VIDEO', 'REEL'];
+
+// ─── KPI, Trang quản trị, Cần hỗ trợ ──────────────────────────────────────────
+
+export type KpiSource = 'MANUAL' | 'AUTO';
+export type CheckFrequency = 'DAILY' | 'WEEKLY' | 'MONTHLY';
+export type AdminToolStatus = 'UNCHECKED' | 'OK' | 'NEEDS_ACTION' | 'NO_ACCESS';
+
+export const ADMIN_TOOL_STATUS_LABEL: Record<AdminToolStatus, string> = {
+  UNCHECKED:    'Chưa kiểm tra',
+  OK:           'Ổn định',
+  NEEDS_ACTION: 'Cần xử lý',
+  NO_ACCESS:    'Chưa có quyền',
+};
+
+export const ADMIN_TOOL_STATUS_COLOR: Record<AdminToolStatus, string> = {
+  UNCHECKED:    '#a3a9b3',
+  OK:           '#12805c',
+  NEEDS_ACTION: '#c98a1a',
+  NO_ACCESS:    '#c93a3a',
+};
+
+export const CHECK_FREQUENCY_LABEL: Record<CheckFrequency, string> = {
+  DAILY:   'Hàng ngày',
+  WEEKLY:  'Hàng tuần',
+  MONTHLY: 'Hàng tháng',
+};
+
+export interface KpiItem {
+  id: number;
+  month: string;
+  name: string;
+  owner_id: number | null;
+  owner: UserSummary | null;
+  target: number | null;
+  actual: number | null;
+  progress_pct?: number | null;
+  unit: string | null;
+  source: KpiSource;
+  auto_key: string | null;
+  note: string | null;
+  sort_order: number;
+}
+
+export interface AdminToolItem {
+  id: number;
+  platform: string;
+  name: string;
+  purpose: string | null;
+  login_url: string | null;
+  page_url: string | null;
+  primary_admin: string | null;
+  secondary_admin: string | null;
+  checklist: string | null;
+  frequency: CheckFrequency;
+  checker_id: number | null;
+  checker: UserSummary | null;
+  last_checked_at: string | null;
+  status: AdminToolStatus;
+  note: string | null;
+  channel_id: number | null;
+  channel: { id: number; name: string; platform: Platform } | null;
+  sort_order: number;
+  can_edit?: boolean;
+  can_check?: boolean;
+}
+
+export interface SupportRequestItem {
+  id: number;
+  category: string;
+  request: string;
+  status: string | null;
+  created_at: string;
+  updated_at: string;
+}

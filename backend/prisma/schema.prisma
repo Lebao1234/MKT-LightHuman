@@ -32,17 +32,22 @@ model User {
   // sau khi nạn nhân đã đổi mật khẩu.
   password_changed_at DateTime?
 
-  channels          Channel[]
-  campaigns         Campaign[]
-  posts             Post[]         @relation("PostOwner")
-  assignments       PostAssignee[]
-  uploadedDocuments PostDocument[] @relation("DocumentUploader")
-  exchanges         Exchange[]     @relation("ExchangeWriter")
-  mentionsMade      NoteMention[]  @relation("MentionedBy")
-  mentionsReceived  NoteMention[]  @relation("MentionedUser")
-  tasks             Task[]         @relation("TaskOwner")
-  assigned_tasks    Task[]         @relation("TaskAssignee")
-  assets            Asset[]
+  channels           Channel[]
+  campaigns          Campaign[]
+  posts              Post[]             @relation("PostOwner")
+  assignments        PostAssignee[]
+  uploadedDocuments  PostDocument[]     @relation("DocumentUploader")
+  exchanges          Exchange[]         @relation("ExchangeWriter")
+  mentionsMade       NoteMention[]      @relation("MentionedBy")
+  mentionsReceived   NoteMention[]      @relation("MentionedUser")
+  tasks              Task[]             @relation("TaskOwner")
+  assigned_tasks     Task[]             @relation("TaskAssignee")
+  assets             Asset[]
+  taskCollaborations TaskCollaborator[]
+  kpis               Kpi[]
+  adminToolChecks    AdminTool[]
+  refreshSessions    RefreshSession[]
+  notifications      Notification[]
 
   @@index([approved])
   @@map("users")
@@ -70,9 +75,11 @@ model Channel {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  owner   User?           @relation(fields: [owner_id], references: [id], onDelete: SetNull)
-  posts   Post[]
-  metrics ChannelMetric[]
+  owner        User?           @relation(fields: [owner_id], references: [id], onDelete: SetNull)
+  posts        Post[]
+  postChannels PostChannel[]
+  metrics      ChannelMetric[]
+  adminTools   AdminTool[]
 
   @@index([platform])
   @@index([owner_id])
@@ -86,10 +93,18 @@ enum Platform {
   INSTAGRAM
   WEBSITE
   OTHER
+  THREADS
+  LINKEDIN
+  ZALO
 }
 
 // Số liệu theo ngày của một kênh. Mỗi kênh mỗi ngày đúng một dòng: nhập lại
 // cùng ngày là ghi đè chứ không sinh bản sao.
+//
+// Các cột bên dưới phủ sheet "Số liệu tuần" (Facebook, LinkedIn, YouTube). Mỗi
+// nền tảng chỉ điền những cột nó có; số tuần / tháng là tổng các dòng ngày.
+// `followers` là số tại thời điểm cuối ngày (không cộng dồn), các cột còn lại
+// là số phát sinh trong ngày.
 model ChannelMetric {
   id         Int      @id @default(autoincrement())
   channel_id Int
@@ -97,6 +112,33 @@ model ChannelMetric {
   followers  Int?
   reach      BigInt?
   engagement BigInt?
+
+  // Lượt xem: tổng / tự nhiên / từ quảng cáo; viewers = số người xem
+  views              BigInt?
+  views_organic      BigInt?
+  views_paid         BigInt?
+  viewers            BigInt?
+  // Lượt xem tối thiểu 3 giây (Facebook)
+  views_3s           BigInt?
+  // Impressions (LinkedIn), lượt hiển thị (YouTube)
+  impressions        BigInt?
+  watch_time_seconds BigInt?
+  // Follower / người đăng ký mới trong ngày
+  new_followers      Int?
+  // Lượt thích / reactions, bình luận, chia sẻ / reposts
+  likes              BigInt?
+  comments           BigInt?
+  shares             BigInt?
+  // LinkedIn: page views, unique visitors, custom button clicks, page searches
+  page_views         BigInt?
+  unique_visitors    BigInt?
+  clicks             BigInt?
+  searches           BigInt?
+  // Chỉ số riêng của từng nền tảng chưa có cột (tách theo người theo dõi /
+  // chưa theo dõi, CTR của YouTube...). Dạng { "ten_chi_so": so }.
+  extra              Json?
+  note               String?
+
   created_at DateTime @default(now())
 
   channel Channel @relation(fields: [channel_id], references: [id], onDelete: Cascade)
@@ -109,18 +151,27 @@ model ChannelMetric {
 // ─── CHIẾN DỊCH ───────────────────────────────────────────────────────────────
 
 model Campaign {
-  id         Int            @id @default(autoincrement())
-  name       String
-  objective  String?
+  id            Int            @id @default(autoincrement())
+  // Mã kế hoạch ở sheet "Plan Kế Hoạch", vd KH-MKT-01
+  code          String?        @unique
+  name          String
+  // Hạng mục: Livestream, Xây dựng kênh, Email Marketing, Paid Ads...
+  category      String?
+  // Kênh triển khai, ghi tự do như trên sheet ("TikTok & Facebook Fanpage")
+  channels_note String?
+  // Mục tiêu & KPI
+  objective     String?
+  // Link file Docx / Google Docs chi tiết
+  doc_url       String?
   // Tiền tính bằng VND, không có phần lẻ
-  budget     Decimal?       @db.Decimal(15, 0)
-  spent      Decimal        @default(0) @db.Decimal(15, 0)
-  start_date DateTime?
-  end_date   DateTime?
-  status     CampaignStatus @default(PLANNED)
-  owner_id   Int?
-  created_at DateTime       @default(now())
-  updated_at DateTime       @updatedAt
+  budget        Decimal?       @db.Decimal(15, 0)
+  spent         Decimal        @default(0) @db.Decimal(15, 0)
+  start_date    DateTime?
+  end_date      DateTime?
+  status        CampaignStatus @default(PLANNED)
+  owner_id      Int?
+  created_at    DateTime       @default(now())
+  updated_at    DateTime       @updatedAt
 
   owner     User?      @relation(fields: [owner_id], references: [id], onDelete: SetNull)
   posts     Post[]
@@ -139,6 +190,7 @@ enum CampaignStatus {
   PAUSED
   COMPLETED
   CANCELLED
+  PENDING_REVIEW // Chờ duyệt
 }
 
 // ─── BÀI ĐĂNG ─────────────────────────────────────────────────────────────────
@@ -158,9 +210,16 @@ model Post {
   owner_id      Int?
   scheduled_at  DateTime?
   published_at  DateTime?
+  // Hạn nộp duyệt: phải xong trước ngày đăng 1–2 ngày để leader kiểm
+  review_due_at DateTime?
+  // Ghi chú ngắn của dòng lịch đăng ("Đăng khi có job", "Chưa có ngày đăng")
+  note          String?
   created_at    DateTime   @default(now())
   updated_at    DateTime   @updatedAt
 
+  // `channel_id` là kênh chính (giữ để code cũ chạy tiếp); danh sách đầy đủ các
+  // kênh một bài được đăng lên nằm ở `channels` (post_channels).
+  channels    PostChannel[]
   channel     Channel?       @relation(fields: [channel_id], references: [id], onDelete: SetNull)
   campaign    Campaign?      @relation(fields: [campaign_id], references: [id], onDelete: SetNull)
   owner       User?          @relation("PostOwner", fields: [owner_id], references: [id], onDelete: SetNull)
@@ -190,8 +249,12 @@ enum PostType {
   REEL
   IMAGE
   OTHER
+  POSTER // Poster / bài thiết kế
+  JD // Bài tuyển dụng
 }
 
+// Chu trình trên sheet: Chưa làm ➔ Đang làm ➔ Chờ duyệt (REVIEW) ➔ Đã duyệt
+// (APPROVED) ➔ Đã đăng (PUBLISHED), hoặc Hủy (CANCELLED).
 enum PostStatus {
   IDEA
   SCRIPTING
@@ -200,6 +263,26 @@ enum PostStatus {
   SCHEDULED
   PUBLISHED
   ARCHIVED
+  APPROVED
+  CANCELLED
+}
+
+// Một bài đăng lên nhiều kênh ("Facebook, Threads, Instagram"). Mỗi kênh có
+// link bài và thời điểm đăng riêng.
+model PostChannel {
+  id           Int       @id @default(autoincrement())
+  post_id      Int
+  channel_id   Int
+  url          String?
+  published_at DateTime?
+  created_at   DateTime  @default(now())
+
+  post    Post    @relation(fields: [post_id], references: [id], onDelete: Cascade)
+  channel Channel @relation(fields: [channel_id], references: [id], onDelete: Cascade)
+
+  @@unique([post_id, channel_id])
+  @@index([channel_id])
+  @@map("post_channels")
 }
 
 // Người thực hiện bài đăng. Cùng với owner và admin, họ là những người được
@@ -225,6 +308,7 @@ enum AssigneeRole {
   EDITOR
   REVIEWER
   OTHER
+  PUBLISHER // Người đăng bài
 }
 
 // Ảnh chụp số liệu của một bài tại một thời điểm. Lưu thành chuỗi snapshot thay
@@ -356,6 +440,9 @@ model Task {
   // Địa điểm quay chụp / làm việc
   location String?
 
+  // Ghi chú / vướng mắc (cột "Ghi chú" ở sheet "Việc theo tuần")
+  note String?
+
   // Nhắc trước bao nhiêu phút; reminded_at là chốt chặn để không nhắc lặp
   remind_before_minutes Int?
   reminded_at           DateTime?
@@ -369,10 +456,11 @@ model Task {
   created_at   DateTime  @default(now())
   updated_at   DateTime  @updatedAt
 
-  post     Post?     @relation(fields: [post_id], references: [id], onDelete: SetNull)
-  campaign Campaign? @relation(fields: [campaign_id], references: [id], onDelete: SetNull)
-  owner    User      @relation("TaskOwner", fields: [owner_id], references: [id], onDelete: Cascade)
-  assignee User?     @relation("TaskAssignee", fields: [assignee_id], references: [id], onDelete: SetNull)
+  post          Post?              @relation(fields: [post_id], references: [id], onDelete: SetNull)
+  campaign      Campaign?          @relation(fields: [campaign_id], references: [id], onDelete: SetNull)
+  owner         User               @relation("TaskOwner", fields: [owner_id], references: [id], onDelete: Cascade)
+  assignee      User?              @relation("TaskAssignee", fields: [assignee_id], references: [id], onDelete: SetNull)
+  collaborators TaskCollaborator[]
 
   @@index([owner_id, status, start_at])
   @@index([owner_id, due_at])
@@ -402,6 +490,21 @@ enum TaskStatus {
   IN_PROGRESS
   DONE
   CANCELLED
+  REVIEW // Chờ duyệt
+}
+
+// Người phối hợp của một việc ("Phối hợp: Kiệt, Trượng, Bảo")
+model TaskCollaborator {
+  task_id    Int
+  user_id    Int
+  created_at DateTime @default(now())
+
+  task Task @relation(fields: [task_id], references: [id], onDelete: Cascade)
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@id([task_id, user_id])
+  @@index([user_id])
+  @@map("task_collaborators")
 }
 
 enum TaskPriority {
@@ -462,4 +565,145 @@ enum AssetStatus {
   READY
   PUBLISHED
   ARCHIVED
+}
+
+// ─── KPI THÁNG ────────────────────────────────────────────────────────────────
+// Bảng "KPI THÁNG" ở sheet Tổng quan: mỗi hạng mục một dòng cho mỗi tháng.
+
+model Kpi {
+  id         Int       @id @default(autoincrement())
+  // Ngày đầu tháng, vd 2026-11-01
+  month      DateTime  @db.Date
+  // Hạng mục: "Video Reels/AI — sản xuất", "Tổng lượt xem video (cả trang)"...
+  name       String
+  owner_id   Int?
+  // Mục tiêu và Tổng kết tháng
+  target     Decimal?  @db.Decimal(15, 2)
+  actual     Decimal?  @db.Decimal(15, 2)
+  unit       String?
+  // MANUAL: `actual` nhập tay. AUTO: tính từ dữ liệu hệ thống theo `auto_key`
+  // (vd "posts_published:REEL", "channel_views"); `actual` khi đó chỉ là bản lưu.
+  source     KpiSource @default(MANUAL)
+  auto_key   String?
+  note       String?
+  sort_order Int       @default(0)
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+
+  owner User? @relation(fields: [owner_id], references: [id], onDelete: SetNull)
+
+  @@unique([month, name])
+  @@index([owner_id])
+  @@map("kpis")
+}
+
+enum KpiSource {
+  MANUAL
+  AUTO
+}
+
+// ─── TRANG QUẢN TRỊ ───────────────────────────────────────────────────────────
+// Sheet "Trang quản trị": các trang / công cụ cần check định kỳ (Meta Business
+// Suite, TikTok Studio, YouTube Studio, Zalo OA...). KHÔNG lưu mật khẩu, mã 2FA
+// hay mã khôi phục ở đây — chỉ ghi tên / email admin.
+
+model AdminTool {
+  id              Int             @id @default(autoincrement())
+  // Nền tảng ghi như trên sheet: Meta, TikTok, LinkedIn, YouTube, Zalo
+  platform        String
+  name            String
+  purpose         String?
+  login_url       String?
+  // Link trang của Light Human
+  page_url        String?
+  primary_admin   String?
+  secondary_admin String?
+  // Việc cần check
+  checklist       String?
+  frequency       CheckFrequency  @default(WEEKLY)
+  checker_id      Int?
+  last_checked_at DateTime?
+  status          AdminToolStatus @default(UNCHECKED)
+  note            String?
+  // Kênh truyền thông tương ứng, nếu có
+  channel_id      Int?
+  sort_order      Int             @default(0)
+  created_at      DateTime        @default(now())
+  updated_at      DateTime        @updatedAt
+
+  checker User?    @relation(fields: [checker_id], references: [id], onDelete: SetNull)
+  channel Channel? @relation(fields: [channel_id], references: [id], onDelete: SetNull)
+
+  @@index([checker_id])
+  @@index([status])
+  @@map("admin_tools")
+}
+
+enum CheckFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+enum AdminToolStatus {
+  UNCHECKED // Chưa kiểm tra
+  OK // Ổn
+  NEEDS_ACTION // Cần xử lý
+  NO_ACCESS // Chưa có quyền / chưa có tài khoản
+}
+
+// Bảng "CẦN HỖ TRỢ — đang chờ cung cấp" ở sheet Tổng quan
+model SupportRequest {
+  id         Int      @id @default(autoincrement())
+  category   String
+  request    String
+  // Ghi tự do như trên sheet: "Đang Build", "Chưa có", "Đã có"
+  status     String?
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@map("support_requests")
+}
+
+// ─── PHIÊN ĐĂNG NHẬP & THÔNG BÁO (chuyển từ MongoDB sang PostgreSQL) ───────────
+
+model RefreshSession {
+  id             Int       @id @default(autoincrement())
+  user_id        Int
+  token_hash     String    @unique
+  family_id      String
+  expires_at     DateTime
+  revoked_at     DateTime?
+  revoked_reason String?
+  user_agent     String?
+  ip             String?
+  created_at     DateTime  @default(now())
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@index([family_id])
+  @@index([expires_at])
+  @@map("refresh_sessions")
+}
+
+model Notification {
+  id           Int      @id @default(autoincrement())
+  user_id      Int
+  type         String   @default("mention")
+  title        String
+  content      String
+  note_content String?
+  author_name  String?
+  ref_type     String?
+  ref_id       Int?
+  ref_title    String?
+  is_read      Boolean  @default(false)
+  created_at   DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, is_read, created_at(sort: Desc)])
+  @@index([ref_type, ref_id])
+  @@map("notifications")
 }

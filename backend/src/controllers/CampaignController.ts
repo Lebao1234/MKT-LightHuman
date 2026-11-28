@@ -5,10 +5,9 @@ import { validBody, validQuery } from '../middlewares/validate';
 import { prisma } from '../config/db';
 import { parseId } from '../helpers/parseId';
 import { formatPaginated } from '../helpers/pagination';
-import { badRequest, forbidden, notFound } from '../helpers/http';
+import { badRequest, forbidden, HttpError, notFound } from '../helpers/http';
 import { assertCanEditCampaign, isManager, isManagerOrOwner } from '../helpers/permissions';
 import { USER_SUMMARY_SELECT } from '../helpers/userSelect';
-import { Notification } from '../models/Notification';
 import type { CreateCampaignInput, ListCampaignsQuery, UpdateCampaignInput } from '../schemas/media';
 
 const campaignInclude = {
@@ -103,21 +102,35 @@ export const getById = async (req: AuthRequest, res: Response) => {
   res.json(withStats(campaign, views.get(id) ?? 0, isManagerOrOwner(user, campaign.owner_id)));
 };
 
+const assertCodeUnique = async (code: string | null | undefined, excludeId?: number) => {
+  if (!code) return;
+  const existing = await prisma.campaign.findFirst({
+    where:  { code, ...(excludeId !== undefined ? { id: { not: excludeId } } : {}) },
+    select: { id: true },
+  });
+  if (existing) throw new HttpError(409, `Mã kế hoạch "${code}" đã tồn tại.`);
+};
+
 export const create = async (req: AuthRequest, res: Response) => {
   const user = req.user!;
   const data = validBody<CreateCampaignInput>(req);
+  await assertCodeUnique(data.code);
   const ownerId = (await resolveOwner(user, data.owner_id)) ?? user.id;
 
   const campaign = await prisma.campaign.create({
     data: {
-      name:       data.name,
-      objective:  data.objective,
-      budget:     data.budget,
-      spent:      data.spent ?? 0,
-      start_date: toDate(data.start_date),
-      end_date:   toDate(data.end_date),
-      status:     data.status,
-      owner_id:   ownerId,
+      code:          data.code,
+      name:          data.name,
+      category:      data.category,
+      channels_note: data.channels_note,
+      objective:     data.objective,
+      doc_url:       data.doc_url,
+      budget:        data.budget,
+      spent:         data.spent ?? 0,
+      start_date:    toDate(data.start_date),
+      end_date:      toDate(data.end_date),
+      status:        data.status,
+      owner_id:      ownerId,
     },
     include: campaignInclude,
   });
@@ -131,20 +144,25 @@ export const update = async (req: AuthRequest, res: Response) => {
   await assertCanEditCampaign(user, id);
 
   const data = validBody<UpdateCampaignInput>(req);
+  await assertCodeUnique(data.code, id);
   const ownerId = await resolveOwner(user, data.owner_id);
 
   const campaign = await prisma.campaign.update({
     where: { id },
     data: {
-      name:       data.name,
-      objective:  data.objective,
-      budget:     data.budget,
+      code:          data.code,
+      name:          data.name,
+      category:      data.category,
+      channels_note: data.channels_note,
+      objective:     data.objective,
+      doc_url:       data.doc_url,
+      budget:        data.budget,
       // spent là cột NOT NULL: gửi rỗng nghĩa là về 0
-      spent:      data.spent === undefined ? undefined : (data.spent ?? 0),
-      start_date: toDate(data.start_date),
-      end_date:   toDate(data.end_date),
-      status:     data.status,
-      owner_id:   ownerId,
+      spent:         data.spent === undefined ? undefined : (data.spent ?? 0),
+      start_date:    toDate(data.start_date),
+      end_date:      toDate(data.end_date),
+      status:        data.status,
+      owner_id:      ownerId,
     },
     include: campaignInclude,
   });
@@ -161,7 +179,7 @@ export const remove = async (req: AuthRequest, res: Response) => {
   await prisma.campaign.delete({ where: { id } });
 
   try {
-    await Notification.deleteMany({ ref_type: 'campaign', ref_id: id });
+    await prisma.notification.deleteMany({ where: { ref_type: 'campaign', ref_id: id } });
   } catch (err) {
     console.error('Không dọn được thông báo của chiến dịch đã xoá:', err);
   }

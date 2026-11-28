@@ -18,13 +18,17 @@ const formatMoneyInput = (v: string | number | null | undefined) => {
 export const CampaignFormModal: React.FC<{ campaign?: Campaign | null; onClose: () => void }> = ({ campaign, onClose }) => {
   const save = useSaveCampaign();
   const [form, setForm] = useState({
-    name:       campaign?.name ?? '',
-    objective:  campaign?.objective ?? '',
-    status:     (campaign?.status ?? 'PLANNED') as CampaignStatus,
-    start_date: toDateValue(campaign?.start_date),
-    end_date:   toDateValue(campaign?.end_date),
-    budget:     formatMoneyInput(campaign?.budget),
-    spent:      formatMoneyInput(campaign?.spent),
+    code:          campaign?.code ?? '',
+    name:          campaign?.name ?? '',
+    category:      campaign?.category ?? '',
+    channels_note: campaign?.channels_note ?? '',
+    doc_url:       campaign?.doc_url ?? '',
+    objective:     campaign?.objective ?? '',
+    status:        (campaign?.status ?? 'PLANNED') as CampaignStatus,
+    start_date:    toDateValue(campaign?.start_date),
+    end_date:      toDateValue(campaign?.end_date),
+    budget:        formatMoneyInput(campaign?.budget),
+    spent:         formatMoneyInput(campaign?.spent),
   });
   const set = (k: keyof typeof form, v: string) => setForm((p) => ({ ...p, [k]: v }));
 
@@ -37,14 +41,18 @@ export const CampaignFormModal: React.FC<{ campaign?: Campaign | null; onClose: 
 
     try {
       await save.mutateAsync({
-        id:         campaign?.id,
-        name:       form.name.trim(),
-        objective:  form.objective.trim() || null,
-        status:     form.status,
-        start_date: fromDateValue(form.start_date),
-        end_date:   fromDateValue(form.end_date),
-        budget:     form.budget || null,
-        spent:      form.spent || null,
+        id:            campaign?.id,
+        code:          form.code.trim() || null,
+        name:          form.name.trim(),
+        category:      form.category.trim() || null,
+        channels_note: form.channels_note.trim() || null,
+        doc_url:       form.doc_url.trim() || null,
+        objective:     form.objective.trim() || null,
+        status:        form.status,
+        start_date:    fromDateValue(form.start_date),
+        end_date:      fromDateValue(form.end_date),
+        budget:        form.budget || null,
+        spent:         form.spent || null,
       });
       notify.success(campaign ? 'Đã cập nhật chiến dịch.' : 'Đã tạo chiến dịch.');
       onClose();
@@ -67,6 +75,12 @@ export const CampaignFormModal: React.FC<{ campaign?: Campaign | null; onClose: 
       }
     >
       <form id="campaign-form" onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field label="Mã kế hoạch">
+          <input className={inputClass} value={form.code} onChange={(e) => set('code', e.target.value)} placeholder="VD: KH-MKT-01" />
+        </Field>
+        <Field label="Hạng mục">
+          <input className={inputClass} value={form.category} onChange={(e) => set('category', e.target.value)} placeholder="VD: Xây dựng kênh, Livestream" />
+        </Field>
         <Field label="Tên chiến dịch" required className="sm:col-span-2">
           <input className={inputClass} value={form.name} onChange={(e) => set('name', e.target.value)} autoFocus />
         </Field>
@@ -75,7 +89,12 @@ export const CampaignFormModal: React.FC<{ campaign?: Campaign | null; onClose: 
             {CAMPAIGN_STATUSES.map((s) => <option key={s} value={s}>{CAMPAIGN_STATUS_LABEL[s]}</option>)}
           </SelectInput>
         </Field>
-        <div className="hidden sm:block" />
+        <Field label="Kênh triển khai (ghi chú)">
+          <input className={inputClass} value={form.channels_note} onChange={(e) => set('channels_note', e.target.value)} placeholder="VD: TikTok & Facebook Fanpage" />
+        </Field>
+        <Field label="Link tài liệu (Docs)" className="sm:col-span-2">
+          <input type="url" className={inputClass} value={form.doc_url} onChange={(e) => set('doc_url', e.target.value)} placeholder="https://docs.google.com/..." />
+        </Field>
         <Field label="Ngày bắt đầu">
           <input type="date" className={inputClass} value={form.start_date} onChange={(e) => set('start_date', e.target.value)} />
         </Field>

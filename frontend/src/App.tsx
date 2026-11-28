@@ -24,12 +24,12 @@ import { Login } from './pages/Auth/Login';
 import { Register } from './pages/Auth/Register';
 
 const AdminDashboard     = lazy(() => import('./pages/Admin/Dashboard').then(m => ({ default: m.AdminDashboard })));
-const ChatPage           = lazy(() => import('./pages/Chat/ChatPage'));
 const TasksPage          = lazy(() => import('./pages/Tasks/TasksPage'));
 const MyTasksPage        = lazy(() => import('./pages/Tasks/MyTasksPage'));
 const TaskBoardPage      = lazy(() => import('./pages/Tasks/TaskBoardPage'));
 const TaskCalendarPage   = lazy(() => import('./pages/Tasks/TaskCalendarPage'));
 const TaskReportsPage    = lazy(() => import('./pages/Tasks/TaskReportsPage'));
+const TasksByDuePage     = lazy(() => import('./pages/Tasks/TasksByDuePage'));
 const UserProfilePage    = lazy(() => import('./pages/User/Profile'));
 const AdminProfilePage   = lazy(() => import('./pages/Admin/Profile'));
 const MediaOverview      = lazy(() => import('./pages/Media/OverviewPage'));
@@ -38,6 +38,8 @@ const PostDetailPage     = lazy(() => import('./pages/Media/PostDetailPage'));
 const MetricsPage        = lazy(() => import('./pages/Media/MetricsPage'));
 const CampaignsPage      = lazy(() => import('./pages/Media/CampaignsPage'));
 const ChannelsPage       = lazy(() => import('./pages/Media/ChannelsPage'));
+const KpisPage           = lazy(() => import('./pages/Media/KpisPage'));
+const AdminToolsPage     = lazy(() => import('./pages/Media/AdminToolsPage'));
 const SettingsPage       = lazy(() => import('./pages/Settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
 const ResourceHubPage    = lazy(() => import('./pages/Resources/ResourceHubPage').then(m => ({ default: m.ResourceHubPage })));
 const NotesPage          = lazy(() => import('./pages/Notes/NotesPage'));
@@ -109,6 +111,16 @@ function App() {
                 <ChannelsPage />
               </PrivateRoute>
             }/>
+            <Route path="/media/kpis" element={
+              <PrivateRoute allowedRoles={ALL_ROLES}>
+                <KpisPage />
+              </PrivateRoute>
+            }/>
+            <Route path="/media/admin-tools" element={
+              <PrivateRoute allowedRoles={ALL_ROLES}>
+                <AdminToolsPage />
+              </PrivateRoute>
+            }/>
 
             <Route path="/admin/dashboard" element={
               <PrivateRoute allowedRoles={[ROLE.ADMIN]}>
@@ -121,9 +133,10 @@ function App() {
               </PrivateRoute>
             }/>
 
-            {/* Công việc: 5 trang con, khớp mục xổ xuống "Công việc" ở sidebar */}
+            {/* Công việc: 6 trang con, khớp mục xổ xuống "Công việc" ở sidebar */}
             {([
               ['/tasks', <TasksPage />],
+              ['/tasks/by-due', <TasksByDuePage />],
               ['/tasks/my-tasks', <MyTasksPage />],
               ['/tasks/board', <TaskBoardPage />],
               ['/tasks/calendar', <TaskCalendarPage />],
@@ -142,12 +155,6 @@ function App() {
             <Route path="/resources/files" element={
               <PrivateRoute allowedRoles={ALL_ROLES}>
                 <FileLibraryPage />
-              </PrivateRoute>
-            }/>
-
-            <Route path="/chat" element={
-              <PrivateRoute allowedRoles={ALL_ROLES}>
-                <ChatPage />
               </PrivateRoute>
             }/>
 

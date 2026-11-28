@@ -1,8 +1,7 @@
 import React from 'react';
-import { AtSign, X, ExternalLink, MessageSquare, Bell, MessageCircle, Users } from 'lucide-react';
+import { AtSign, X, ExternalLink, MessageSquare, Bell } from 'lucide-react';
 import { useSocket, AppNotification } from '../context/SocketContext';
 import { notificationLink, NOTIFICATION_REF_LABEL } from '../lib/notificationLink';
-import { useChatStore } from '../store/useChatStore';
 import { useNavigate } from 'react-router-dom';
 
 const NotifTypeIcon = ({ type }: { type: string }) => {
@@ -10,20 +9,6 @@ const NotifTypeIcon = ({ type }: { type: string }) => {
     return (
       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-brand-soft text-brand-text">
         <AtSign className="h-4 w-4" strokeWidth={1.9} />
-      </div>
-    );
-  }
-  if (type === 'chat_message') {
-    return (
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-raised text-fg-muted">
-        <MessageCircle className="h-4 w-4" strokeWidth={1.9} />
-      </div>
-    );
-  }
-  if (type === 'chat_forum') {
-    return (
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-raised text-fg-muted">
-        <Users className="h-4 w-4" strokeWidth={1.9} />
       </div>
     );
   }
@@ -81,34 +66,7 @@ const ToastCard = ({
 
         {/* Actions */}
         <div className="flex items-center gap-2 mt-3">
-          {notif.chatUserId ? (
-            <button
-              onClick={() => {
-                onClose();
-                useChatStore.getState().setActiveTab('dm');
-                useChatStore.getState().setSelectedUserId(notif.chatUserId!);
-                useChatStore.getState().clearUnread(notif.chatUserId!);
-                window.location.href = '/chat';
-              }}
-              className="flex items-center gap-1.5 h-7 px-2.5 bg-brand hover:bg-brand-hover text-white text-[12px] font-medium rounded-control transition active:scale-[0.98] cursor-pointer"
-            >
-              <MessageCircle className="w-3.5 h-3.5" />
-              Trả lời tin nhắn
-            </button>
-          ) : notif.chatTab === 'forum' ? (
-            <button
-              onClick={() => {
-                onClose();
-                useChatStore.getState().setActiveTab('forum');
-                useChatStore.getState().clearForumUnread();
-                window.location.href = '/chat';
-              }}
-              className="flex items-center gap-1.5 h-7 px-2.5 bg-brand hover:bg-brand-hover text-white text-[12px] font-medium rounded-control transition active:scale-[0.98] cursor-pointer"
-            >
-              <Users className="w-3.5 h-3.5" />
-              Mở Diễn đàn
-            </button>
-          ) : notif.refType && onOpen ? (
+          {notif.refType && onOpen ? (
             <button
               onClick={onOpen}
               className="flex items-center gap-1.5 h-7 px-2.5 bg-brand hover:bg-brand-hover text-white text-[12px] font-medium rounded-control transition active:scale-[0.98] cursor-pointer"

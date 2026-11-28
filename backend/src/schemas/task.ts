@@ -18,7 +18,7 @@ export const TASK_TYPE_LABEL: Record<(typeof TASK_TYPES)[number], string> = {
   REPORTING:  'Đo lường số liệu',
   OTHER:      'Công việc',
 };
-export const TASK_STATUSES   = ['TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED'] as const;
+export const TASK_STATUSES   = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE', 'CANCELLED'] as const;
 export const TASK_PRIORITIES = ['LOW', 'NORMAL', 'HIGH'] as const;
 
 const blank = (v: unknown) => v === '' || v == null || v === undefined;
@@ -63,6 +63,7 @@ const taskCoreFields = {
   all_day:     z.boolean().optional(),
 
   location:    optionalText(500),
+  note:        optionalText(2000),
   remind_before_minutes: z
     .union([z.number(), z.string(), z.null()])
     .optional()
@@ -76,7 +77,8 @@ const taskCoreFields = {
   post_id:     optionalId,
   campaign_id: optionalId,
   // Người thực hiện. null / bỏ trống = người tạo tự làm
-  assignee_id: optionalId,
+  assignee_id:      optionalId,
+  collaborator_ids: z.array(z.number().int().positive()).max(20, 'Mỗi việc tối đa 20 người phối hợp.').optional(),
 };
 
 // Kết thúc phải sau bắt đầu — kiểm ở đây để controller khỏi phải nhớ.

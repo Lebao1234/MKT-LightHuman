@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import * as notificationController from '../controllers/NotificationController';
 import * as noteImageController from '../controllers/NoteImageController';
-import * as chatController from '../controllers/ChatController';
 import * as userController from '../controllers/UserController';
 import * as taskController from '../controllers/TaskController';
 import * as assetController from '../controllers/AssetController';
@@ -11,6 +10,9 @@ import * as postController from '../controllers/PostController';
 import * as metricController from '../controllers/MetricController';
 import * as noteController from '../controllers/NoteController';
 import * as reportController from '../controllers/ReportController';
+import * as kpiController from '../controllers/KpiController';
+import * as adminToolController from '../controllers/AdminToolController';
+import * as supportRequestController from '../controllers/SupportRequestController';
 import { asyncHandler as h } from '../helpers/http';
 import { authenticateToken, authorizeRoles, approvedUser } from '../middlewares/auth';
 import { validate } from '../middlewares/validate';
@@ -24,6 +26,7 @@ import { changeRoleSchema, createUserSchema, resetPasswordSchema, updateUserSche
 import {
   bulkChannelMetricsSchema,
   bulkPostMetricsSchema,
+  channelMetricAggregateQuerySchema,
   createCampaignSchema,
   createChannelMetricSchema,
   createChannelSchema,
@@ -40,8 +43,23 @@ import {
   updateCampaignSchema,
   updateChannelSchema,
   updateNoteSchema,
+  updatePostChannelSchema,
   updatePostSchema,
 } from '../schemas/media';
+import {
+  checkAdminToolSchema,
+  createAdminToolSchema,
+  createKpiSchema,
+  createSupportRequestSchema,
+  leaderWeeklyQuerySchema,
+  listAdminToolsQuerySchema,
+  listKpisQuerySchema,
+  monthlyOverviewQuerySchema,
+  tasksByDueQuerySchema,
+  updateAdminToolSchema,
+  updateKpiSchema,
+  updateSupportRequestSchema,
+} from '../schemas/management';
 import {
   bulkCreateAssetsSchema,
   bulkDeleteAssetsSchema,
@@ -85,6 +103,7 @@ router.get('/channels/:id', h(channelController.getById));
 router.put('/channels/:id', validate({ body: updateChannelSchema }), h(channelController.update));
 router.delete('/channels/:id', h(channelController.remove));
 router.get('/channels/:id/metrics', validate({ query: metricRangeQuerySchema }), h(metricController.listChannelMetrics));
+router.get('/channels/:id/metrics/aggregate', validate({ query: channelMetricAggregateQuerySchema }), h(metricController.aggregateChannelMetrics));
 
 // Chiến dịch
 router.get('/campaigns', validate({ query: listCampaignsQuerySchema }), h(campaignController.list));
@@ -100,6 +119,8 @@ router.get('/posts/:id', h(postController.getById));
 router.put('/posts/:id', validate({ body: updatePostSchema }), h(postController.update));
 router.delete('/posts/:id', h(postController.remove));
 router.put('/posts/:id/assignees', validate({ body: setAssigneesSchema }), h(postController.setAssignees));
+router.put('/posts/:id/channels/:channelId', validate({ body: updatePostChannelSchema }), h(postController.updatePostChannel));
+router.patch('/posts/:id/channels/:channelId', validate({ body: updatePostChannelSchema }), h(postController.updatePostChannel));
 router.get('/posts/:id/metrics', validate({ query: metricRangeQuerySchema }), h(metricController.listPostMetrics));
 router.post('/posts/:id/documents', upload.single('file'), h(postController.uploadDocument));
 router.delete('/posts/:id/documents/:documentId', h(postController.deleteDocument));
@@ -119,8 +140,28 @@ router.get('/notes/mentionable', h(noteController.mentionable));
 router.put('/notes/:id', validate({ body: updateNoteSchema }), h(noteController.update));
 router.delete('/notes/:id', h(noteController.remove));
 
-// Dashboard
+// Dashboard & Báo cáo
 router.get('/reports/overview', validate({ query: overviewQuerySchema }), h(reportController.overview));
+router.get('/reports/tasks-by-due', validate({ query: tasksByDueQuerySchema }), h(reportController.tasksByDue));
+router.get('/reports/leader-weekly', validate({ query: leaderWeeklyQuerySchema }), h(reportController.leaderWeekly));
+router.get('/reports/monthly-overview', validate({ query: monthlyOverviewQuerySchema }), h(reportController.monthlyOverview));
+
+// ─── KPI THÁNG, TRANG QUẢN TRỊ, CẦN HỖ TRỢ ───────────────────────────────────
+router.get('/kpis', validate({ query: listKpisQuerySchema }), h(kpiController.list));
+router.post('/kpis', validate({ body: createKpiSchema }), h(kpiController.create));
+router.put('/kpis/:id', validate({ body: updateKpiSchema }), h(kpiController.update));
+router.delete('/kpis/:id', h(kpiController.remove));
+
+router.get('/admin-tools', validate({ query: listAdminToolsQuerySchema }), h(adminToolController.list));
+router.post('/admin-tools', validate({ body: createAdminToolSchema }), h(adminToolController.create));
+router.put('/admin-tools/:id', validate({ body: updateAdminToolSchema }), h(adminToolController.update));
+router.patch('/admin-tools/:id/check', validate({ body: checkAdminToolSchema }), h(adminToolController.markChecked));
+router.delete('/admin-tools/:id', h(adminToolController.remove));
+
+router.get('/support-requests', h(supportRequestController.list));
+router.post('/support-requests', validate({ body: createSupportRequestSchema }), h(supportRequestController.create));
+router.put('/support-requests/:id', validate({ body: updateSupportRequestSchema }), h(supportRequestController.update));
+router.delete('/support-requests/:id', h(supportRequestController.remove));
 
 // --- CÔNG VIỆC & LỊCH HẸN ---
 // Việc là dữ liệu cá nhân: controller khoá cứng theo owner, kể cả với admin.
@@ -139,20 +180,6 @@ router.delete('/note-images', noteImageController.deleteNoteImage);
 router.get('/notifications', notificationController.getNotifications);
 router.put('/notifications/read-all', notificationController.markAllAsRead);
 router.put('/notifications/:id/read', notificationController.markNotificationAsRead);
-
-// --- INTERNAL CHAT ROUTERS ---
-router.get('/chat/conversations', chatController.getConversations);
-router.get('/chat/forum', chatController.getForumHistory);
-router.get('/chat/history/:receiverId', chatController.getChatHistory);
-
-// Tải tệp đính kèm trong chat.
-// `ChatController.uploadAttachment` đã tồn tại đầy đủ từ đầu nhưng CHƯA TỪNG
-// được gắn route, nên nút kẹp giấy ở khung soạn tin luôn nhận 404. Đây là lý do
-// duy nhất khiến tính năng gửi tệp chưa bao giờ chạy.
-router.post('/chat/attachments', upload.single('file'), chatController.uploadAttachment);
-
-// Đánh dấu đã đọc một cuộc hội thoại (peerId = 0 nghĩa là kênh diễn đàn)
-router.post('/chat/read', chatController.markConversationRead);
 
 // --- ASSETS & GOOGLE DRIVE RESOURCES ROUTERS ---
 router.get('/assets', assetController.getAssets);

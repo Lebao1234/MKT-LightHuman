@@ -1,5 +1,4 @@
 import { PrismaClient } from '@prisma/client';
-import mongoose from 'mongoose';
 import { supabase } from './supabase';
 import dotenv from 'dotenv';
 
@@ -31,29 +30,14 @@ export const connectAllDatabases = async () => {
     process.exit(1);
   }
 
-  // 2. Kết nối MongoDB
-  try {
-    const mongoUri = process.env.MONGO_URI;
-    if (!mongoUri) {
-      console.warn('MongoDB             : MONGO_URI chưa cấu hình — bỏ qua');
-    } else {
-      await mongoose.connect(mongoUri);
-      console.log('MongoDB Atlas        : Kết nối thành công');
-    }
-  } catch (err) {
-    console.error('MongoDB Atlas        : Kết nối thất bại', err);
-    process.exit(1);
-  }
-
-  // 3. Kiểm tra Supabase
+  // 2. Kiểm tra Supabase
   const supabaseUrl = process.env.SUPABASE_URL?.trim();
-  const supabaseKey = process.env.SUPABASE_KEY?.trim();
+  const supabaseKey = process.env.SUPABASE_KEY?.trim() || process.env.SUPABASE_SECRET_KEY?.trim();
   if (!supabaseUrl || !supabaseKey) {
-    console.warn('Supabase Storage    : SUPABASE_URL hoặc SUPABASE_KEY chưa cấu hình — bỏ qua');
+    console.warn('Supabase Storage    : SUPABASE_URL hoặc SUPABASE_SECRET_KEY chưa cấu hình — bỏ qua');
   } else {
     console.log('Supabase Storage     : Đã khởi tạo client');
   }
 
   console.log('=============================================');
 };
-

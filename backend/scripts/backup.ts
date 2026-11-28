@@ -1,7 +1,6 @@
 import fs from 'fs';
 import path from 'path';
 import dotenv from 'dotenv';
-import mongoose from 'mongoose';
 import { prisma } from '../src/config/db';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -104,41 +103,8 @@ async function runBackup() {
     summary.postgres.connectionError = err.message;
   }
 
-  // 2. BACKUP MONGODB
-  console.log('\n[2/2] Đang sao lưu MongoDB Atlas...');
-  const mongoUri = process.env.MONGO_URI;
-  if (!mongoUri) {
-    console.warn('  ! MONGO_URI không tìm thấy trong file .env, bỏ qua MongoDB.');
-    summary.mongodb.status = 'SKIPPED_NO_URI';
-  } else {
-    try {
-      await mongoose.connect(mongoUri);
-      const db = mongoose.connection.db;
-      if (!db) {
-        throw new Error('Không truy cập được database MongoDB.');
-      }
-      const collections = await db.listCollections().toArray();
-
-      for (const col of collections) {
-        try {
-          const docs = await db.collection(col.name).find({}).toArray();
-          fs.writeFileSync(path.join(mongoDir, `${col.name}.json`), JSON.stringify(docs, null, 2), 'utf-8');
-          consolidated.mongodb[col.name] = docs;
-          summary.mongodb[col.name] = docs.length;
-          summary.totalRecords += docs.length;
-          console.log(`  ✓ [MongoDB]    ${col.name.padEnd(24)}: ${docs.length} tài liệu`);
-        } catch (colErr: any) {
-          console.error(`  ✗ [MongoDB] Lỗi khi đọc collection ${col.name}:`, colErr.message);
-          summary.mongodb[col.name] = { error: colErr.message };
-        }
-      }
-
-      await mongoose.disconnect();
-    } catch (err: any) {
-      console.error('Lỗi kết nối MongoDB:', err);
-      summary.mongodb.connectionError = err.message;
-    }
-  }
+  // MongoDB đã được loại bỏ khỏi hệ thống; chỉ sao lưu PostgreSQL.
+  summary.mongodb.status = 'REMOVED';
 
   // Lưu file tổng hợp
   fs.writeFileSync(path.join(backupDir, 'full_database_backup.json'), JSON.stringify(consolidated, jsonReplacer, 2), 'utf-8');

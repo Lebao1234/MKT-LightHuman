@@ -3,13 +3,12 @@ import { io, Socket } from 'socket.io-client';
 import { useAuth } from './AuthContext';
 import api, { getAccessToken, refreshSession } from '../services/api';
 import { withErrorMessage } from '../lib/errors';
-import { useChatStore } from '../store/useChatStore';
 
 export type NotificationRefType = 'post' | 'campaign' | 'task';
 
-// Định dạng thông báo nhận được
+// Định dạng thông báo nhận được (ID số từ PostgreSQL)
 export interface AppNotification {
-  id: string;
+  id: number | string;
   title: string;
   content: string;
   noteContent?: string;      // preview nội dung ghi chú
@@ -19,8 +18,6 @@ export interface AppNotification {
   refType?: NotificationRefType;
   refId?: number;
   refTitle?: string;
-  chatUserId?: number;       // id người gửi tin nhắn trực tiếp
-  chatTab?: 'dm' | 'forum';  // tab chat (dm hoặc forum)
   isRead: boolean;
   createdAt: string;
 }
@@ -31,7 +28,7 @@ interface SocketContextType {
   notifications: AppNotification[];
   unreadCount: number;
   refreshNotifications: () => Promise<void>;
-  markAsRead: (id: string) => Promise<void>;
+  markAsRead: (id: number | string) => Promise<void>;
   markAllAsRead: () => Promise<void>;
   toastNotification: AppNotification | null;
   clearToast: () => void;
@@ -74,7 +71,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }, 'Không thể tải danh sách thông báo.');
   }, []);
 
-  const markAsRead = useCallback(async (id: string) => {
+  const markAsRead = useCallback(async (id: number | string) => {
     await withErrorMessage(async () => {
       await api.put(`/notifications/${id}/read`);
       setNotifications(prev =>
@@ -163,88 +160,6 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setTimeout(() => {
         setToastNotification(current => current?.id === newNotif.id ? null : current);
       }, 6000);
-    });
-
-    // Nhận tin nhắn chat trực tiếp (DM) Realtime
-    newSocket.on('receive_message', (msg: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
-      const currentUid = Number(userId);
-      const senderId = Number(msg.sender_id);
-      const isFromMe = senderId === currentUid;
-
-      const chatStore = useChatStore.getState();
-      const isChattingWithSender =
-        window.location.pathname === '/chat' &&
-        chatStore.activeTab === 'dm' &&
-        chatStore.selectedUserId === senderId;
-
-      // Thêm tin nhắn TRƯỚC, kể cả khi do chính mình gửi từ một tab khác.
-      // Bản cũ `return` ngay ở đây để khỏi hiện toast, nhưng như vậy là bỏ luôn
-      // cả việc thêm vào store — nên mở CRM ở hai tab, nhắn ở tab này thì tab
-      // kia không bao giờ thấy tin nhắn đó.
-      chatStore.addMessage(msg, currentUid);
-
-      // Toast thì mới cần bỏ qua: không ai muốn được báo về tin của chính mình
-      if (!isFromMe && !isChattingWithSender) {
-        const senderName = msg.sender_name || 'Đồng nghiệp';
-        const rawContent = msg.content || (msg.file_url ? 'Đã gửi một tệp đính kèm' : 'Tin nhắn mới');
-        const preview = rawContent.length > 70 ? `${rawContent.slice(0, 70)}...` : rawContent;
-
-        const chatNotif: AppNotification = {
-          id: `msg-${msg.id || msg._id || Date.now()}`,
-          title: `Tin nhắn mới từ ${senderName}`,
-          content: `${senderName} đã gửi tin nhắn cho bạn: "${preview}"`,
-          authorName: senderName,
-          type: 'chat_message',
-          chatUserId: senderId,
-          isRead: false,
-          createdAt: msg.created_at || new Date().toISOString(),
-        };
-
-        setToastNotification(chatNotif);
-        setTimeout(() => {
-          setToastNotification(current => current?.id === chatNotif.id ? null : current);
-        }, 7000);
-      }
-    });
-
-    // Nhận tin nhắn nhóm Diễn đàn (Forum) Realtime
-    newSocket.on('forum_message', (msg: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
-      const currentUid = Number(userId);
-      const senderId = Number(msg.sender_id);
-      const isFromMe = senderId === currentUid;
-
-      const chatStore = useChatStore.getState();
-      const isViewingForum =
-        window.location.pathname === '/chat' && chatStore.activeTab === 'forum';
-
-      // Kênh diễn đàn chỉ có một sự kiện duy nhất là `forum_message`, máy chủ
-      // không gửi kèm `message_sent` như với tin nhắn riêng. Bản cũ `return`
-      // ngay khi thấy tin của chính mình, nên tin nhắn bạn vừa gửi vào nhóm
-      // KHÔNG hiện trong cửa sổ của chính bạn cho tới khi tải lại trang.
-      // `addForumMessage` đã tự biết không tăng số chưa đọc cho tin của mình.
-      chatStore.addForumMessage(msg, currentUid);
-
-      if (!isFromMe && !isViewingForum) {
-        const senderName = msg.sender_name || 'Đồng nghiệp';
-        const rawContent = msg.content || (msg.file_url ? 'Đã gửi một tệp đính kèm' : 'Tin nhắn mới');
-        const preview = rawContent.length > 70 ? `${rawContent.slice(0, 70)}...` : rawContent;
-
-        const forumNotif: AppNotification = {
-          id: `forum-${msg.id || msg._id || Date.now()}`,
-          title: `Tin nhắn trong Thảo luận chung`,
-          content: `${senderName} nhắn trong Thảo luận chung: "${preview}"`,
-          authorName: senderName,
-          type: 'chat_forum',
-          chatTab: 'forum',
-          isRead: false,
-          createdAt: msg.created_at || new Date().toISOString(),
-        };
-
-        setToastNotification(forumNotif);
-        setTimeout(() => {
-          setToastNotification(current => current?.id === forumNotif.id ? null : current);
-        }, 7000);
-      }
     });
 
     return () => {

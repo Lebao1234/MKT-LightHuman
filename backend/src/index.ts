@@ -8,7 +8,6 @@ import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { createHash } from 'crypto';
 import apiRoute  from './routes/api';
 import authRoute from './routes/authRoute';
-import mongoose from 'mongoose';
 import { connectAllDatabases, prisma } from './config/db';
 import { initSocket } from './sockets/socketManager';
 import { startTaskReminderJob, stopTaskReminderJob } from './jobs/taskReminder';
@@ -17,7 +16,7 @@ import { disconnectRedis } from './config/redis';
 import { uploadErrorResponse } from './middlewares/upload';
 import { HttpError, prismaErrorResponse } from './helpers/http';
 import { HybridRateLimitStore } from './helpers/rateLimitStore';
-import { verifyAccessToken } from './helpers/session';
+import { getJwtSecret, verifyAccessToken } from './helpers/session';
 
 dotenv.config();
 
@@ -25,10 +24,11 @@ const app    = express();
 const server = createServer(app);
 
 // ─── KIỂM TRA CẤU HÌNH BẮT BUỘC ──────────────────────────────────────────────
-// Thiếu JWT_SECRET thì toàn bộ xác thực mất tác dụng — dừng ngay thay vì chạy tiếp.
-if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
-  console.error('JWT_SECRET chưa được cấu hình hoặc quá ngắn (cần tối thiểu 32 ký tự).');
-  console.error('Tạo chuỗi mới: node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))"');
+// Thiếu JWT secret (JWT_SECRET / SUPABASE_JWT_SECRET / SUPABASE_SECRET_KEY)
+// thì toàn bộ xác thực mất tác dụng — dừng ngay thay vì chạy tiếp.
+const jwtSecret = getJwtSecret();
+if (!jwtSecret || jwtSecret.length < 32) {
+  console.error('JWT_SECRET / SUPABASE_SECRET_KEY chưa được cấu hình hoặc quá ngắn (cần tối thiểu 32 ký tự).');
   process.exit(1);
 }
 
@@ -152,7 +152,6 @@ const uploadLimiter = limiter('upload', {
 });
 const UPLOAD_PATHS = [
   '/api/assets/upload',
-  '/api/chat/attachments',
   '/api/note-images',
   '/api/users/:id/avatar',
   '/api/posts/:id/documents',
@@ -239,8 +238,6 @@ const start = async () => {
       try {
         await prisma.$disconnect();
         console.log('Prisma PostgreSQL đã ngắt kết nối.');
-        await mongoose.disconnect();
-        console.log('Mongoose MongoDB đã ngắt kết nối.');
         await disconnectRedis();
       } catch (e) {
         console.error('Lỗi khi giải phóng tài nguyên database:', e);

@@ -1,83 +1,143 @@
-# QuanLyHTKH - Hệ Thống CRM & Nội Bộ (Internal Chat & CRM)
+# LightHuman — Hệ thống Quản lý Truyền thông & Cộng tác Nội bộ
 
-QuanLyHTKH là một ứng dụng quản lý khách hàng (CRM) kết hợp hệ thống nhắn tin nội bộ thời gian thực. Dự án được thiết kế với kiến trúc hiện đại, phân tách dữ liệu linh hoạt và tối ưu chi phí vận hành cho các đội nhóm kinh doanh.
+**LightHuman** là hệ thống nội bộ dành cho đội Truyền thông (Media), hỗ trợ quản lý kênh, chiến dịch, bài đăng, số liệu hiệu quả, công việc/lịch trình, ghi chú tương tác, kho tài nguyên và trò chuyện thời gian thực.
 
-## 🌟 Tính Năng Nổi Bật
+Dự án được tổ chức theo cấu trúc monorepo (`npm workspaces`) gồm `backend` và `frontend`, sử dụng Node.js `22.15.0` (xem `.nvmrc`).
 
-### 1. Quản lý Khách Hàng (CRM)
-- Quản lý danh sách khách hàng, trạng thái (Lead, Deal, Lost, Win), nguồn khách và thông tin liên hệ.
-- **Timeline Tương Tác**: Ghi chú lại lịch sử làm việc với khách hàng. 
-- **Tagging / Mention**: Hỗ trợ gõ `@Tên_nhân_viên` để tag thành viên khác vào ghi chú, hệ thống sẽ tự động gửi thông báo real-time.
-- Quản lý file đính kèm/tài liệu liên quan đến khách hàng.
+---
 
-### 2. Trò Chuyện Nội Bộ (Real-time Chat)
-- **Direct Message (1-1)**: Nhắn tin riêng tư giữa các thành viên trong nhóm.
-- **Diễn Đàn Nhóm (Forum)**: Kênh thảo luận chung cho tất cả thành viên.
-- Trạng thái hoạt động (Online/Offline) được cập nhật liên tục theo thời gian thực.
-- Nhận thông báo (Push Notification) tức thì khi có tin nhắn hoặc được nhắc tên.
+## Tính năng chính
 
-### 3. Hệ thống Phân Quyền (RBAC)
-- Xác thực bảo mật với JWT.
-- Phân quyền theo Role (`admin`, `user`).
-- Quản trị viên (Admin) có quyền duyệt tài khoản mới, quản lý mọi luồng dữ liệu của đội nhóm.
+- **Quản lý Truyền thông (Media)**:
+  - Quản lý **Kênh (Channel)**, **Chiến dịch (Campaign)** và **Bài đăng (Post)** kèm người thực hiện, thẻ (tags), tài liệu đính kèm và số liệu thống kê (views, reach…).
+  - **Ghi chú & Timeline (Exchange)**: Trao đổi theo dòng thời gian trên từng hạng mục, hỗ trợ `@mention` để nhắc tên và gửi thông báo tức thì.
+  - **Kho tài nguyên (Asset)**: Lưu trữ và quản lý tệp tin đính kèm qua Supabase Storage.
+- **Công việc & Lịch (Task)**:
+  - Quản lý công việc cá nhân và lịch trình theo múi giờ `Asia/Ho_Chi_Minh`.
+  - Job nền tự động nhắc việc trước giờ bắt đầu.
+- **Trò chuyện Nội bộ (Real-time Chat)**:
+  - Nhắn tin thời gian thực qua Socket.io, cập nhật trạng thái hoạt động (Online/Offline) và số lượng tin chưa đọc.
+  - Đẩy thông báo (Push Notification) tức thì khi có tin nhắn mới hoặc được `@mention`.
+- **Xác thực & Phân quyền (RBAC)**:
+  - Access token JWT (15 phút, lưu trong bộ nhớ trình duyệt) kết hợp Refresh token qua `httpOnly` cookie (`lh_rt`, xoay vòng mỗi lần làm mới, lưu băm trong MongoDB) và bảo vệ CSRF.
+  - 3 vai trò (`admin`, `leader`, `user`):
+    - `admin`: Quản trị tài khoản (duyệt/tạo/xoá người dùng, đổi vai trò) và toàn quyền nội dung.
+    - `leader`: Toàn quyền nội dung của team (không quản trị tài khoản).
+    - `user`: Chỉnh sửa nội dung do mình sở hữu hoặc được giao.
+    - Dữ liệu công việc (`Task`) được giới hạn riêng cho người sở hữu/người được giao.
 
-## 🛠 Công Nghệ Sử Dụng (Tech Stack)
+---
 
-Dự án áp dụng kiến trúc **Polyglot Persistence** (sử dụng nhiều loại CSDL cùng lúc) để tối ưu hóa hiệu năng:
+## Công nghệ sử dụng (Tech Stack)
 
-**Frontend:**
-- React 19 + Vite + TypeScript.
-- Tailwind CSS & Material UI (MUI).
-- Socket.io-client (Real-time).
-- React-mentions (Xử lý tag tên nhân viên).
+Dự án áp dụng kiến trúc **Polyglot Persistence** để tối ưu cho từng loại dữ liệu:
 
-**Backend:**
-- Node.js + Express + TypeScript.
-- Socket.io (Xử lý kết nối thời gian thực).
-- JWT & Bcryptjs (Xác thực và bảo mật).
-- Multer (Xử lý file upload).
+### Backend (`backend/`)
+- **Runtime & Framework**: Node.js, Express 4, TypeScript
+- **Real-time**: Socket.io (hỗ trợ `@socket.io/redis-adapter` khi chạy nhiều instance)
+- **CSDL & Lưu trữ**:
+  - **PostgreSQL (Supabase + Prisma)**: Dữ liệu nghiệp vụ có quan hệ (`User`, `Channel`, `Campaign`, `Post`, `Exchange`, `NoteMention`, `Task`, `Asset`).
+  - **MongoDB (Mongoose)**: Dữ liệu luồng và phiên (`Notification`, `GlobalMessage`, `ChatReadState`, `RefreshSession`).
+  - **Supabase Storage**: Lưu trữ tệp tải lên (tối đa 10MB/tệp).
+  - **Redis** *(tuỳ chọn)*: Đồng bộ Socket.io, khoá job nhắc việc và chia sẻ rate-limit khi scale nhiều instance.
+- **Validation & Bảo mật**: Zod 4, JWT, Bcryptjs, Helmet, Express Rate Limit, CORS allowlist & CSRF middleware.
 
-**Cơ sở dữ liệu & Lưu trữ (Databases & Storage):**
-- **PostgreSQL (Supabase + Prisma)**: Lưu trữ dữ liệu cấu trúc chuẩn (Users, Customers, Roles).
-- **MongoDB Atlas (Mongoose)**: Lưu trữ luồng dữ liệu linh hoạt không giới hạn (Lịch sử Chat, Ghi chú khách hàng, Thông báo).
-- **Supabase Storage**: Quản lý và lưu trữ file đính kèm.
+### Frontend (`frontend/`)
+- **Framework**: React 19, Vite, TypeScript
+- **Giao diện**: Tailwind CSS 4, Lucide React
+- **Quản lý trạng thái & Dữ liệu**: TanStack Query, Zustand (chat), Axios (tự động refresh token khi gặp `401`), React Router DOM
+- **Real-time & Tiện ích**: Socket.io-client, React-mentions, Emoji Picker, ExcelJS
 
-## 🚀 Hướng Dẫn Cài Đặt
+---
 
-### Yêu cầu hệ thống
-- Node.js phiên bản `v22.15.0` (Khuyên dùng [nvm](https://github.com/nvm-sh/nvm)).
+## Yêu cầu hệ thống
 
-### Chạy dự án ở chế độ Development
+- **Node.js**: `v22.15.0` (khuyên dùng `nvm` để khớp với file `.nvmrc`).
+- **PostgreSQL** (ví dụ: Supabase) và **MongoDB** (ví dụ: MongoDB Atlas).
+- **Supabase Storage** (cho tính năng tải lên tệp tin).
+- **Redis** *(chỉ cần thiết khi chạy nhiều instance backend song song)*.
 
-**1. Khởi chạy Backend:**
-Mở terminal và trỏ vào thư mục `backend`:
+---
+
+## Hướng dẫn cài đặt & Cấu hình
+
+### 1. Cài đặt dependencies
+
+Tại thư mục gốc của dự án:
+
+```bash
+npm install
+```
+
+### 2. Cấu hình biến môi trường
+
+Sao chép các file mẫu thành `.env`:
+
+```bash
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
+```
+
+**Các biến môi trường quan trọng ở `backend/.env`:**
+- `PORT`: Cổng chạy backend (mặc định `5000`).
+- `FRONTEND_URL`: Danh sách origin được phép gọi API (phân tách bởi dấu phẩy, ví dụ `http://localhost:5173`).
+- `DATABASE_URL`: Chuỗi kết nối PostgreSQL Transaction Pooler (cổng `6543`) dùng khi runtime.
+- `DIRECT_URL`: Chuỗi kết nối PostgreSQL Session Pooler (cổng `5432`) dùng cho Prisma migrate.
+- `MONGO_URI`: **Bắt buộc** — lưu refresh token session, thông báo và lịch sử chat.
+- `SUPABASE_URL` & `SUPABASE_KEY`: Thông tin Supabase Storage.
+- `JWT_SECRET`: **Tối thiểu 32 ký tự** (backend sẽ thoát nếu ngắn hơn 32 ký tự).
+- `COOKIE_SAMESITE`: Đặt `lax` khi frontend và API cùng site; đặt `none` khi khác domain.
+- `REDIS_URL` *(tuỳ chọn)*: Bỏ trống nếu chỉ chạy 1 instance backend.
+- `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`: Thông tin tạo tài khoản admin đầu tiên khi chạy seed.
+
+**Các biến môi trường ở `frontend/.env`:**
+- `VITE_API_URL`: URL của REST API (có hậu tố `/api`, ví dụ `http://localhost:5000/api`).
+- `VITE_SOCKET_URL`: Origin của server Socket.io (không có `/api`, ví dụ `http://localhost:5000`).
+
+### 3. Khởi tạo cơ sở dữ liệu & Tài khoản Admin đầu tiên
+
 ```bash
 cd backend
-npm install
-npm run prisma:generate  # Khởi tạo Prisma Client
-npm run prisma:migrate   # Đồng bộ bảng dữ liệu vào PostgreSQL
-npm run dev              # Chạy server ở http://localhost:5000
+npm run prisma:generate   # Sinh Prisma Client
+npm run prisma:migrate    # Tạo/áp dụng migration vào PostgreSQL ở local
+npm run seed              # Tạo tài khoản admin từ ADMIN_EMAIL / ADMIN_PASSWORD / ADMIN_NAME
 ```
 
-**2. Khởi chạy Frontend:**
-Mở thêm một terminal mới và trỏ vào thư mục `frontend`:
+---
+
+## Các lệnh thường dùng
+
+### Chế độ Development
+
+Chạy từ **thư mục gốc** để khởi động đồng thời cả backend (`http://localhost:5000`) và frontend (`http://localhost:5173`):
+
 ```bash
-cd frontend
-npm install
-npm run dev              # Chạy web ở http://localhost:5173
+npm run dev
 ```
 
-### Chế độ Production (Build)
+Hoặc chạy riêng từng phần từ thư mục gốc:
+- `npm run dev:backend` — chỉ chạy backend (`ts-node-dev`)
+- `npm run dev:frontend` — chỉ chạy frontend (`vite`)
 
-Để build ứng dụng đưa lên server thật:
-```bash
-# Build Backend
-cd backend && npm install && npm run prisma:generate && npm run build
-npm start
+### Kiểm tra & Build Production
 
-# Build Frontend
-cd ../frontend && npm install && npm run build
-```
+Từ thư mục gốc:
+- `npm run build` — build `backend` rồi `frontend`
+- `npm run backup` — chạy script sao lưu (`backend/scripts/backup.ts`)
 
-## 📚 Tài liệu tham khảo
-- Vui lòng xem [DATABASE_SETUP.md](./DATABASE_SETUP.md) để biết cách thiết lập tài khoản miễn phí cho MongoDB Atlas và Supabase.
+Từ thư mục `frontend/`:
+- `npm run lint` — kiểm tra ESLint
+- `npm run build` — kiểm tra TypeScript và đóng gói (`tsc -b && vite build`)
+
+Từ thư mục `backend/`:
+- `npm run build` — chạy `prisma generate && prisma migrate deploy && tsc`
+- `npm start` — chạy bản build tại `dist/index.js`
+
+> **Lưu ý:** Lệnh `npm run build` trong `backend/` sẽ thực thi `prisma migrate deploy` lên cơ sở dữ liệu được trỏ bởi `DIRECT_URL`. Không chạy lệnh này với biến môi trường production nếu chưa sẵn sàng áp dụng migration.
+
+---
+
+## Triển khai (Deployment)
+
+- **Frontend**: Cấu hình sẵn cho Vercel tại `frontend/vercel.json` (SPA rewrite và cache assets).
+- **Backend**: Build bằng `npm run build -w backend` và khởi chạy bằng `npm start -w backend`. Đảm bảo cấu hình đúng `FRONTEND_URL`, `COOKIE_SAMESITE` và `REDIS_URL` (nếu chạy nhiều instance).

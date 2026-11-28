@@ -67,15 +67,55 @@ const CHANNEL_COLUMNS = [
   { field: 'channel_name', aliases: ['kenh', 'kênh', 'ten kenh', 'tên kênh', 'channel'] },
   { field: 'date', aliases: ['ngay', 'ngày'] },
   { field: 'followers', aliases: ['nguoi theo doi', 'người theo dõi', 'follower', 'followers', 'subscribers'] },
-  { field: 'reach', aliases: ['tiep can', 'tiếp cận'] },
-  { field: 'engagement', aliases: ['tuong tac', 'tương tác'] },
+  { field: 'new_followers', aliases: ['follower moi', 'nguoi theo doi moi', 'new followers', 'sub moi'] },
+  { field: 'views', aliases: ['luot xem', 'lượt xem', 'views'] },
+  { field: 'views_organic', aliases: ['views organic', 'luot xem tu nhien', 'xem tu nhien'] },
+  { field: 'views_paid', aliases: ['views paid', 'luot xem quang cao', 'xem quang cao'] },
+  { field: 'viewers', aliases: ['viewers', 'nguoi xem', 'người xem'] },
+  { field: 'views_3s', aliases: ['views 3s', 'luot xem 3s', '3s views'] },
+  { field: 'reach', aliases: ['tiep can', 'tiếp cận', 'reach'] },
+  { field: 'engagement', aliases: ['tuong tac', 'tương tác', 'engagement'] },
+  { field: 'impressions', aliases: ['hien thi', 'hiển thị', 'impressions'] },
+  { field: 'watch_time_seconds', aliases: ['thoi gian xem', 'watch time', 'watch time seconds'] },
+  { field: 'likes', aliases: ['luot thich', 'lượt thích', 'likes', 'reactions'] },
+  { field: 'comments', aliases: ['binh luan', 'bình luận', 'comments'] },
+  { field: 'shares', aliases: ['chia se', 'chia sẻ', 'shares', 'reposts'] },
+  { field: 'page_views', aliases: ['page views', 'luot xem trang'] },
+  { field: 'unique_visitors', aliases: ['unique visitors', 'khach truy cap'] },
+  { field: 'clicks', aliases: ['clicks', 'luot click'] },
+  { field: 'searches', aliases: ['searches', 'tim kiem'] },
+  { field: 'note', aliases: ['ghi chu', 'ghi chú', 'note'] },
 ];
+
+const INITIAL_CHANNEL_FORM = {
+  date: todayValue(),
+  followers: '',
+  new_followers: '',
+  views: '',
+  views_organic: '',
+  views_paid: '',
+  viewers: '',
+  views_3s: '',
+  reach: '',
+  engagement: '',
+  impressions: '',
+  watch_time_seconds: '',
+  likes: '',
+  comments: '',
+  shares: '',
+  page_views: '',
+  unique_visitors: '',
+  clicks: '',
+  searches: '',
+  note: '',
+};
 
 const ChannelMetricPanel: React.FC = () => {
   const { data: channels = [] } = useChannels();
   const save = useSaveChannelMetric();
   const [channelId, setChannelId] = useState<number | ''>('');
-  const [form, setForm] = useState({ date: todayValue(), followers: '', reach: '', engagement: '' });
+  const [form, setForm] = useState(INITIAL_CHANNEL_FORM);
+  const [showMore, setShowMore] = useState(false);
   const effectiveId = channelId || channels[0]?.id || null;
   const { data: history = [] } = useChannelMetrics(effectiveId);
 
@@ -84,14 +124,30 @@ const ChannelMetricPanel: React.FC = () => {
     if (!effectiveId) return notify.error('Chưa có kênh nào để nhập.');
     try {
       await save.mutateAsync({
-        channel_id: effectiveId,
-        date: form.date,
-        followers: form.followers || null,
-        reach: form.reach || null,
-        engagement: form.engagement || null,
+        channel_id:         effectiveId,
+        date:               form.date,
+        followers:          form.followers || null,
+        new_followers:      form.new_followers || null,
+        views:              form.views || null,
+        views_organic:      form.views_organic || null,
+        views_paid:         form.views_paid || null,
+        viewers:            form.viewers || null,
+        views_3s:           form.views_3s || null,
+        reach:              form.reach || null,
+        engagement:         form.engagement || null,
+        impressions:        form.impressions || null,
+        watch_time_seconds: form.watch_time_seconds || null,
+        likes:              form.likes || null,
+        comments:           form.comments || null,
+        shares:             form.shares || null,
+        page_views:         form.page_views || null,
+        unique_visitors:    form.unique_visitors || null,
+        clicks:             form.clicks || null,
+        searches:           form.searches || null,
+        note:               form.note.trim() || null,
       });
       notify.success('Đã lưu số liệu kênh.');
-      setForm({ ...form, followers: '', reach: '', engagement: '' });
+      setForm({ ...INITIAL_CHANNEL_FORM, date: form.date });
     } catch (err) {
       notify.error(err, 'Không lưu được số liệu kênh.');
     }
@@ -102,20 +158,66 @@ const ChannelMetricPanel: React.FC = () => {
     return { key: m.date, label: `${d}/${mo}`, title: `${d}/${mo}/${y}`, value: m.followers ?? 0, detail: `${formatNumber(m.followers)} người theo dõi` };
   });
 
+  const numInput = (label: string, key: keyof typeof INITIAL_CHANNEL_FORM) => (
+    <Field label={label}>
+      <input
+        inputMode="numeric"
+        className={`${inputClass} tnum`}
+        value={form[key]}
+        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+        placeholder="0"
+      />
+    </Field>
+  );
+
   return (
     <Panel title="Số liệu kênh theo ngày" subtitle="Nhập lại cùng một ngày sẽ ghi đè số cũ.">
-      <form onSubmit={submit} className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <Field label="Kênh" className="col-span-2 sm:col-span-1">
+      <form onSubmit={submit} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Field label="Kênh" className="col-span-2 sm:col-span-2">
           <SelectInput value={effectiveId ?? ''} onChange={(e) => setChannelId(e.target.value ? Number(e.target.value) : '')}>
             {channels.length === 0 && <option value="">Chưa có kênh</option>}
             {channels.map((c) => <option key={c.id} value={c.id}>{c.name} · {PLATFORM_LABEL[c.platform]}</option>)}
           </SelectInput>
         </Field>
-        <Field label="Ngày"><input type="date" className={inputClass} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
-        <Field label="Người theo dõi"><input inputMode="numeric" className={`${inputClass} tnum`} value={form.followers} onChange={(e) => setForm({ ...form, followers: e.target.value })} placeholder="0" /></Field>
-        <Field label="Tiếp cận"><input inputMode="numeric" className={`${inputClass} tnum`} value={form.reach} onChange={(e) => setForm({ ...form, reach: e.target.value })} placeholder="0" /></Field>
-        <Field label="Tương tác"><input inputMode="numeric" className={`${inputClass} tnum`} value={form.engagement} onChange={(e) => setForm({ ...form, engagement: e.target.value })} placeholder="0" /></Field>
-        <div className="col-span-2 flex justify-end sm:col-span-5">
+        <Field label="Ngày" className="col-span-2 sm:col-span-2"><input type="date" className={inputClass} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
+        {numInput('Người theo dõi', 'followers')}
+        {numInput('Lượt xem', 'views')}
+        {numInput('Tiếp cận', 'reach')}
+        {numInput('Tương tác', 'engagement')}
+
+        <div className="col-span-2 sm:col-span-4">
+          <button
+            type="button"
+            onClick={() => setShowMore((v) => !v)}
+            className="text-xs font-medium text-brand hover:underline cursor-pointer"
+          >
+            {showMore ? 'Thu gọn chỉ số chi tiết' : '+ Mở rộng chỉ số chi tiết (Facebook, YouTube, LinkedIn...)'}
+          </button>
+        </div>
+
+        {showMore && (
+          <>
+            {numInput('Follower mới', 'new_followers')}
+            {numInput('Xem tự nhiên', 'views_organic')}
+            {numInput('Xem quảng cáo', 'views_paid')}
+            {numInput('Người xem', 'viewers')}
+            {numInput('Xem tối thiểu 3s', 'views_3s')}
+            {numInput('Hiển thị (Impr.)', 'impressions')}
+            {numInput('Thời gian xem (s)', 'watch_time_seconds')}
+            {numInput('Lượt thích', 'likes')}
+            {numInput('Bình luận', 'comments')}
+            {numInput('Chia sẻ', 'shares')}
+            {numInput('Xem trang', 'page_views')}
+            {numInput('Khách truy cập', 'unique_visitors')}
+            {numInput('Click', 'clicks')}
+            {numInput('Tìm kiếm', 'searches')}
+            <Field label="Ghi chú" className="col-span-2">
+              <input className={inputClass} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="Ghi chú số liệu..." />
+            </Field>
+          </>
+        )}
+
+        <div className="col-span-2 flex justify-end sm:col-span-4">
           <button type="submit" className={primaryButton} disabled={save.isPending || !effectiveId}>{save.isPending ? 'Đang lưu…' : 'Lưu số liệu kênh'}</button>
         </div>
       </form>

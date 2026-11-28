@@ -7,7 +7,6 @@ import {
   LayoutDashboard,
   Megaphone,
   ChevronDown,
-  MessageSquare,
   CalendarCheck,
   Settings,
   FolderKanban,
@@ -15,7 +14,6 @@ import {
   User,
 } from 'lucide-react';
 
-import { useChatStore } from '../../store/useChatStore';
 import { BrandMark } from '../common/BrandMark';
 
 type IconType = React.ComponentType<{ className?: string; strokeWidth?: number }>;
@@ -57,8 +55,6 @@ export const Sidebar: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { collapsed } = useSidebar();
-  const unreadCounts = useChatStore((s) => s.unreadCounts);
-  const unreadForumCount = useChatStore((s) => s.unreadForumCount);
 
   // Quản lý trạng thái mở/đóng của nhiều dropdown
   const [openMenus, setOpenMenus] = useState<Record<string, boolean>>(readOpenMenus);
@@ -82,9 +78,6 @@ export const Sidebar: React.FC = () => {
     if (!nav) return;
     nav.scrollTop = savedScrollRef.current;
   }, [location.pathname]);
-
-  const totalUnreadChat =
-    Object.values(unreadCounts).reduce((acc, c) => acc + (c || 0), 0) + (unreadForumCount || 0);
 
   // Mục quản trị tài khoản chỉ dành cho admin (trưởng nhóm không có)
   const isAdmin = isAdminRole(user?.role);
@@ -123,6 +116,8 @@ export const Sidebar: React.FC = () => {
             { title: 'Số liệu', path: '/media/metrics', activeCheck: (p: string) => p === '/media/metrics' },
             { title: 'Chiến dịch', path: '/media/campaigns', activeCheck: (p: string) => p === '/media/campaigns' },
             { title: 'Kênh', path: '/media/channels', activeCheck: (p: string) => p === '/media/channels' },
+            { title: 'KPI tháng', path: '/media/kpis', activeCheck: (p: string) => p === '/media/kpis' },
+            { title: 'Trang quản trị', path: '/media/admin-tools', activeCheck: (p: string) => p === '/media/admin-tools' },
           ],
         },
       ],
@@ -137,18 +132,12 @@ export const Sidebar: React.FC = () => {
           activeCheck: (p: string) => p.startsWith('/tasks'),
           children: [
             { title: 'Danh sách', path: '/tasks', activeCheck: (p: string) => p === '/tasks' },
+            { title: 'Task theo hạn', path: '/tasks/by-due', activeCheck: (p: string) => p === '/tasks/by-due' },
             { title: 'Việc của tôi', path: '/tasks/my-tasks', activeCheck: (p: string) => p === '/tasks/my-tasks' },
             { title: 'Bảng Kanban', path: '/tasks/board', activeCheck: (p: string) => p === '/tasks/board' },
             { title: 'Lịch công việc', path: '/tasks/calendar', activeCheck: (p: string) => p === '/tasks/calendar' },
             { title: 'Báo cáo tiến độ', path: '/tasks/reports', activeCheck: (p: string) => p === '/tasks/reports' },
           ],
-        },
-        {
-          title: 'Tin nhắn',
-          path: '/chat',
-          icon: MessageSquare,
-          activeCheck: (p: string) => p === '/chat',
-          badgeCount: totalUnreadChat,
         },
       ],
     },

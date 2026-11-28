@@ -18,9 +18,12 @@ const pageTitle = (pathname: string): string => {
   if (pathname.startsWith('/media/metrics')) return 'Số liệu';
   if (pathname.startsWith('/media/campaigns')) return 'Chiến dịch';
   if (pathname.startsWith('/media/channels')) return 'Kênh truyền thông';
+  if (pathname.startsWith('/media/kpis')) return 'KPI tháng';
+  if (pathname.startsWith('/media/admin-tools')) return 'Trang quản trị';
   if (pathname.startsWith('/media')) return 'Truyền thông';
   if (pathname.startsWith('/admin/dashboard')) return 'Quản trị người dùng';
   if (pathname.startsWith('/admin/roles')) return 'Phân quyền & Vai trò';
+  if (pathname.startsWith('/tasks/by-due')) return 'Task theo hạn';
   if (pathname.startsWith('/tasks/my-tasks')) return 'Việc của tôi';
   if (pathname.startsWith('/tasks/board')) return 'Bảng Kanban';
   if (pathname.startsWith('/tasks/calendar')) return 'Lịch công việc';
@@ -28,7 +31,6 @@ const pageTitle = (pathname: string): string => {
   if (pathname.startsWith('/tasks')) return 'Công việc';
   if (pathname.startsWith('/resources/files')) return 'Kho tệp tin';
   if (pathname.startsWith('/resources')) return 'Tài nguyên thương hiệu';
-  if (pathname.startsWith('/chat')) return 'Thảo luận & Chat';
   if (pathname.startsWith('/notes')) return 'Ghi chú';
   if (pathname.startsWith('/settings')) return 'Cài đặt';
   if (pathname.includes('profile')) return 'Hồ sơ cá nhân';

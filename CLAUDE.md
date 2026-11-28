@@ -1,0 +1,74 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Tổng quan
+
+LightHuman: hệ thống nội bộ cho đội Truyền thông (Media) — quản lý kênh, chiến dịch, bài đăng, số liệu, công việc/lịch, ghi chú, kho tài nguyên, chat realtime. Monorepo npm workspaces (`backend`, `frontend`), Node `22.15.0` (xem `.nvmrc`). UI, thông báo lỗi và comment đều bằng **tiếng Việt** — giữ nguyên quy ước này.
+
+Lưu ý: `README.md` đã lỗi thời (còn mô tả module CRM/Customer đã bị gỡ ở commit `960cfd2`, và tham chiếu `DATABASE_SETUP.md` không tồn tại). Hãy tin code hơn README.
+
+## Lệnh thường dùng
+
+Chạy từ thư mục gốc:
+- `npm run dev` — chạy đồng thời backend (`:5000`, ts-node-dev) và frontend (`:5173`, Vite)
+- `npm run build` — build backend rồi frontend
+- `npm run backup` — chạy `backend/scripts/backup.ts`
+
+Backend (`cd backend`):
+- `npm run prisma:generate` — sinh Prisma Client (cần chạy sau khi sửa `schema.prisma` hoặc mới clone)
+- `npm run prisma:migrate` — `prisma migrate dev` (tạo/áp dụng migration ở local)
+- `npm run seed` — tạo admin đầu tiên từ `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME`
+- `npm run build` — **`prisma generate && prisma migrate deploy && tsc`**: build sẽ áp migration lên DB trỏ bởi `DIRECT_URL`, đừng chạy bừa với env production.
+
+Frontend (`cd frontend`): `npm run lint` (ESLint), `npm run build` (`tsc -b && vite build`).
+
+Dự án **không có test** (không có test runner hay script test nào). Kiểm tra bằng `tsc`/lint và chạy thử app.
+
+## Môi trường
+
+Sao chép `backend/.env.example` và `frontend/.env.example` (file `*.env` bị gitignore). Điểm cần biết:
+- `JWT_SECRET` ≥ 32 ký tự, nếu không backend `process.exit(1)` ngay khi khởi động.
+- `DATABASE_URL` (pooler 6543, runtime) khác `DIRECT_URL` (5432, Prisma migrate).
+- `MONGO_URI` **bắt buộc thực tế**: refresh token session lưu ở MongoDB.
+- `REDIS_URL` tuỳ chọn — chỉ cần khi chạy nhiều instance (Socket.io adapter, khoá job nhắc việc, rate-limit chung). Không có thì mọi thứ chạy ở chế độ một instance.
+- `COOKIE_SAMESITE` (`lax` khi cùng site, `none` khi frontend/API khác domain).
+- Frontend: `VITE_API_URL` (có hậu tố `/api`) và `VITE_SOCKET_URL` (không có `/api`).
+
+## Kiến trúc
+
+### Backend — polyglot persistence
+Express 4 + Socket.io, khởi động trong `backend/src/index.ts` (`connectAllDatabases` → `initSocket` → `startTaskReminderJob` → mount route).
+- **PostgreSQL (Prisma, `prisma/schema.prisma`)**: dữ liệu nghiệp vụ có quan hệ — User, Channel, Campaign, Post (+assignees/tags/documents/metrics), Exchange (ghi chú timeline) + NoteMention, Task, Asset. Số liệu (views, reach…) là `BigInt`; `index.ts` đã đặt `json replacer` để serialize — không tự `JSON.stringify` BigInt.
+- **MongoDB (Mongoose, `src/models/`)**: dữ liệu luồng/ephemeral — `Notification`, `GlobalMessage`/`ChatReadState` (chat), `RefreshSession`.
+- **Supabase Storage**: file upload (multer giữ file trong RAM, tối đa 10MB, nên có `uploadLimiter` riêng — thêm route upload mới thì thêm vào `UPLOAD_PATHS` ở `index.ts`).
+
+Luồng request: `routes/api.ts` → `authenticateToken` + `approvedUser` áp ở cấp router (mọi route dưới `/api`) → `validate({ body/query: zodSchema })` (schemas trong `src/schemas/`, Zod 4) → controller. `routes/authRoute.ts` tách riêng (login/register/refresh/logout) với rate-limit riêng.
+
+Quy ước controller mới (module Media): bọc bằng `asyncHandler` (alias `h`), ném `HttpError`/`forbidden`/`notFound` từ `helpers/http.ts`; handler lỗi tập trung ở cuối `index.ts` map sang `{ error }` (cả lỗi Prisma, multer, CORS). Các controller cũ (User, Task, Chat, Asset…) còn tự try/catch.
+
+### Xác thực & phiên (`helpers/session.ts`, `middlewares/auth.ts`)
+- Access token JWT 15 phút, **chỉ chứa `id`**; frontend giữ trong biến bộ nhớ (không localStorage).
+- Refresh token là cookie httpOnly (`lh_rt`, path `/api/auth`), xoay vòng mỗi lần dùng, lưu băm ở Mongo.
+- `approvedUser` điền `role/name/email` từ DB qua `userStatusCache` (đệm 60s trong bộ nhớ). Khi đổi duyệt/vai trò/xoá user phải gọi `invalidateUserStatus`, nếu không thay đổi trễ tới 60s. Đổi mật khẩu vô hiệu mọi token có `iat` < `password_changed_at`.
+- `/auth/refresh` và `/auth/logout` dùng cookie nên có chống CSRF (`middlewares/csrf.ts`: allowlist Origin + header `X-Requested-With`). Allowlist CORS ở `config/cors.ts` (lấy từ `FRONTEND_URL`, phân tách bằng dấu phẩy).
+- Rate limit (`index.ts`) dùng `HybridRateLimitStore` (Redis nếu có, không thì bộ nhớ); API nghiệp vụ khoá theo user id đã xác minh chữ ký, không theo IP.
+
+### Phân quyền (đọc kỹ trước khi sửa route)
+Role enum `admin | leader | user` — phải đồng bộ giữa `schema.prisma`, `backend/src/helpers/permissions.ts` và `frontend/src/constants/roles.ts`.
+- `admin`: quản trị tài khoản (duyệt/tạo/xoá user, đổi vai trò) + toàn quyền nội dung.
+- `leader`: toàn quyền nội dung của team, **không** quản trị tài khoản. `isManager` = admin hoặc leader.
+- `user`: sửa nội dung mình sở hữu/được giao.
+- Quyền sửa/xoá Media **không nằm ở route** mà trong controller qua `helpers/permissions.ts` (`assertCanEditPost`, `assertCanDeletePost`…): người thực hiện (`post_assignees`) được sửa nhưng không được xoá bài; `owner_id = null` (người tạo bị xoá) thì chỉ quản lý còn quyền. Route chỉ dùng `authorizeRoles(['admin'])` cho quản trị user.
+- **Task là dữ liệu cá nhân**: controller khoá cứng theo owner/assignee kể cả với admin.
+
+### Realtime & job nền
+- `sockets/socketManager.ts`: Socket.io (có Redis adapter khi có `REDIS_URL`), dùng cho chat, trạng thái online và đẩy thông báo (`sendRealtimeNotification`). Notification lưu Mongo rồi đẩy qua socket; @mention xử lý ở `helpers/mention.ts` / `notifyMentions.ts`.
+- `jobs/taskReminder.ts`: tick mỗi 60s nhắc trước giờ bắt đầu task; giành khoá Redis (`acquireJobLock`) để nhiều instance không nhắc trùng. Giờ hiển thị theo `Asia/Ho_Chi_Minh` (`helpers/vnTime.ts`).
+- Graceful shutdown ngắt Prisma, Mongoose, Redis (timeout cứng 10s).
+
+### Frontend (React 19 + Vite + Tailwind 4)
+- `src/services/api.ts`: axios client duy nhất. Interceptor tự gọi `/auth/refresh` khi 401 rồi gửi lại request một lần; gom các lần refresh đồng thời và dùng Web Locks giữa các tab (409 = tab khác vừa xoay cookie → thử lại). Không tự tạo axios instance khác cho API có xác thực.
+- Provider lồng nhau trong `App.tsx`: Theme → Auth → Socket → Sidebar. Mọi trang (trừ Login/Register) là `lazy()` chunk riêng; thêm trang mới theo cùng cách và bọc `PrivateRoute allowedRoles={...}`. Trang chủ `/` là Tổng quan truyền thông (`/dashboard`, `/reports`, `/media` là alias giữ link cũ).
+- Data fetching: TanStack Query (`lib/react-query.ts`, hooks trong `src/hooks/`); chat dùng Zustand (`store/useChatStore.ts`). Kiểu dữ liệu dùng chung ở `src/types/`.
+- Triển khai frontend trên Vercel (`vercel.json`: SPA rewrite + cache assets).

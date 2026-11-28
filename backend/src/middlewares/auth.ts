@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { verifyAccessToken } from '../helpers/session';
+import { verifyAccessOrSupabaseToken } from '../helpers/session';
 import { getUserStatus } from '../helpers/userStatusCache';
 
 export interface AuthRequest extends Request {
@@ -14,7 +14,7 @@ export interface AuthRequest extends Request {
   };
 }
 
-export const authenticateToken = (req: AuthRequest, res: Response, next: NextFunction) => {
+export const authenticateToken = async (req: AuthRequest, res: Response, next: NextFunction) => {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1]; // Format: Bearer TOKEN
 
@@ -23,9 +23,7 @@ export const authenticateToken = (req: AuthRequest, res: Response, next: NextFun
   }
 
   try {
-    // Chỉ nhận access token 15 phút (có `typ: 'access'`), ký bằng đúng một secret.
-    // Token chỉ mang id; tên / email / vai trò được điền ở approvedUser từ CSDL.
-    const claims = verifyAccessToken(token);
+    const claims = await verifyAccessOrSupabaseToken(token);
     req.user = { id: claims.id, name: '', email: '', role: '', issuedAt: claims.iat };
     next();
   } catch {

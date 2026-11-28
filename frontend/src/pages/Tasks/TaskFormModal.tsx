@@ -98,6 +98,7 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
     end_at:      toDateTimeLocalValue(task?.end_at),
     due_at:      toDateTimeLocalValue(task?.due_at),
     location:    task?.location ?? '',
+    note:        task?.note ?? '',
     target:      encodeTarget(task) as string,
     assignee:    task?.assignee_id ? String(task.assignee_id) : '',
     remind_before_minutes:
@@ -105,9 +106,14 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
         ? String(task.remind_before_minutes)
         : '',
   });
+  const [collaboratorIds, setCollaboratorIds] = useState<number[]>(
+    task?.collaborators?.map((c) => c.user_id) ?? []
+  );
   const [error, setError] = useState('');
 
   const set = (k: keyof typeof form, v: string) => setForm((p) => ({ ...p, [k]: v }));
+  const toggleCollaborator = (uid: number) =>
+    setCollaboratorIds((prev) => (prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]));
 
   // Người thực hiện: chỉ người giao việc hoặc quản lý được đổi (backend kiểm lại)
   const { user } = useAuth();
@@ -169,8 +175,10 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
       end_at:      fromDateTimeLocalValue(form.end_at),
       due_at:      fromDateTimeLocalValue(form.due_at),
       location:    form.location || null,
+      note:        form.note.trim() || null,
       ...decodeTarget(form.target),
       ...(canReassign ? { assignee_id: form.assignee ? Number(form.assignee) : null } : {}),
+      collaborator_ids: collaboratorIds,
       remind_before_minutes: form.remind_before_minutes ? Number(form.remind_before_minutes) : null,
     } as Partial<Task>);
   };
@@ -489,6 +497,45 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
             {form.assignee && canReassign && (
               <p className="text-[11px] text-fg-subtle">Người được giao sẽ nhận thông báo và lời nhắc trước giờ bắt đầu.</p>
             )}
+          </div>
+
+          {/* Người phối hợp */}
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-medium text-fg-body dark:text-fg-body">
+              Người phối hợp
+            </label>
+            <div className="flex flex-wrap gap-1.5 rounded-xl border border-line bg-surface p-2 dark:border-line-strong">
+              {users.filter((u) => u.approved).map((u) => {
+                const selected = collaboratorIds.includes(u.id);
+                return (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => toggleCollaborator(u.id)}
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                      selected
+                        ? 'border-brand bg-brand/10 text-brand'
+                        : 'border-line bg-surface-alt text-fg-subtle hover:border-line-strong hover:text-fg'
+                    }`}
+                  >
+                    {u.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Ghi chú / vướng mắc */}
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-medium text-fg-body dark:text-fg-body">
+              Ghi chú / vướng mắc
+            </label>
+            <input
+              className="h-9 w-full rounded-xl border border-line bg-surface px-3 text-xs text-fg placeholder:text-fg-faint transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 dark:border-line-strong dark:bg-surface dark:text-fg"
+              value={form.note}
+              onChange={(e) => set('note', e.target.value)}
+              placeholder="VD: Chờ duyệt kịch bản, thiếu tư liệu..."
+            />
           </div>
 
           {/* Ghi chú chi tiết */}

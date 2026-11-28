@@ -19,11 +19,11 @@ import {
  * liệu, ghi chú. Giá trị enum phải khớp với schema.prisma.
  */
 
-export const PLATFORMS        = ['FACEBOOK', 'TIKTOK', 'YOUTUBE', 'INSTAGRAM', 'WEBSITE', 'OTHER'] as const;
-export const CAMPAIGN_STATUSES = ['PLANNED', 'ACTIVE', 'PAUSED', 'COMPLETED', 'CANCELLED'] as const;
-export const POST_TYPES       = ['ARTICLE', 'VIDEO', 'REEL', 'IMAGE', 'OTHER'] as const;
-export const POST_STATUSES    = ['IDEA', 'SCRIPTING', 'PRODUCING', 'REVIEW', 'SCHEDULED', 'PUBLISHED', 'ARCHIVED'] as const;
-export const ASSIGNEE_ROLES   = ['WRITER', 'DESIGNER', 'EDITOR', 'REVIEWER', 'OTHER'] as const;
+export const PLATFORMS        = ['FACEBOOK', 'TIKTOK', 'YOUTUBE', 'INSTAGRAM', 'WEBSITE', 'OTHER', 'THREADS', 'LINKEDIN', 'ZALO'] as const;
+export const CAMPAIGN_STATUSES = ['PLANNED', 'ACTIVE', 'PAUSED', 'COMPLETED', 'CANCELLED', 'PENDING_REVIEW'] as const;
+export const POST_TYPES       = ['ARTICLE', 'VIDEO', 'REEL', 'IMAGE', 'OTHER', 'POSTER', 'JD'] as const;
+export const POST_STATUSES    = ['IDEA', 'SCRIPTING', 'PRODUCING', 'REVIEW', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'ARCHIVED', 'CANCELLED'] as const;
+export const ASSIGNEE_ROLES   = ['WRITER', 'DESIGNER', 'EDITOR', 'REVIEWER', 'PUBLISHER', 'OTHER'] as const;
 
 // ─── KÊNH ─────────────────────────────────────────────────────────────────────
 
@@ -49,14 +49,18 @@ export const listChannelsQuerySchema = z.object({
 // ─── CHIẾN DỊCH ───────────────────────────────────────────────────────────────
 
 const campaignFields = {
-  name:       requiredText(200, 'Tên chiến dịch là bắt buộc.'),
-  objective:  optionalText(2000),
-  budget:     optionalMoney,
-  spent:      optionalMoney,
-  start_date: optionalInstant,
-  end_date:   optionalInstant,
-  status:     z.enum(CAMPAIGN_STATUSES).optional(),
-  owner_id:   optionalId,
+  code:          optionalText(50),
+  name:          requiredText(200, 'Tên chiến dịch là bắt buộc.'),
+  category:      optionalText(100),
+  channels_note: optionalText(500),
+  objective:     optionalText(2000),
+  doc_url:       optionalHttpUrl(),
+  budget:        optionalMoney,
+  spent:         optionalMoney,
+  start_date:    optionalInstant,
+  end_date:      optionalInstant,
+  status:        z.enum(CAMPAIGN_STATUSES).optional(),
+  owner_id:      optionalId,
 };
 
 const endAfterStart = (d: { start_date?: string | null; end_date?: string | null }) =>
@@ -97,14 +101,24 @@ const postFields = {
   url:           optionalHttpUrl(),
   thumbnail_url: optionalHttpUrl(),
   channel_id:    optionalId,
+  channel_ids:   z.array(requiredId).max(20, 'Mỗi bài tối đa 20 kênh.').optional(),
   campaign_id:   optionalId,
   scheduled_at:  optionalInstant,
   published_at:  optionalInstant,
+  review_due_at: optionalInstant,
+  note:          optionalText(2000),
   tags:          tagNames.optional(),
 };
 
 export const createPostSchema = z.object(postFields).strict();
 export const updatePostSchema = z.object(postFields).partial().strict();
+
+export const updatePostChannelSchema = z
+  .object({
+    url:          optionalHttpUrl(),
+    published_at: optionalInstant,
+  })
+  .strict();
 
 export const listPostsQuerySchema = z.object({
   ...pageQuery(20, 500),
@@ -174,9 +188,26 @@ export const bulkPostMetricsSchema = z.object({
 });
 
 const channelMetricCounts = {
-  followers:  optionalCount,
-  reach:      optionalCount,
-  engagement: optionalCount,
+  followers:          optionalCount,
+  reach:              optionalCount,
+  engagement:         optionalCount,
+  views:              optionalCount,
+  views_organic:      optionalCount,
+  views_paid:         optionalCount,
+  viewers:            optionalCount,
+  views_3s:           optionalCount,
+  impressions:        optionalCount,
+  watch_time_seconds: optionalCount,
+  new_followers:      optionalCount,
+  likes:              optionalCount,
+  comments:           optionalCount,
+  shares:             optionalCount,
+  page_views:         optionalCount,
+  unique_visitors:    optionalCount,
+  clicks:             optionalCount,
+  searches:           optionalCount,
+  extra:              z.record(z.string(), z.number()).nullable().optional(),
+  note:               optionalText(2000),
 };
 
 export const createChannelMetricSchema = z
@@ -203,6 +234,12 @@ export const bulkChannelMetricsSchema = z.object({
 export const metricRangeQuerySchema = z.object({
   from: optionalInstant,
   to:   optionalInstant,
+});
+
+export const channelMetricAggregateQuerySchema = z.object({
+  period: z.enum(['week', 'month']).default('week'),
+  from:   optionalInstant,
+  to:     optionalInstant,
 });
 
 // ─── GHI CHÚ TIMELINE ─────────────────────────────────────────────────────────
@@ -248,6 +285,7 @@ export type UpdateCampaignInput   = z.infer<typeof updateCampaignSchema>;
 export type ListCampaignsQuery    = z.infer<typeof listCampaignsQuerySchema>;
 export type CreatePostInput       = z.infer<typeof createPostSchema>;
 export type UpdatePostInput       = z.infer<typeof updatePostSchema>;
+export type UpdatePostChannelInput = z.infer<typeof updatePostChannelSchema>;
 export type ListPostsQuery        = z.infer<typeof listPostsQuerySchema>;
 export type SetAssigneesInput     = z.infer<typeof setAssigneesSchema>;
 export type CreatePostMetricInput = z.infer<typeof createPostMetricSchema>;
@@ -255,6 +293,7 @@ export type BulkPostMetricsInput  = z.infer<typeof bulkPostMetricsSchema>;
 export type CreateChannelMetricInput = z.infer<typeof createChannelMetricSchema>;
 export type BulkChannelMetricsInput  = z.infer<typeof bulkChannelMetricsSchema>;
 export type MetricRangeQuery      = z.infer<typeof metricRangeQuerySchema>;
+export type ChannelMetricAggregateQuery = z.infer<typeof channelMetricAggregateQuerySchema>;
 export type CreateNoteInput       = z.infer<typeof createNoteSchema>;
 export type UpdateNoteInput       = z.infer<typeof updateNoteSchema>;
 export type ListNotesQuery        = z.infer<typeof listNotesQuerySchema>;

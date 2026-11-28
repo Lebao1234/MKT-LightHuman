@@ -13,15 +13,16 @@ import {
   assertCanEditPost,
   assertRefsExist,
   canEditPostRecord,
+  isManager,
   isManagerOrOwner,
 } from '../helpers/permissions';
 import { USER_MINIMAL_SELECT, USER_SUMMARY_SELECT } from '../helpers/userSelect';
-import { Notification } from '../models/Notification';
 import { sendRealtimeNotification } from '../sockets/socketManager';
 import type {
   CreatePostInput,
   ListPostsQuery,
   SetAssigneesInput,
+  UpdatePostChannelInput,
   UpdatePostInput,
 } from '../schemas/media';
 
@@ -29,6 +30,16 @@ const BUCKET = 'attachments';
 
 const listInclude = {
   channel:   { select: { id: true, name: true, platform: true } },
+  channels:  {
+    select: {
+      id:           true,
+      channel_id:   true,
+      url:          true,
+      published_at: true,
+      channel:      { select: { id: true, name: true, platform: true } },
+    },
+    orderBy: { id: 'asc' as const },
+  },
   campaign:  { select: { id: true, name: true } },
   owner:     { select: USER_SUMMARY_SELECT },
   assignees: { select: { user_id: true, role: true, user: { select: USER_SUMMARY_SELECT } } },
@@ -102,7 +113,7 @@ export const list = async (req: AuthRequest, res: Response) => {
   const and: Prisma.PostWhereInput[] = [];
   if (q.type)        and.push({ type: { in: q.type } });
   if (q.status)      and.push({ status: { in: q.status } });
-  if (q.channel_id)  and.push({ channel_id: q.channel_id });
+  if (q.channel_id)  and.push({ OR: [{ channel_id: q.channel_id }, { channels: { some: { channel_id: q.channel_id } } }] });
   if (q.campaign_id) and.push({ campaign_id: q.campaign_id });
   if (q.owner_id)    and.push({ owner_id: q.owner_id });
   if (q.mine)        and.push({ OR: [{ owner_id: user.id }, { assignees: { some: { user_id: user.id } } }] });
@@ -181,13 +192,56 @@ export const getById = async (req: AuthRequest, res: Response) => {
   res.json({ ...present(post, user), documents: post.documents, _count: post._count });
 };
 
+const dedupeIds = (ids: number[]) => [...new Set(ids)];
+
+const assertChannelsExist = async (channelIds: number[]) => {
+  if (channelIds.length === 0) return;
+  const found = await prisma.channel.findMany({
+    where:  { id: { in: channelIds } },
+    select: { id: true },
+  });
+  if (found.length !== channelIds.length) {
+    throw notFound('Có kênh không tồn tại.');
+  }
+};
+
+const assertStatusTransitionAllowed = (
+  user: { role: string },
+  nextStatus: string | undefined,
+  currentStatus?: string
+) => {
+  if (!nextStatus) return;
+  if (nextStatus === 'APPROVED' && !isManager(user)) {
+    throw new HttpError(403, 'Chỉ quản lý (admin, trưởng nhóm) mới được duyệt bài.');
+  }
+  if (nextStatus === 'PUBLISHED' && !isManager(user)) {
+    const allowedFrom = currentStatus === 'APPROVED' || currentStatus === 'SCHEDULED' || currentStatus === 'PUBLISHED';
+    if (!allowedFrom) {
+      throw new HttpError(403, 'Bài đăng cần được duyệt (APPROVED) trước khi đăng.');
+    }
+  }
+};
+
 // ─── CREATE ───────────────────────────────────────────────────────────────────
 
 export const create = async (req: AuthRequest, res: Response) => {
   const user = req.user!;
   const data = validBody<CreatePostInput>(req);
 
+  assertStatusTransitionAllowed(user, data.status);
   await assertRefsExist(data);
+
+  const channelIds = data.channel_ids !== undefined
+    ? dedupeIds(data.channel_ids)
+    : data.channel_id
+      ? [data.channel_id]
+      : [];
+  await assertChannelsExist(channelIds);
+
+  const primaryChannelId = data.channel_ids !== undefined
+    ? (channelIds[0] ?? null)
+    : (data.channel_id ?? null);
+
   const tagIds = await resolveTagIds(data.tags ?? []);
 
   const post = await prisma.post.create({
@@ -198,12 +252,15 @@ export const create = async (req: AuthRequest, res: Response) => {
       content:       data.content,
       url:           data.url,
       thumbnail_url: data.thumbnail_url,
-      channel_id:    data.channel_id,
+      channel_id:    primaryChannelId,
       campaign_id:   data.campaign_id,
       scheduled_at:  toDate(data.scheduled_at),
       published_at:  publishedAtFor(data.status, data.published_at) ?? null,
+      review_due_at: toDate(data.review_due_at),
+      note:          data.note,
       owner_id:      user.id,
       tags:          { create: tagIds.map((tag_id) => ({ tag_id })) },
+      channels:      channelIds.length > 0 ? { create: channelIds.map((channel_id) => ({ channel_id })) } : undefined,
     },
     include: listInclude,
   });
@@ -221,7 +278,23 @@ export const update = async (req: AuthRequest, res: Response) => {
   const data = validBody<UpdatePostInput>(req);
   await assertRefsExist(data);
 
-  const current = await prisma.post.findUnique({ where: { id }, select: { published_at: true } });
+  const current = await prisma.post.findUnique({
+    where:  { id },
+    select: { status: true, published_at: true, channels: { select: { channel_id: true } } },
+  });
+  if (!current) throw notFound('Không tìm thấy bài đăng.');
+
+  assertStatusTransitionAllowed(user, data.status, current.status);
+
+  let nextChannelIds: number[] | undefined;
+  let primaryChannelId = data.channel_id;
+  if (data.channel_ids !== undefined) {
+    nextChannelIds = dedupeIds(data.channel_ids);
+    await assertChannelsExist(nextChannelIds);
+    primaryChannelId = nextChannelIds[0] ?? null;
+  } else if (data.channel_id !== undefined) {
+    nextChannelIds = data.channel_id ? [data.channel_id] : [];
+  }
 
   const payload: Prisma.PostUncheckedUpdateInput = {
     title:         data.title,
@@ -230,10 +303,12 @@ export const update = async (req: AuthRequest, res: Response) => {
     content:       data.content,
     url:           data.url,
     thumbnail_url: data.thumbnail_url,
-    channel_id:    data.channel_id,
+    channel_id:    primaryChannelId,
     campaign_id:   data.campaign_id,
     scheduled_at:  toDate(data.scheduled_at),
-    published_at:  publishedAtFor(data.status, data.published_at, current?.published_at ?? null),
+    published_at:  publishedAtFor(data.status, data.published_at, current.published_at ?? null),
+    review_due_at: toDate(data.review_due_at),
+    note:          data.note,
   };
 
   const post = await prisma.$transaction(async (tx) => {
@@ -242,10 +317,53 @@ export const update = async (req: AuthRequest, res: Response) => {
       await tx.postTag.deleteMany({ where: { post_id: id } });
       await tx.postTag.createMany({ data: tagIds.map((tag_id) => ({ post_id: id, tag_id })) });
     }
+    if (nextChannelIds !== undefined) {
+      const existingSet = new Set(current.channels.map((c) => c.channel_id));
+      const nextSet = new Set(nextChannelIds);
+      const toRemove = [...existingSet].filter((cid) => !nextSet.has(cid));
+      const toAdd = nextChannelIds.filter((cid) => !existingSet.has(cid));
+      if (toRemove.length > 0) {
+        await tx.postChannel.deleteMany({ where: { post_id: id, channel_id: { in: toRemove } } });
+      }
+      if (toAdd.length > 0) {
+        await tx.postChannel.createMany({
+          data: toAdd.map((channel_id) => ({ post_id: id, channel_id })),
+          skipDuplicates: true,
+        });
+      }
+    }
     return tx.post.update({ where: { id }, data: payload, include: listInclude });
   });
 
   res.json(present(post, user));
+};
+
+// ─── CẬP NHẬT LINK & NGÀY ĐĂNG TỪNG KÊNH ─────────────────────────────────────
+
+export const updatePostChannel = async (req: AuthRequest, res: Response) => {
+  const user = req.user!;
+  const id = requireId(req.params.id);
+  const channelId = parseId(req.params.channelId);
+  if (channelId === null) throw badRequest('ID kênh không hợp lệ.');
+
+  await assertCanEditPost(user, id);
+  const data = validBody<UpdatePostChannelInput>(req);
+
+  const existing = await prisma.postChannel.findUnique({
+    where: { post_id_channel_id: { post_id: id, channel_id: channelId } },
+  });
+  if (!existing) throw notFound('Bài đăng không gắn với kênh này.');
+
+  const updatedChannel = await prisma.postChannel.update({
+    where: { id: existing.id },
+    data: {
+      url:          data.url,
+      published_at: toDate(data.published_at),
+    },
+    include: { channel: { select: { id: true, name: true, platform: true } } },
+  });
+
+  res.json(updatedChannel);
 };
 
 // ─── DELETE ───────────────────────────────────────────────────────────────────
@@ -270,7 +388,7 @@ export const remove = async (req: AuthRequest, res: Response) => {
     if (error) console.warn('Không xoá được tệp của bài đăng trên Supabase:', error.message);
   }
   try {
-    await Notification.deleteMany({ ref_type: 'post', ref_id: id });
+    await prisma.notification.deleteMany({ where: { ref_type: 'post', ref_id: id } });
   } catch (err) {
     console.error('Không dọn được thông báo của bài đăng đã xoá:', err);
   }
@@ -315,8 +433,8 @@ export const setAssignees = async (req: AuthRequest, res: Response) => {
   const added = userIds.filter((uid) => !before.has(uid) && uid !== user.id);
   if (added.length > 0) {
     try {
-      const created = await Notification.insertMany(
-        added.map((uid) => ({
+      const created = await prisma.notification.createManyAndReturn({
+        data: added.map((uid) => ({
           user_id:     uid,
           type:        'assignment',
           title:       `${user.name || 'Một đồng nghiệp'} giao bài cho bạn`,
@@ -327,8 +445,7 @@ export const setAssignees = async (req: AuthRequest, res: Response) => {
           ref_title:   post.title,
           is_read:     false,
         })),
-        { ordered: false }
-      );
+      });
       for (const n of created) sendRealtimeNotification(n.user_id, n);
     } catch (err) {
       console.error('Không gửi được thông báo giao bài:', err);

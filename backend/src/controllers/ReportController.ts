@@ -1,11 +1,15 @@
 import { Response } from 'express';
-import { Prisma } from '@prisma/client';
+import { Prisma, TaskStatus } from '@prisma/client';
 import { AuthRequest } from '../middlewares/auth';
 import { validQuery } from '../middlewares/validate';
 import { prisma } from '../config/db';
 import { SimpleCache } from '../helpers/memoryCache';
-import { bucketKeys, rangeWindow, VN_OFFSET_MS, type Unit } from '../helpers/vnTime';
+import { isManager } from '../helpers/permissions';
+import { USER_SUMMARY_SELECT } from '../helpers/userSelect';
+import { bucketKeys, DAY_MS, rangeWindow, VN_OFFSET_MS, vnToday, vnWeekStart, type Unit } from '../helpers/vnTime';
+import { parseMonthDate, resolveAutoKpisForMonth } from './KpiController';
 import type { OverviewQuery } from '../schemas/media';
+import type { LeaderWeeklyQuery, MonthlyOverviewQuery, TasksByDueQuery } from '../schemas/management';
 
 /* ==========================================================================
    DASHBOARD TRUYỀN THÔNG — GET /reports/overview
@@ -43,7 +47,7 @@ const toNum = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 
 // Lọc bài theo kênh / chiến dịch đang chọn trên dashboard
 const scopeFilter = (q: OverviewQuery) => Prisma.sql`
-  ${q.channel_id ? Prisma.sql`AND p.channel_id = ${q.channel_id}` : Prisma.empty}
+  ${q.channel_id ? Prisma.sql`AND (p.channel_id = ${q.channel_id} OR EXISTS (SELECT 1 FROM post_channels pc WHERE pc.post_id = p.id AND pc.channel_id = ${q.channel_id}))` : Prisma.empty}
   ${q.campaign_id ? Prisma.sql`AND p.campaign_id = ${q.campaign_id}` : Prisma.empty}`;
 
 const publishedBetween = (start: Date | null, end: Date) =>
@@ -129,9 +133,18 @@ const computeOverview = async (q: OverviewQuery) => {
     FROM posts p WHERE TRUE ${scopeFilter(q)}
     GROUP BY p.status`;
 
-  // ── Theo kênh ───────────────────────────────────────────────────────────
+  // ── Theo kênh (lượt xem & tương tác cộng từ channel_metrics như sheet "Số liệu tuần") ──
   const byChannel = await prisma.$queryRaw<Array<Record<string, unknown>>>`
-    WITH ${LATEST},
+    WITH cm_period AS (
+      SELECT
+        channel_id,
+        COALESCE(SUM(views), 0)::bigint AS views,
+        COALESCE(SUM(COALESCE(engagement, COALESCE(likes, 0) + COALESCE(comments, 0) + COALESCE(shares, 0))), 0)::bigint AS engagement,
+        COALESCE(SUM(reach), 0)::bigint AS reach
+      FROM channel_metrics
+      WHERE date >= ${start}::date AND date < ${end}::date + 1
+      GROUP BY channel_id
+    ),
     followers_end AS (
       SELECT DISTINCT ON (channel_id) channel_id, followers
       FROM channel_metrics WHERE date < ${end}::date + 1
@@ -144,15 +157,20 @@ const computeOverview = async (q: OverviewQuery) => {
     )
     SELECT
       c.id, c.name, c.platform::text AS platform,
-      COUNT(p.id)::int AS posts,
-      COALESCE(SUM(l.views), 0)::bigint AS views,
-      COALESCE(SUM(COALESCE(l.likes,0) + COALESCE(l.comments,0) + COALESCE(l.shares,0)), 0)::bigint AS engagement,
+      COUNT(DISTINCT p.id)::int AS posts,
+      COALESCE(MAX(cm.views), 0)::bigint AS views,
+      COALESCE(MAX(cm.engagement), 0)::bigint AS engagement,
+      COALESCE(MAX(cm.reach), 0)::bigint AS reach,
       MAX(fe.followers) AS followers,
       MAX(fs.followers) AS followers_start
     FROM channels c
-    LEFT JOIN posts p ON p.channel_id = c.id AND ${publishedBetween(start, end)}
+    LEFT JOIN posts p ON (
+      p.channel_id = c.id
+      OR EXISTS (SELECT 1 FROM post_channels pc WHERE pc.post_id = p.id AND pc.channel_id = c.id)
+    )
+      AND ${publishedBetween(start, end)}
       ${q.campaign_id ? Prisma.sql`AND p.campaign_id = ${q.campaign_id}` : Prisma.empty}
-    LEFT JOIN latest l ON l.post_id = p.id
+    LEFT JOIN cm_period cm ON cm.channel_id = c.id
     LEFT JOIN followers_end fe ON fe.channel_id = c.id
     LEFT JOIN followers_start fs ON fs.channel_id = c.id
     WHERE c.is_active ${q.channel_id ? Prisma.sql`AND c.id = ${q.channel_id}` : Prisma.empty}
@@ -283,4 +301,213 @@ export const overview = async (req: AuthRequest, res: Response) => {
   const data = await computeOverview(q);
   cache.set(key, data);
   res.json(data);
+};
+
+// ─── GIAI ĐOẠN 4: TASK THEO HẠN ──────────────────────────────────────────────
+
+const OPEN_TASK_STATUSES: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'REVIEW'];
+
+export const tasksByDue = async (req: AuthRequest, res: Response) => {
+  const user = req.user!;
+  const q = validQuery<TasksByDueQuery>(req);
+
+  const targetUserId = isManager(user) ? q.user_id : user.id;
+  const userFilter: Prisma.TaskWhereInput = targetUserId
+    ? { OR: [{ assignee_id: targetUserId }, { owner_id: targetUserId, assignee_id: null }] }
+    : {};
+
+  const tasks = await prisma.task.findMany({
+    where: {
+      status: { in: OPEN_TASK_STATUSES },
+      ...userFilter,
+    },
+    include: {
+      owner:         { select: USER_SUMMARY_SELECT },
+      assignee:      { select: USER_SUMMARY_SELECT },
+      collaborators: { select: { user_id: true, user: { select: USER_SUMMARY_SELECT } } },
+      post:          { select: { id: true, title: true } },
+      campaign:      { select: { id: true, name: true } },
+    },
+    orderBy: [{ due_at: { sort: 'asc', nulls: 'last' } }, { start_at: { sort: 'asc', nulls: 'last' } }, { id: 'desc' }],
+    take: 500,
+  });
+
+  const now = new Date();
+  const { start: todayStart, end: todayEnd } = vnToday(now);
+  const thisWeekStart = vnWeekStart(now);
+  const nextWeekStart = new Date(thisWeekStart.getTime() + 7 * DAY_MS);
+  const nextWeekEnd   = new Date(nextWeekStart.getTime() + 7 * DAY_MS);
+
+  const groups = {
+    overdue:   [] as typeof tasks,
+    today:     [] as typeof tasks,
+    this_week: [] as typeof tasks,
+    next_week: [] as typeof tasks,
+    later:     [] as typeof tasks,
+    no_due:    [] as typeof tasks,
+  };
+
+  for (const t of tasks) {
+    const due = t.due_at ?? t.start_at;
+    if (!due) {
+      groups.no_due.push(t);
+    } else if (due.getTime() < todayStart.getTime()) {
+      groups.overdue.push(t);
+    } else if (due.getTime() < todayEnd.getTime()) {
+      groups.today.push(t);
+    } else if (due.getTime() < nextWeekStart.getTime()) {
+      groups.this_week.push(t);
+    } else if (due.getTime() < nextWeekEnd.getTime()) {
+      groups.next_week.push(t);
+    } else {
+      groups.later.push(t);
+    }
+  }
+
+  res.json({
+    counts: {
+      overdue:   groups.overdue.length,
+      today:     groups.today.length,
+      this_week: groups.this_week.length,
+      next_week: groups.next_week.length,
+      later:     groups.later.length,
+      no_due:    groups.no_due.length,
+      total:     tasks.length,
+    },
+    groups,
+  });
+};
+
+// ─── GIAI ĐOẠN 4: BẢNG LEADER THEO TUẦN ────────────────────────────────────────
+
+export const leaderWeekly = async (req: AuthRequest, res: Response) => {
+  const q = validQuery<LeaderWeeklyQuery>(req);
+  const now = new Date();
+  const weekStart = q.week_start
+    ? new Date(`${q.week_start}T00:00:00+07:00`)
+    : vnWeekStart(now);
+  const weekEnd = new Date(weekStart.getTime() + 7 * DAY_MS);
+
+  const users = await prisma.user.findMany({
+    where:   { approved: true },
+    select:  { id: true, name: true, email: true, role: true, avatar_url: true },
+    orderBy: { name: 'asc' },
+  });
+
+  const [tasks, publishedPosts] = await Promise.all([
+    prisma.task.findMany({
+      where: {
+        OR: [
+          { start_at: { gte: weekStart, lt: weekEnd } },
+          { due_at:   { gte: weekStart, lt: weekEnd } },
+          { created_at: { gte: weekStart, lt: weekEnd } },
+          { status: { in: OPEN_TASK_STATUSES }, due_at: { lt: weekStart } },
+        ],
+      },
+      select: { id: true, owner_id: true, assignee_id: true, status: true, due_at: true, start_at: true },
+    }),
+    prisma.post.findMany({
+      where:  { status: 'PUBLISHED', published_at: { gte: weekStart, lt: weekEnd } },
+      select: { id: true, owner_id: true, assignees: { select: { user_id: true } } },
+    }),
+  ]);
+
+  const rows = users.map((u) => {
+    const myTasks = tasks.filter((t) => (t.assignee_id ?? t.owner_id) === u.id);
+    const done = myTasks.filter((t) => t.status === 'DONE').length;
+    const review = myTasks.filter((t) => t.status === 'REVIEW').length;
+    const overdue = myTasks.filter((t) => {
+      if (!OPEN_TASK_STATUSES.includes(t.status)) return false;
+      const due = t.due_at ?? t.start_at;
+      return due ? due.getTime() < now.getTime() : false;
+    }).length;
+    const myPosts = publishedPosts.filter(
+      (p) => p.owner_id === u.id || p.assignees.some((a) => a.user_id === u.id)
+    ).length;
+
+    return {
+      user:            u,
+      total_tasks:     myTasks.length,
+      done_tasks:      done,
+      review_tasks:    review,
+      overdue_tasks:   overdue,
+      posts_published: myPosts,
+    };
+  });
+
+  res.json({
+    week_start: weekStart,
+    week_end:   weekEnd,
+    rows,
+  });
+};
+
+// ─── GIAI ĐOẠN 4: TỔNG QUAN THÁNG ──────────────────────────────────────────────
+
+export const monthlyOverview = async (req: AuthRequest, res: Response) => {
+  const q = validQuery<MonthlyOverviewQuery>(req);
+  const { start, end, label } = parseMonthDate(q.month);
+  const now = new Date();
+  const dueCutoff = end.getTime() < now.getTime() ? end : now;
+
+  const [kpiResult, users, monthTasks, monthPosts, dueUnpublished] = await Promise.all([
+    resolveAutoKpisForMonth(label),
+    prisma.user.findMany({
+      where:   { approved: true },
+      select:  { id: true, name: true, email: true, role: true, avatar_url: true },
+      orderBy: { name: 'asc' },
+    }),
+    prisma.task.findMany({
+      where: {
+        OR: [
+          { due_at:   { gte: start, lt: end } },
+          { start_at: { gte: start, lt: end } },
+          { completed_at: { gte: start, lt: end } },
+        ],
+      },
+      select: { id: true, owner_id: true, assignee_id: true, status: true },
+    }),
+    prisma.post.findMany({
+      where:  { status: 'PUBLISHED', published_at: { gte: start, lt: end } },
+      select: { id: true, owner_id: true, assignees: { select: { user_id: true } } },
+    }),
+    prisma.post.findMany({
+      where: {
+        scheduled_at: { not: null, lte: dueCutoff },
+        status:       { notIn: ['PUBLISHED', 'CANCELLED', 'ARCHIVED'] },
+      },
+      include: {
+        channel:  { select: { id: true, name: true, platform: true } },
+        owner:    { select: USER_SUMMARY_SELECT },
+        campaign: { select: { id: true, name: true } },
+      },
+      orderBy: { scheduled_at: 'asc' },
+      take: 100,
+    }),
+  ]);
+
+  const member_progress = users.map((u) => {
+    const uTasks = monthTasks.filter((t) => (t.assignee_id ?? t.owner_id) === u.id);
+    const doneTasks = uTasks.filter((t) => t.status === 'DONE').length;
+    const reviewTasks = uTasks.filter((t) => t.status === 'REVIEW').length;
+    const postsPublished = monthPosts.filter(
+      (p) => p.owner_id === u.id || p.assignees.some((a) => a.user_id === u.id)
+    ).length;
+
+    return {
+      user:            u,
+      total_tasks:     uTasks.length,
+      done_tasks:      doneTasks,
+      review_tasks:    reviewTasks,
+      completion_rate: uTasks.length > 0 ? Math.round((doneTasks / uTasks.length) * 1000) / 10 : null,
+      posts_published: postsPublished,
+    };
+  });
+
+  res.json({
+    month:                 label,
+    kpis:                  kpiResult.items,
+    member_progress,
+    due_unpublished_posts: dueUnpublished,
+  });
 };
