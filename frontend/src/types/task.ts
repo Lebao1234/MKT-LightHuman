@@ -74,17 +74,6 @@ export interface TaskSummary {
   publishingToday: number;
 }
 
-export const TASK_TYPE_LABEL: Record<TaskType, string> = {
-  IDEA:       'Lên ý tưởng',
-  CONTENT:    'Viết nội dung',
-  DESIGN:     'Thiết kế',
-  SHOOTING:   'Quay chụp',
-  EDITING:    'Dựng / Hậu kỳ',
-  PUBLISHING: 'Đăng bài',
-  REPORTING:  'Đo lường số liệu',
-  OTHER:      'Khác',
-};
-
 /** Loại mặc định khi tạo việc mới. */
 export const DEFAULT_TASK_TYPE: TaskType = 'CONTENT';
 

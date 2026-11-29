@@ -1,23 +1,72 @@
 import { prisma } from '../config/db';
 import { forbidden, notFound } from './http';
 
-interface AuthUser {
-  id:   number;
-  role: string;
+export const ALL_PERMISSIONS = [
+  'media.view',
+  'media.manage',
+  'media.kpi',
+  'tasks.view',
+  'tasks.team',
+  'resources.view',
+  'resources.manage',
+  'admin.users',
+  'admin.roles',
+] as const;
+
+export type PermissionKey = (typeof ALL_PERMISSIONS)[number];
+
+export interface PermissionGroupDef {
+  key: string;
+  label: string;
+  description: string;
+  items: { key: PermissionKey; label: string; description: string }[];
 }
 
-/**
- * QUY TẮC PHÂN QUYỀN MODULE TRUYỀN THÔNG
- *
- *   Xem   : mọi tài khoản đã duyệt (cổng `approvedUser` ở routes/api.ts).
- *   "Quản lý" = admin hoặc trưởng nhóm (leader).
- *   Sửa   : bài đăng   -> quản lý, owner, người thực hiện (post_assignees)
- *           chiến dịch -> quản lý, owner
- *           kênh       -> quản lý, owner
- *   Xoá   : quản lý, owner. Người thực hiện KHÔNG được xoá bài.
- *
- * Owner null nghĩa là người tạo đã bị xoá; khi đó chỉ quản lý còn quyền.
- */
+export const PERMISSION_GROUPS: PermissionGroupDef[] = [
+  {
+    key: 'media',
+    label: 'Truyền thông',
+    description: 'Quản lý bài đăng, video, chiến dịch, kênh, số liệu và KPI.',
+    items: [
+      { key: 'media.view', label: 'Xem Truyền thông', description: 'Xem Tổng quan, Bài đăng, Video, Chiến dịch, Kênh' },
+      { key: 'media.manage', label: 'Quản lý Truyền thông', description: 'Duyệt bài (APPROVED), quản lý mọi bài đăng, chiến dịch, kênh & nhập số liệu' },
+      { key: 'media.kpi', label: 'Quản lý KPI tháng', description: 'Xem và thêm/sửa/xoá bảng KPI tháng' },
+    ],
+  },
+  {
+    key: 'tasks',
+    label: 'Công việc',
+    description: 'Quản lý đầu việc, lịch làm việc và báo cáo tiến độ.',
+    items: [
+      { key: 'tasks.view', label: 'Công việc cá nhân', description: 'Truy cập Danh sách, Task theo hạn, Việc của tôi, Kanban, Lịch' },
+      { key: 'tasks.team', label: 'Quản lý việc cả team', description: 'Xem/sửa việc của cả team và Báo cáo tiến độ' },
+    ],
+  },
+  {
+    key: 'resources',
+    label: 'Tài liệu & Ghi chú',
+    description: 'Thư viện tài nguyên thương hiệu, ghi chú và kho tệp.',
+    items: [
+      { key: 'resources.view', label: 'Xem & tạo tài nguyên', description: 'Truy cập Tài nguyên, Ghi chú, Kho tệp tin' },
+      { key: 'resources.manage', label: 'Quản lý tài nguyên team', description: 'Sửa/xoá tài nguyên của mọi thành viên' },
+    ],
+  },
+  {
+    key: 'admin',
+    label: 'Hệ thống',
+    description: 'Quản trị tài khoản và phân quyền.',
+    items: [
+      { key: 'admin.users', label: 'Quản trị người dùng', description: 'Duyệt, tạo, xoá và đặt lại mật khẩu người dùng' },
+      { key: 'admin.roles', label: 'Phân quyền & Vai trò', description: 'Bật/tắt quyền và đổi vai trò thành viên' },
+    ],
+  },
+];
+
+interface AuthUser {
+  id:           number;
+  role:         string;
+  permissions?: string[];
+}
 
 /** Quản trị tài khoản (duyệt, tạo, xoá user, đổi vai trò) — chỉ admin. */
 export const isAdmin = (user: { role: string }): boolean => user.role === 'admin';
@@ -27,8 +76,21 @@ export const MANAGER_ROLES = ['admin', 'leader'] as const;
 export const isManager = (user: { role: string }): boolean =>
   (MANAGER_ROLES as readonly string[]).includes(user.role);
 
+/** Kiểm tra một quyền tính năng cụ thể. Admin luôn có mọi quyền; Leader mặc định có quyền ngoài admin.*. */
+export const hasPermission = (user: Pick<AuthUser, 'role' | 'permissions'>, perm: PermissionKey): boolean => {
+  if (user.role === 'admin') return true;
+  if (user.role === 'leader' && !perm.startsWith('admin.')) return true;
+  return Boolean(user.permissions?.includes(perm));
+};
+
+export const hasAnyPermission = (user: Pick<AuthUser, 'role' | 'permissions'>, perms: PermissionKey[]): boolean =>
+  perms.some((p) => hasPermission(user, p));
+
+export const isMediaManager = (user: AuthUser): boolean =>
+  isManager(user) || hasPermission(user, 'media.manage');
+
 export const isManagerOrOwner = (user: AuthUser, ownerId: number | null): boolean =>
-  isManager(user) || (ownerId !== null && user.id === ownerId);
+  isMediaManager(user) || (ownerId !== null && user.id === ownerId);
 
 // ─── BÀI ĐĂNG ─────────────────────────────────────────────────────────────────
 

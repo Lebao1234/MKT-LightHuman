@@ -19,7 +19,7 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ preferences,
         <Bell className="w-4 h-4 text-brand" />
         <span>Cấu hình thông báo</span>
       </div>
-      <div className="text-[11px] text-fg-faint">
+      <div className="text-xs text-fg-faint">
         Kiểm soát cách thức bạn nhận thông báo và âm thanh nhắc việc
       </div>
     </div>
@@ -36,7 +36,7 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ preferences,
         />
       ))}
 
-      <p className="text-[11px] text-fg-faint leading-relaxed pt-1">
+      <p className="text-xs text-fg-faint leading-relaxed pt-1">
         Các tuỳ chọn này hiện chỉ áp dụng trong phiên làm việc hiện tại. Hệ thống chưa lưu cấu
         hình thông báo theo tài khoản.
       </p>

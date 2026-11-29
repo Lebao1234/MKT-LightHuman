@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { TaskViewControl } from './TaskViewControl';
 import { useTasks, TaskScope } from '../../hooks/useTasks';
-import { TaskType, TaskStatus, TASK_TYPE_LABEL, TASK_STATUS_LABEL } from '../../types/task';
+import { TaskStatus, TASK_STATUS_LABEL } from '../../types/task';
 import { toolbarSelect } from '../../components/common/ui';
 import { TasksShell } from './TasksShell';
 import { TaskListBox } from './TaskRow';
@@ -54,18 +54,6 @@ export const TasksPage: React.FC = () => {
             ))}
 
             <div className="mx-1 h-4 w-px bg-line" />
-
-            <select
-              value={filters.type ?? ''}
-              onChange={(e) => setFilters({ ...filters, type: e.target.value as TaskType | '' })}
-              className={toolbarSelect}
-              aria-label="Lọc theo loại"
-            >
-              <option value="">Mọi loại</option>
-              {(Object.keys(TASK_TYPE_LABEL) as TaskType[]).map((t) => (
-                <option key={t} value={t}>{TASK_TYPE_LABEL[t]}</option>
-              ))}
-            </select>
 
             <select
               value={filters.status ?? ''}

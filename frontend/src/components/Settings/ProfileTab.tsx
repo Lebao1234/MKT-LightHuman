@@ -93,7 +93,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         <div className="text-[13px] font-semibold text-fg dark:text-white">
           Hồ sơ cá nhân
         </div>
-        <div className="text-[11px] text-fg-faint">
+        <div className="text-xs text-fg-faint">
           Tên hiển thị trong ghi chú, thông báo và lịch sử trao đổi
         </div>
       </div>
@@ -162,7 +162,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="flex flex-col gap-1 sm:col-span-2">
-            <label className="text-[11px] text-fg-subtle dark:text-fg-faint">Họ và tên</label>
+            <label className="text-xs text-fg-subtle dark:text-fg-faint">Họ và tên</label>
             <input
               type="text"
               required
@@ -173,7 +173,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           </div>
 
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] text-fg-subtle dark:text-fg-faint">
+            <label className="text-xs text-fg-subtle dark:text-fg-faint">
               Email đăng nhập
             </label>
             <input
@@ -186,7 +186,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           </div>
 
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] text-fg-subtle dark:text-fg-faint">
+            <label className="text-xs text-fg-subtle dark:text-fg-faint">
               Số điện thoại
             </label>
             <input
@@ -196,7 +196,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               placeholder="0901 234 567"
               className={`${FIELD_CLASS} tabular-nums`}
             />
-            <span className="text-[10px] text-fg-faint">
+            <span className="text-xs text-fg-faint">
               Chỉ lưu trên trình duyệt này — hệ thống chưa có trường số điện thoại dùng chung.
             </span>
           </div>

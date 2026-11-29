@@ -206,15 +206,16 @@ const assertChannelsExist = async (channelIds: number[]) => {
 };
 
 const assertStatusTransitionAllowed = (
-  user: { role: string },
+  user: { role: string; permissions?: string[] },
   nextStatus: string | undefined,
   currentStatus?: string
 ) => {
   if (!nextStatus) return;
-  if (nextStatus === 'APPROVED' && !isManager(user)) {
-    throw new HttpError(403, 'Chỉ quản lý (admin, trưởng nhóm) mới được duyệt bài.');
+  const canApprove = isManager(user) || Boolean(user.permissions?.includes('media.manage'));
+  if (nextStatus === 'APPROVED' && !canApprove) {
+    throw new HttpError(403, 'Chỉ quản lý (admin, trưởng nhóm) hoặc người có quyền Quản lý Truyền thông mới được duyệt bài.');
   }
-  if (nextStatus === 'PUBLISHED' && !isManager(user)) {
+  if (nextStatus === 'PUBLISHED' && !canApprove) {
     const allowedFrom = currentStatus === 'APPROVED' || currentStatus === 'SCHEDULED' || currentStatus === 'PUBLISHED';
     if (!allowedFrom) {
       throw new HttpError(403, 'Bài đăng cần được duyệt (APPROVED) trước khi đăng.');

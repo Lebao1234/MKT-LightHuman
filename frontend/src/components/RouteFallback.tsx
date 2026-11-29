@@ -20,8 +20,8 @@ export const RouteFallback: React.FC = () => {
   return (
     <div className="flex h-dvh overflow-hidden bg-panel" aria-busy="true">
       {/* Giữ chỗ khớp với AppLayout: dải sidebar (w-20 / w-64) + tấm nội dung bo góc */}
-      <div className={`flex min-w-0 flex-1 flex-col py-2 pr-2 transition-[margin] duration-200 ${collapsed ? 'ml-20' : 'ml-64'}`}>
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-canvas">
+      <div className={`flex min-w-0 flex-1 flex-col p-0 transition-[margin] duration-200 lg:py-2 lg:pr-2 ${collapsed ? 'lg:ml-20' : 'lg:ml-64'}`}>
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-line bg-canvas lg:rounded-card lg:border">
           <div className="h-14 shrink-0 border-b border-line bg-surface" />
           <div className="flex flex-1 items-center justify-center p-5">
             <div

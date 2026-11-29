@@ -11,7 +11,8 @@ import { USER_SAFE_SELECT } from '../helpers/userSelect';
 import { Prisma } from '@prisma/client';
 import { validBody } from '../middlewares/validate';
 import { disconnectUserSockets } from '../sockets/socketManager';
-import type { ChangeRoleInput, CreateUserInput, ResetPasswordInput, UpdateUserInput } from '../schemas/auth';
+import { PERMISSION_GROUPS } from '../helpers/permissions';
+import type { ChangeRoleInput, CreateUserInput, ResetPasswordInput, UpdatePermissionsInput, UpdateUserInput } from '../schemas/auth';
 
 // Prisma ném P2025 khi update/delete không tìm thấy bản ghi. Đó là 404 chứ
 // không phải lỗi hệ thống.
@@ -301,6 +302,42 @@ export const changeRole = async (req: Request, res: Response) => {
     }
     console.error('Lỗi thay đổi vai trò người dùng:', err);
     return res.status(500).json({ error: 'Lỗi hệ thống khi thay đổi vai trò.' });
+  }
+};
+
+// ─── Danh sách nhóm quyền & Cập nhật quyền tính năng theo user ────────────────
+export const getPermissionGroups = (_req: Request, res: Response) => {
+  return res.json(PERMISSION_GROUPS);
+};
+
+export const updatePermissions = async (req: Request, res: Response) => {
+  const parsedId = parseId(req.params.id);
+  if (parsedId === null) {
+    return res.status(400).json({ error: 'ID nhân viên không hợp lệ.' });
+  }
+
+  try {
+    const { permissions } = validBody<UpdatePermissionsInput>(req);
+    const unique = [...new Set(permissions)];
+
+    const user = await prisma.user.update({
+      where:  { id: parsedId },
+      data:   { permissions: unique },
+      select: USER_SAFE_SELECT,
+    });
+
+    invalidateUserStatus(parsedId);
+
+    return res.json({
+      ...user,
+      displayId: formatUserId(user.id),
+    });
+  } catch (err) {
+    if (isRecordNotFound(err)) {
+      return res.status(404).json({ error: 'Không tìm thấy người dùng này.' });
+    }
+    console.error('Lỗi cập nhật quyền người dùng:', err);
+    return res.status(500).json({ error: 'Lỗi hệ thống khi cập nhật quyền.' });
   }
 };
 

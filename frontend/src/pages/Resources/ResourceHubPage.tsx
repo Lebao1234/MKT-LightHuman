@@ -124,7 +124,7 @@ export const ResourceHubPage: React.FC = () => {
   // Icon hiển thị theo định dạng tài liệu
   const renderFormatBadge = (format?: string | null) => {
     const cls =
-      'inline-flex items-center gap-1 rounded border border-line bg-raised px-1.5 py-0.5 text-[11px] font-medium text-fg-subtle dark:border-line dark:bg-panel';
+      'inline-flex items-center gap-1 rounded border border-line bg-raised px-1.5 py-0.5 text-xs font-medium text-fg-subtle dark:border-line dark:bg-panel';
     switch (format) {
       case 'sheets':
         return (
@@ -194,7 +194,7 @@ export const ResourceHubPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
             <AssetScopeToggle scope={scope} onChange={setScope} />
             {/* View Mode Toggle: Grid / Table */}
-            <div className="flex h-[30px] items-stretch rounded-md border border-line bg-raised p-0.5 dark:border-line dark:bg-panel">
+            <div className="flex h-9 items-stretch rounded-md border border-line bg-raised p-0.5 dark:border-line dark:bg-panel">
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
@@ -298,7 +298,7 @@ export const ResourceHubPage: React.FC = () => {
                     {/* Header: Định dạng & Danh mục */}
                     <div className="flex items-center justify-between gap-2">
                       {renderFormatBadge(asset.format)}
-                      <span className="truncate text-[11px] font-medium text-fg-subtle dark:text-fg-subtle">
+                      <span className="truncate text-xs font-medium text-fg-subtle dark:text-fg-subtle">
                         {asset.category || 'Tài liệu'}
                         {scope === 'team' && asset.owner?.name ? ` · ${asset.owner.name}` : ''}
                       </span>
@@ -325,7 +325,7 @@ export const ResourceHubPage: React.FC = () => {
                         {asset.tags.map((t, idx) => (
                           <span
                             key={idx}
-                            className="rounded border border-line bg-raised px-1.5 py-0.5 text-[10px] text-fg-subtle dark:border-line dark:bg-panel dark:text-fg-subtle"
+                            className="rounded border border-line bg-raised px-1.5 py-0.5 text-xs text-fg-subtle dark:border-line dark:bg-panel dark:text-fg-subtle"
                           >
                             {t}
                           </span>

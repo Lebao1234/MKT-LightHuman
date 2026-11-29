@@ -1,14 +1,6 @@
 import React, { useState } from 'react';
 import {
   X,
-  Lightbulb,
-  PenLine,
-  Palette,
-  Camera,
-  Clapperboard,
-  Send,
-  BarChart3,
-  CircleDot,
   UserCheck,
   Clock,
   MapPin,
@@ -23,14 +15,11 @@ import {
 } from 'lucide-react';
 import {
   Task,
-  TaskType,
   TaskStatus,
   TaskPriority,
-  TASK_TYPE_LABEL,
   TASK_STATUS_LABEL,
   TASK_PRIORITY_LABEL,
   REMIND_OPTIONS,
-  DEFAULT_TASK_TYPE,
 } from '../../types/task';
 import { TargetOptions } from '../../components/common/TargetOptions';
 import { encodeTarget, decodeTarget } from '../../lib/target';
@@ -73,25 +62,12 @@ const getReminderInfo = (startStr: string, remindMinutesStr: string): string | n
   return `Chuông báo sẽ gửi lúc ${timeStr} ngày ${dateStr}`;
 };
 
-// Icon theo công đoạn sản xuất nội dung
-const typeIcons: Record<TaskType, React.ReactNode> = {
-  IDEA:       <Lightbulb className="w-3.5 h-3.5" />,
-  CONTENT:    <PenLine className="w-3.5 h-3.5" />,
-  DESIGN:     <Palette className="w-3.5 h-3.5" />,
-  SHOOTING:   <Camera className="w-3.5 h-3.5" />,
-  EDITING:    <Clapperboard className="w-3.5 h-3.5" />,
-  PUBLISHING: <Send className="w-3.5 h-3.5" />,
-  REPORTING:  <BarChart3 className="w-3.5 h-3.5" />,
-  OTHER:      <CircleDot className="w-3.5 h-3.5" />,
-};
-
 export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
   const isEdit = Boolean(task?.id);
 
   const [form, setForm] = useState({
     title:       task?.title ?? '',
     description: task?.description ?? '',
-    type:        (task?.type ?? DEFAULT_TASK_TYPE) as TaskType,
     status:      (task?.status ?? 'TODO') as TaskStatus,
     priority:    (task?.priority ?? 'NORMAL') as TaskPriority,
     start_at:    toDateTimeLocalValue(task?.start_at),
@@ -167,7 +143,6 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
     onSubmit({
       title:       form.title.trim(),
       description: form.description || null,
-      type:        form.type,
       status:      form.status,
       priority:    form.priority,
       // Mọi mốc thời gian đều quy về UTC ở đúng một chỗ
@@ -209,7 +184,7 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
               <h3 className="text-sm font-semibold text-fg dark:text-fg">
                 {isEdit ? 'Chỉnh sửa công việc' : 'Thêm công việc mới'}
               </h3>
-              <p className="text-[11px] text-fg-subtle dark:text-fg-muted">
+              <p className="text-xs text-fg-subtle dark:text-fg-muted">
                 {isEdit
                   ? 'Cập nhật tiến độ, thời gian và chi tiết công việc'
                   : 'Lên lịch trình, phân loại và đặt nhắc nhở tự động'}
@@ -249,34 +224,6 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
             />
           </div>
 
-          {/* Segmented Control chọn Loại công việc */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-fg-body dark:text-fg-body">
-              Công đoạn
-            </label>
-            <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-line/70 bg-raised/80 p-1 sm:grid-cols-4 dark:border-line dark:bg-canvas">
-              {(Object.keys(TASK_TYPE_LABEL) as TaskType[]).map((t) => {
-                const isActive = form.type === t;
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => set('type', t)}
-                    aria-pressed={isActive}
-                    className={`flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-1.5 py-1.5 text-xs font-medium transition-all ${
-                      isActive
-                        ? 'bg-surface text-brand shadow-xs font-semibold dark:bg-divider'
-                        : 'text-fg-subtle hover:bg-surface/60 hover:text-fg dark:text-fg-muted dark:hover:bg-surface-alt dark:hover:text-fg'
-                    }`}
-                  >
-                    {typeIcons[t]}
-                    <span className="truncate">{TASK_TYPE_LABEL[t]}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           {/* Trạng thái & Mức độ ưu tiên */}
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1.5">
@@ -303,7 +250,7 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
                   Mức độ ưu tiên
                 </label>
                 {form.priority === 'HIGH' && (
-                  <span className="flex items-center gap-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                  <span className="flex items-center gap-1 text-xs font-semibold text-rose-600 dark:text-rose-400">
                     <Flame className="h-3 w-3" /> Khẩn cấp
                   </span>
                 )}
@@ -332,7 +279,7 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
               </div>
               {durationInfo && (
                 <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-all ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium transition-all ${
                     durationInfo.isInvalid
                       ? 'border border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300'
                       : 'border border-emerald-200/70 bg-emerald-50 text-emerald-700 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-300'
@@ -346,7 +293,7 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-medium text-fg-muted dark:text-fg-muted">
+                <label className="text-xs font-medium text-fg-muted dark:text-fg-muted">
                   Bắt đầu
                 </label>
                 <input
@@ -358,7 +305,7 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-medium text-fg-muted dark:text-fg-muted">
+                <label className="text-xs font-medium text-fg-muted dark:text-fg-muted">
                   Kết thúc
                 </label>
                 <input
@@ -373,7 +320,7 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
             {/* Nút cộng nhanh thời lượng */}
             {form.start_at && (
               <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                <span className="text-[11px] text-fg-subtle dark:text-fg-muted">Thời lượng nhanh:</span>
+                <span className="text-xs text-fg-subtle dark:text-fg-muted">Thời lượng nhanh:</span>
                 {[
                   { label: '+30p', mins: 30 },
                   { label: '+45p', mins: 45 },
@@ -385,7 +332,7 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
                     key={p.mins}
                     type="button"
                     onClick={() => applyDuration(p.mins)}
-                    className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-medium text-fg-muted shadow-2xs transition hover:border-brand hover:bg-brand/5 hover:text-brand dark:border-line-strong dark:bg-surface-alt dark:text-fg-body cursor-pointer active:scale-95"
+                    className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-medium text-fg-muted shadow-2xs transition hover:border-brand hover:bg-brand/5 hover:text-brand dark:border-line-strong dark:bg-surface-alt dark:text-fg-body cursor-pointer active:scale-95"
                   >
                     {p.label}
                   </button>
@@ -395,7 +342,7 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
 
             <div className="grid grid-cols-2 gap-3 pt-2 border-t border-line/60 dark:border-line">
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-medium text-fg-muted dark:text-fg-muted">
+                <label className="text-xs font-medium text-fg-muted dark:text-fg-muted">
                   Hạn chót (Deadline)
                 </label>
                 <input
@@ -407,7 +354,7 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-medium text-fg-muted dark:text-fg-muted">
+                <label className="text-xs font-medium text-fg-muted dark:text-fg-muted">
                   Nhắc trước giờ bắt đầu
                 </label>
                 <div className="relative">
@@ -429,12 +376,12 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
 
             {/* Dòng hiển thị giải thích tính toán nhắc việc hoặc hướng dẫn */}
             {hasStartTime && form.remind_before_minutes && reminderPreview ? (
-              <div className="flex items-center gap-2 rounded-xl border border-blue-200/70 bg-blue-50/80 px-3 py-2 text-[11px] text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/30 dark:text-blue-300">
+              <div className="flex items-center gap-2 rounded-xl border border-blue-200/70 bg-blue-50/80 px-3 py-2 text-xs text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/30 dark:text-blue-300">
                 <Bell className="h-3.5 w-3.5 shrink-0 text-blue-500" />
                 <span className="font-medium">{reminderPreview}</span>
               </div>
             ) : !hasStartTime ? (
-              <p className="text-[11px] text-fg-subtle dark:text-fg-muted">
+              <p className="text-xs text-fg-subtle dark:text-fg-muted">
                 💡 Đặt mốc <span className="font-semibold text-fg-body dark:text-fg-body">Bắt đầu</span> để kích hoạt chuông báo nhắc trước.
               </p>
             ) : null}
@@ -495,7 +442,7 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
               <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-faint" />
             </div>
             {form.assignee && canReassign && (
-              <p className="text-[11px] text-fg-subtle">Người được giao sẽ nhận thông báo và lời nhắc trước giờ bắt đầu.</p>
+              <p className="text-xs text-fg-subtle">Người được giao sẽ nhận thông báo và lời nhắc trước giờ bắt đầu.</p>
             )}
           </div>
 
@@ -512,7 +459,7 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
                     key={u.id}
                     type="button"
                     onClick={() => toggleCollaborator(u.id)}
-                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
                       selected
                         ? 'border-brand bg-brand/10 text-brand'
                         : 'border-line bg-surface-alt text-fg-subtle hover:border-line-strong hover:text-fg'

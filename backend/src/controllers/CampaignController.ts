@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { AuthRequest } from '../middlewares/auth';
@@ -111,15 +112,24 @@ const assertCodeUnique = async (code: string | null | undefined, excludeId?: num
   if (existing) throw new HttpError(409, `Mã kế hoạch "${code}" đã tồn tại.`);
 };
 
+const generateCampaignCode = (startDate?: string | null): string => {
+  const ref = startDate ? new Date(startDate) : new Date();
+  const vn = new Date(ref.getTime() + 7 * 3600_000);
+  const month = String(vn.getUTCMonth() + 1).padStart(2, '0');
+  const suffix = randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
+  return `KHT${month}-${suffix}`;
+};
+
 export const create = async (req: AuthRequest, res: Response) => {
   const user = req.user!;
   const data = validBody<CreateCampaignInput>(req);
-  await assertCodeUnique(data.code);
+  const code = data.code?.trim() || generateCampaignCode(data.start_date);
+  await assertCodeUnique(code);
   const ownerId = (await resolveOwner(user, data.owner_id)) ?? user.id;
 
   const campaign = await prisma.campaign.create({
     data: {
-      code:          data.code,
+      code,
       name:          data.name,
       category:      data.category,
       channels_note: data.channels_note,

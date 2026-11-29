@@ -196,13 +196,23 @@ export interface MediaOverview {
     posts_published: KpiValue;
     views: KpiValue;
     engagement: KpiValue;
+    previous_engagement?: number | null;
     reach: KpiValue;
     engagement_rate: number | null;
     followers: number | null;
     follower_growth: number | null;
   };
+  /** Cần chú ý — toàn hệ thống, không phụ thuộc kỳ / bộ lọc đang xem. */
+  alerts?: {
+    /** Bài có ngày đăng dự kiến ≤ hôm nay mà chưa đăng / huỷ. */
+    posts_due: number;
+    posts_review: number;
+    campaigns_overdue: number;
+    campaigns_review: number;
+  };
   pipeline: { status: PostStatus; count: number }[];
   trend: { bucket: string; posts: number; views: number; engagement: number }[];
+  previous_trend?: { bucket: string; posts: number; views: number; engagement: number }[];
   channels: {
     id: number;
     name: string;
@@ -217,6 +227,8 @@ export interface MediaOverview {
     id: number;
     name: string;
     status: CampaignStatus;
+    start_date: string | null;
+    end_date: string | null;
     budget: number | null;
     spent: number;
     budget_used_pct: number | null;
@@ -225,6 +237,7 @@ export interface MediaOverview {
     engagement: number;
     cost_per_1k_views: number | null;
   }[];
+  upcoming_campaigns?: Campaign[];
   top_posts: {
     id: number;
     title: string;

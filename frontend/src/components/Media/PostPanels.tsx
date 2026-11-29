@@ -1,16 +1,14 @@
-import React, { useRef, useState } from 'react';
-import { FileText, Loader2, Paperclip, Plus, Trash2, UserPlus, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { Plus, UserPlus, X } from 'lucide-react';
 import { Panel } from '../reports/Panel';
 import { Avatar, Field, inputClass, SelectInput } from './MediaUi';
 import { primaryButton, toolbarButton } from '../common/ui';
-import { confirmDialog, notify } from '../../lib/notify';
+import {notify}  from '../../lib/notify';
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from '../../utils/datetime';
 import {
-  useDeletePostDocument,
   useMentionableUsers,
   useSavePostMetric,
   useSetAssignees,
-  useUploadPostDocument,
 } from '../../hooks/useMedia';
 import { ASSIGNEE_ROLES, ASSIGNEE_ROLE_LABEL, type AssigneeRole, type Post } from '../../types/media';
 import { useAuth } from '../../context/AuthContext';
@@ -106,79 +104,6 @@ export const AssigneesPanel: React.FC<{ post: Post }> = ({ post }) => {
           </div>
         )}
       </div>
-    </Panel>
-  );
-};
-
-// ─── TỆP ĐÍNH KÈM ─────────────────────────────────────────────────────────────
-
-export const DocumentsPanel: React.FC<{ post: Post }> = ({ post }) => {
-  const upload = useUploadPostDocument(post.id);
-  const remove = useDeletePostDocument(post.id);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const documents = post.documents ?? [];
-
-  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      await upload.mutateAsync(file);
-      notify.success('Đã tải tệp lên.');
-    } catch (err) {
-      notify.error(err, 'Không tải được tệp lên.');
-    } finally {
-      if (inputRef.current) inputRef.current.value = '';
-    }
-  };
-
-  return (
-    <Panel
-      title="Tệp đính kèm"
-      subtitle="Kịch bản, ảnh, file dựng… tối đa 10MB mỗi tệp."
-      actions={
-        post.can_edit ? (
-          <>
-            <input ref={inputRef} type="file" className="hidden" onChange={onFile} />
-            <button type="button" className={toolbarButton} onClick={() => inputRef.current?.click()} disabled={upload.isPending}>
-              {upload.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Paperclip className="h-3.5 w-3.5" />}
-              Tải lên
-            </button>
-          </>
-        ) : null
-      }
-    >
-      {documents.length === 0 ? (
-        <p className="text-xs text-fg-faint">Chưa có tệp nào.</p>
-      ) : (
-        <ul className="flex flex-col divide-y divide-divider">
-          {documents.map((d) => (
-            <li key={d.id} className="flex items-center gap-2.5 py-2 text-sm">
-              <FileText className="h-4 w-4 shrink-0 text-fg-faint" />
-              <a href={d.file_url} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 truncate text-fg hover:text-brand-text hover:underline">
-                {d.file_name ?? 'Tệp đính kèm'}
-              </a>
-              <span className="hidden text-xs text-fg-faint sm:inline">{d.uploader?.name}</span>
-              {post.can_edit && (
-                <button
-                  type="button"
-                  aria-label="Xoá tệp"
-                  onClick={async () => {
-                    if (!(await confirmDialog({ title: 'Xoá tệp đính kèm?', danger: true, confirmLabel: 'Xoá' }))) return;
-                    try {
-                      await remove.mutateAsync(d.id);
-                    } catch (err) {
-                      notify.error(err, 'Không xoá được tệp.');
-                    }
-                  }}
-                  className="rounded p-1 text-fg-faint hover:bg-danger/10 hover:text-danger"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
     </Panel>
   );
 };

@@ -22,7 +22,7 @@ export const TaskViewControl: React.FC<{
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="inline-flex h-8 items-stretch rounded-control border border-line bg-raised p-0.5" role="group" aria-label="Phạm vi công việc">
+      <div className="inline-flex h-9 items-stretch rounded-control border border-line bg-raised p-0.5" role="group" aria-label="Phạm vi công việc">
         {views.map((v) => (
           <button
             key={v}

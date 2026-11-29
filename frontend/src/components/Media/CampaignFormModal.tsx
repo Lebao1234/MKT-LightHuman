@@ -75,8 +75,8 @@ export const CampaignFormModal: React.FC<{ campaign?: Campaign | null; onClose: 
       }
     >
       <form id="campaign-form" onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Mã kế hoạch">
-          <input className={inputClass} value={form.code} onChange={(e) => set('code', e.target.value)} placeholder="VD: KH-MKT-01" />
+        <Field label="Mã kế hoạch" hint="Để trống sẽ tự tạo mã dạng KHT{tháng}-{UUID}.">
+          <input className={inputClass} value={form.code} onChange={(e) => set('code', e.target.value)} placeholder="VD: KHT12-001" />
         </Field>
         <Field label="Hạng mục">
           <input className={inputClass} value={form.category} onChange={(e) => set('category', e.target.value)} placeholder="VD: Xây dựng kênh, Livestream" />

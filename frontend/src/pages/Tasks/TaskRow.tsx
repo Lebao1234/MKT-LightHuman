@@ -10,7 +10,6 @@ import {
   TASK_PRIORITY_LABEL,
   TASK_STATUS_COLOR,
   TASK_STATUS_LABEL,
-  TASK_TYPE_LABEL,
   taskTargetLabel,
   taskDoer,
 } from '../../types/task';
@@ -69,8 +68,7 @@ export const TaskRow: React.FC<{ task: Task; onOpen: (task: Task) => void; strip
 
       <button type="button" onClick={() => onOpen(task)} className="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 py-2 text-left">
         <span className={`truncate text-[13px] ${done ? 'text-fg-faint line-through' : 'font-medium text-fg'}`}>{task.title}</span>
-        <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-fg-faint">
-          <span>{TASK_TYPE_LABEL[task.type]}</span>
+        <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-fg-faint">
           {when ? (
             <span className={`tnum ${late ? 'font-medium text-danger' : ''}`}>{when}</span>
           ) : (

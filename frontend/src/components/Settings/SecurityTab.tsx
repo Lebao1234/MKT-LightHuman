@@ -78,7 +78,7 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({ isSubmitting, onChange
           <ShieldCheck className="w-4 h-4 text-brand" />
           <span>Bảo mật tài khoản</span>
         </div>
-        <div className="text-[11px] text-fg-faint">
+        <div className="text-xs text-fg-faint">
           Đổi mật khẩu định kỳ để bảo vệ dữ liệu truyền thông và thông tin nội bộ
         </div>
       </div>
@@ -88,7 +88,7 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({ isSubmitting, onChange
 
         <form onSubmit={handleSubmit} className="space-y-3 max-w-lg">
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] text-fg-subtle dark:text-fg-faint">
+            <label className="text-xs text-fg-subtle dark:text-fg-faint">
               Mật khẩu hiện tại
             </label>
             <PasswordInput
@@ -102,7 +102,7 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({ isSubmitting, onChange
           </div>
 
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] text-fg-subtle dark:text-fg-faint">Mật khẩu mới *</label>
+            <label className="text-xs text-fg-subtle dark:text-fg-faint">Mật khẩu mới *</label>
             <PasswordInput
               size="sm"
               required
@@ -120,7 +120,7 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({ isSubmitting, onChange
           </div>
 
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] text-fg-subtle dark:text-fg-faint">
+            <label className="text-xs text-fg-subtle dark:text-fg-faint">
               Xác nhận mật khẩu mới *
             </label>
             <PasswordInput

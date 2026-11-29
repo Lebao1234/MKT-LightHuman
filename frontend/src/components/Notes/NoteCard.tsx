@@ -49,7 +49,7 @@ export const NoteCard: React.FC<NoteCardProps> = ({
               {note.title}
             </span>
             {note.targetName && (
-              <span className="rounded border border-line bg-raised px-1.5 py-0.5 text-[10px] text-fg-subtle dark:border-line dark:bg-panel dark:text-fg-subtle shrink-0">
+              <span className="rounded border border-line bg-raised px-1.5 py-0.5 text-xs text-fg-subtle dark:border-line dark:bg-panel dark:text-fg-subtle shrink-0">
                 {note.targetName}
               </span>
             )}
@@ -63,14 +63,14 @@ export const NoteCard: React.FC<NoteCardProps> = ({
           {note.labels.slice(0, 2).map((lbl) => (
             <span
               key={lbl}
-              className="rounded border border-line bg-raised px-1.5 py-0.5 text-[10px] text-fg-subtle dark:border-line dark:bg-panel dark:text-fg-subtle"
+              className="rounded border border-line bg-raised px-1.5 py-0.5 text-xs text-fg-subtle dark:border-line dark:bg-panel dark:text-fg-subtle"
             >
               {lbl}
             </span>
           ))}
         </div>
 
-        <span className="text-[11px] text-fg-subtle dark:text-fg-subtle tnum shrink-0 w-20 text-right">
+        <span className="text-xs text-fg-subtle dark:text-fg-subtle tnum shrink-0 w-20 text-right">
           {formatDate(note.createdAt)}
         </span>
       </div>
@@ -87,12 +87,12 @@ export const NoteCard: React.FC<NoteCardProps> = ({
         {/* Header: Đối tượng gắn / Đồng bộ / Thao tác nhanh */}
         <div className="flex items-center justify-between gap-2">
           {note.targetName ? (
-            <span className="inline-flex items-center gap-1 rounded border border-line bg-raised px-1.5 py-0.5 text-[11px] font-medium text-fg-subtle dark:border-line dark:bg-panel">
+            <span className="inline-flex items-center gap-1 rounded border border-line bg-raised px-1.5 py-0.5 text-xs font-medium text-fg-subtle dark:border-line dark:bg-panel">
               <Link2 className="h-3 w-3 text-fg-subtle" />
               <span className="truncate max-w-[170px]">{note.targetName}</span>
             </span>
           ) : (
-            <span className="text-[11px] text-fg-faint font-mono">
+            <span className="text-xs text-fg-faint font-mono">
               {formatDate(note.createdAt)}
             </span>
           )}
@@ -141,7 +141,7 @@ export const NoteCard: React.FC<NoteCardProps> = ({
         {/* Checklist items */}
         {note.checklist && note.checklist.length > 0 && (
           <div className="flex flex-col gap-1.5 pt-1">
-            <div className="flex items-center justify-between text-[11px] text-fg-subtle dark:text-fg-subtle">
+            <div className="flex items-center justify-between text-xs text-fg-subtle dark:text-fg-subtle">
               <span>Checklist</span>
               <span className="tnum font-medium text-fg-muted dark:text-fg-muted">
                 {completedCount}/{totalCount} đã xong
@@ -173,7 +173,7 @@ export const NoteCard: React.FC<NoteCardProps> = ({
                 </div>
               ))}
               {note.checklist.length > 4 && (
-                <span className="text-[11px] text-fg-subtle dark:text-fg-subtle italic">
+                <span className="text-xs text-fg-subtle dark:text-fg-subtle italic">
                   +{note.checklist.length - 4} mục khác…
                 </span>
               )}
@@ -188,7 +188,7 @@ export const NoteCard: React.FC<NoteCardProps> = ({
           {note.labels.map((lbl) => (
             <span
               key={lbl}
-              className="rounded border border-line bg-raised px-1.5 py-0.5 text-[10px] font-medium text-fg-subtle dark:border-line dark:bg-panel dark:text-fg-subtle"
+              className="rounded border border-line bg-raised px-1.5 py-0.5 text-xs font-medium text-fg-subtle dark:border-line dark:bg-panel dark:text-fg-subtle"
             >
               {lbl}
             </span>
@@ -196,11 +196,11 @@ export const NoteCard: React.FC<NoteCardProps> = ({
         </div>
 
         {note.isSyncedToExchange ? (
-          <span className="text-[10px] text-ok font-medium flex items-center gap-1">
+          <span className="text-xs text-ok font-medium flex items-center gap-1">
             <CheckCircle2 className="h-3 w-3" /> Đã đồng bộ
           </span>
         ) : (
-          <span className="text-[11px] text-fg-subtle dark:text-fg-subtle tnum">
+          <span className="text-xs text-fg-subtle dark:text-fg-subtle tnum">
             {formatDate(note.createdAt)}
           </span>
         )}

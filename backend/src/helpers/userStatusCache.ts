@@ -24,6 +24,7 @@ import { prisma } from '../config/db';
 export interface UserStatus {
   approved: boolean;
   role:     string;
+  permissions: string[];
   /** Mốc đổi mật khẩu gần nhất; token ký trước mốc này không còn hợp lệ. */
   passwordChangedAt: Date | null;
   /** Tên & email hiện tại — token không còn mang hai trường này */
@@ -60,11 +61,18 @@ export const getUserStatus = async (userId: number): Promise<UserStatus | null> 
 
   const row = await prisma.user.findUnique({
     where:  { id: userId },
-    select: { approved: true, role: true, password_changed_at: true, name: true, email: true },
+    select: { approved: true, role: true, permissions: true, password_changed_at: true, name: true, email: true },
   });
 
   const user: UserStatus | null = row
-    ? { approved: row.approved, role: row.role, passwordChangedAt: row.password_changed_at, name: row.name ?? '', email: row.email ?? '' }
+    ? {
+        approved: row.approved,
+        role: row.role,
+        permissions: row.permissions,
+        passwordChangedAt: row.password_changed_at,
+        name: row.name ?? '',
+        email: row.email ?? '',
+      }
     : null;
 
   // Dọn sạch khi chạm trần thay vì xoá từng phần tử: đơn giản, và lần dọn kế

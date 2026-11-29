@@ -1,33 +1,32 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BarChart2, ExternalLink, Layers, Megaphone, RefreshCw, Trophy } from 'lucide-react';
+import { CalendarRange, ExternalLink, Megaphone, RefreshCw, Trophy } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
 import { ChartCard } from '../../components/reports/ChartCard';
-import { TodayPanel } from '../../components/reports/TodayPanel';
-import { BarTrend } from '../../components/Media/BarTrend';
-import { ChangeBadge, formatCompactNumber, formatNumber } from '../../components/Media/MediaUi';
+import { EngagementAreaChart } from '../../components/Media/EngagementAreaChart';
+import { AlertStrip, CampaignProgressPanel, PipelineCard } from '../../components/Media/OverviewExtras';
+import { ChangeBadge, formatCompactNumber } from '../../components/Media/MediaUi';
 import { AnimatedCounter } from '../../components/common/AnimatedCounter';
+import { StatusBadge } from '../../components/common/StatusBadge';
 import { iconButton, toolbarSelect } from '../../components/common/ui';
 import { EmptyCell, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import { useCampaigns, useChannels, useMediaOverview } from '../../hooks/useMedia';
-import { formatVndCompact } from '../../utils/formatters';
+import { formatDate } from '../../utils/datetime';
 import {
+  CAMPAIGN_STATUS_COLOR,
   CAMPAIGN_STATUS_LABEL,
   PLATFORM_LABEL,
-  POST_STATUSES,
-  POST_STATUS_COLOR,
-  POST_STATUS_LABEL,
   POST_TYPE_LABEL,
   type MediaOverview,
   type OverviewRange,
 } from '../../types/media';
 
 /* ==========================================================================
-   TỔNG QUAN TRUYỀN THÔNG — trang chủ
+   TỔNG QUAN TRUYỀN THÔNG
    --------------------------------------------------------------------------
-   Số liệu tính theo các bài ĐĂNG TRONG KỲ, dùng snapshot mới nhất của mỗi bài
-   (xem backend/src/controllers/ReportController.ts). Mọi người xem cùng một
-   con số vì nội dung là của cả team.
+   Tập trung hoàn toàn vào số liệu truyền thông: 4 chỉ số trọng tâm (Lượt xem,
+   Bài đăng, Tương tác, Người theo dõi), biểu đồ so sánh tương tác mạng xã
+   hội, hiệu quả theo kênh, top bài đăng và bảng kế hoạch tháng tới.
    ========================================================================== */
 
 const RANGES: { value: OverviewRange; label: string }[] = [
@@ -47,7 +46,8 @@ const readRange = (): OverviewRange => {
   } catch {
     /* bỏ qua */
   }
-  return '30d';
+  // Team nhập số liệu theo tuần nên "7 ngày qua" thường trống giữa tuần → mặc định theo tháng
+  return 'month';
 };
 
 const bucketLabel = (key: string, unit: MediaOverview['period']['unit']) => {
@@ -73,6 +73,7 @@ const OverviewPage: React.FC = () => {
   const [range, setRange] = useState<OverviewRange>(readRange);
   const [channelId, setChannelId] = useState<number | ''>('');
   const [campaignId, setCampaignId] = useState<number | ''>('');
+  const [comparePrev, setComparePrev] = useState(true);
 
   const { data: channels = [] } = useChannels();
   const { data: campaigns } = useCampaigns({ limit: 200 });
@@ -87,18 +88,21 @@ const OverviewPage: React.FC = () => {
     }
   };
 
-  const pipelineTotal = data?.pipeline.reduce((s, p) => s + p.count, 0) ?? 0;
-  const pipelineByStatus = new Map(data?.pipeline.map((p) => [p.status, p.count]));
-  const trendPoints = (data?.trend ?? []).map((t) => {
+  const prevTrend = data?.previous_trend ?? [];
+  const engagementPoints = (data?.trend ?? []).map((t, idx) => {
     const label = bucketLabel(t.bucket, data!.period.unit);
     return {
       key: t.bucket,
       label: label.short,
       title: label.long,
-      value: t.views,
-      detail: `${formatNumber(t.views)} lượt xem · ${t.posts} bài · ${formatNumber(t.engagement)} tương tác`,
+      current: t.engagement,
+      previous: prevTrend[idx]?.engagement ?? 0,
+      views: t.views,
+      posts: t.posts,
     };
   });
+
+  const upcoming = data?.upcoming_campaigns ?? [];
 
   return (
     <AppLayout>
@@ -106,7 +110,7 @@ const OverviewPage: React.FC = () => {
         <div className="flex flex-col items-start gap-4 pt-1 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h1 className="text-title font-semibold text-fg">Tổng quan truyền thông</h1>
-            <p className="mt-1 text-sm text-fg-subtle">Hiệu quả các nội dung đã đăng trong kỳ, theo số liệu mới nhất của từng bài.</p>
+            <p className="mt-1 text-sm text-fg-subtle">Báo cáo hiệu quả các kênh truyền thông, bài đăng và kế hoạch sắp tới.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <select className={toolbarSelect} value={range} onChange={(e) => changeRange(e.target.value as OverviewRange)} aria-label="Khoảng thời gian">
@@ -132,9 +136,13 @@ const OverviewPage: React.FC = () => {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-32" />)}</div>
         ) : data ? (
           <>
+            {/* Cần chú ý: bài đến hạn, chiến dịch quá hạn, mục chờ duyệt (chỉ truyền thông) */}
+            <AlertStrip data={data} />
+
+            {/* 4 ô KPI truyền thông */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <KpiCard idx={0} title="Bài đã đăng" value={data.kpis.posts_published.value} change={data.kpis.posts_published.change_pct} />
-              <KpiCard idx={1} title="Lượt xem" value={data.kpis.views.value} change={data.kpis.views.change_pct} />
+              <KpiCard idx={0} title="Số lượt xem" value={data.kpis.views.value} change={data.kpis.views.change_pct} />
+              <KpiCard idx={1} title="Bài đăng" value={data.kpis.posts_published.value} change={data.kpis.posts_published.change_pct} />
               <KpiCard idx={2} title="Tương tác" value={data.kpis.engagement.value} change={data.kpis.engagement.change_pct} />
               <KpiCard
                 idx={3}
@@ -146,39 +154,33 @@ const OverviewPage: React.FC = () => {
                       <span className={`font-semibold ${data.kpis.follower_growth >= 0 ? 'text-ok' : 'text-danger'}`}>
                         {data.kpis.follower_growth >= 0 ? '+' : ''}{data.kpis.follower_growth.toLocaleString('vi-VN')}
                       </span>{' '}
-                      trong kỳ{data.kpis.engagement_rate !== null && ` · tỷ lệ tương tác ${data.kpis.engagement_rate.toLocaleString('vi-VN')}%`}
+                      trong kỳ{data.kpis.engagement_rate !== null && ` · ${data.kpis.engagement_rate.toLocaleString('vi-VN')}% t.tác`}
                     </>
                   )
                 }
               />
             </div>
 
-            <ChartCard title="Lượt xem theo ngày đăng" icon={BarChart2}>
-              <div className="mt-2"><BarTrend points={trendPoints} emptyText="Chưa có bài nào đăng trong khoảng này" /></div>
-            </ChartCard>
+            {/* Biểu đồ lưới so sánh tương tác mạng xã hội */}
+            <EngagementAreaChart
+              points={engagementPoints}
+              totalCurrent={data.kpis.engagement.value}
+              totalPrevious={data.kpis.previous_engagement ?? null}
+              comparePrev={comparePrev}
+              onToggleCompare={setComparePrev}
+              range={range}
+              onRangeChange={changeRange}
+            />
 
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-              <ChartCard title="Pipeline nội dung" icon={Layers} actions={<Link to="/media/posts" className="text-xs text-fg-subtle hover:text-fg">Mở kanban →</Link>}>
-                <div className="mt-2 flex flex-col gap-2.5">
-                  {POST_STATUSES.map((s) => {
-                    const count = pipelineByStatus.get(s) ?? 0;
-                    const pct = pipelineTotal ? (count / pipelineTotal) * 100 : 0;
-                    return (
-                      <Link key={s} to={`/media/posts?status=${s}`} className="group flex items-center gap-3 text-sm">
-                        <span className="w-28 shrink-0 text-fg-body group-hover:text-fg">{POST_STATUS_LABEL[s]}</span>
-                        <span className="relative h-2 flex-1 overflow-hidden rounded-full bg-raised">
-                          <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${pct}%`, backgroundColor: POST_STATUS_COLOR[s] }} />
-                        </span>
-                        <span className="tnum w-8 text-right text-fg">{count}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              </ChartCard>
+            <PipelineCard pipeline={data.pipeline} />
 
+            <CampaignProgressPanel campaigns={data.campaigns} />
+
+            {/* Theo kênh & Top bài đăng */}
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
               <ChartCard title="Theo kênh" icon={Megaphone} flush actions={<Link to="/media/channels" className="text-xs text-fg-subtle hover:text-fg">Quản lý kênh →</Link>}>
                 {data.channels.length === 0 ? (
-                  <p className="px-6 pb-6 text-xs text-fg-faint">Chưa có kênh nào. Thêm kênh ở mục Kênh.</p>
+                  <p className="px-6 pb-6 text-xs text-fg-faint">Chưa có kênh nào.</p>
                 ) : (
                   <Table style={{ ['--table-edge' as string]: '24px' }}>
                     <TableHeader>
@@ -211,9 +213,7 @@ const OverviewPage: React.FC = () => {
                   </Table>
                 )}
               </ChartCard>
-            </div>
 
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
               <ChartCard title="Top bài đăng" icon={Trophy} flush>
                 {data.top_posts.length === 0 ? (
                   <p className="px-6 pb-6 text-xs text-fg-faint">Chưa có bài nào đăng trong kỳ.</p>
@@ -231,45 +231,68 @@ const OverviewPage: React.FC = () => {
                           <div className="text-xs text-fg-subtle">{formatCompactNumber(p.engagement)} t.tác</div>
                         </div>
                         {p.url && (
-                          <a href={p.url} target="_blank" rel="noopener noreferrer" aria-label="Mở bài trên nền tảng" className="text-fg-faint hover:text-fg"><ExternalLink className="h-3.5 w-3.5" /></a>
+                          <a href={p.url} target="_blank" rel="noopener noreferrer" aria-label="Mở bài trên nền tảng" title="Mở bài trên nền tảng" className="-m-2 inline-flex p-2 text-fg-faint transition hover:text-fg"><ExternalLink className="h-3.5 w-3.5" /></a>
                         )}
                       </li>
                     ))}
                   </ol>
                 )}
               </ChartCard>
-
-              <ChartCard title="Chiến dịch trong kỳ" icon={Megaphone} flush actions={<Link to="/media/campaigns" className="text-xs text-fg-subtle hover:text-fg">Tất cả →</Link>}>
-                {data.campaigns.length === 0 ? (
-                  <p className="px-6 pb-6 text-xs text-fg-faint">Không có chiến dịch nào chạy trong kỳ.</p>
-                ) : (
-                  <ul className="flex flex-col px-6 pb-4">
-                    {data.campaigns.map((c) => (
-                      <li key={c.id} className="border-b border-divider py-3 last:border-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <Link to={`/media/campaigns?id=${c.id}`} className="truncate text-sm font-medium text-fg hover:text-brand-text">{c.name}</Link>
-                          <span className="shrink-0 text-xs text-fg-subtle">{CAMPAIGN_STATUS_LABEL[c.status]}</span>
-                        </div>
-                        <div className="tnum mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-fg-subtle">
-                          <span>{c.posts} bài · {formatCompactNumber(c.views)} lượt xem</span>
-                          <span>Đã chi {formatVndCompact(c.spent)}{c.budget ? ` / ${formatVndCompact(c.budget)}` : ''}</span>
-                          {c.cost_per_1k_views !== null && <span>{formatVndCompact(c.cost_per_1k_views)} / 1.000 view</span>}
-                        </div>
-                        {c.budget_used_pct !== null && (
-                          <span className="relative mt-2 block h-1.5 overflow-hidden rounded-full bg-raised">
-                            <span className={`absolute inset-y-0 left-0 rounded-full ${c.budget_used_pct > 100 ? 'bg-danger' : 'bg-brand'}`} style={{ width: `${Math.min(100, c.budget_used_pct)}%` }} />
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </ChartCard>
             </div>
+
+            {/* Mục Report: Bảng kế hoạch tháng tới */}
+            <ChartCard
+              title="Báo cáo kế hoạch tháng tới"
+              icon={CalendarRange}
+              flush
+              actions={<Link to="/media/campaigns" className="text-xs text-fg-subtle hover:text-fg">Quản lý kế hoạch →</Link>}
+            >
+              {upcoming.length === 0 ? (
+                <p className="px-6 pb-6 text-xs text-fg-faint">Chưa có kế hoạch nào được lên lịch cho tháng tới.</p>
+              ) : (
+                <Table style={{ ['--table-edge' as string]: '24px' }}>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Mã KH</TableHead>
+                      <TableHead>Tên kế hoạch</TableHead>
+                      <TableHead>Hạng mục</TableHead>
+                      <TableHead>Kênh triển khai</TableHead>
+                      <TableHead>Thời gian</TableHead>
+                      <TableHead>Trạng thái</TableHead>
+                      <TableHead className="text-right">Tài liệu</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {upcoming.map((c) => (
+                      <TableRow key={c.id}>
+                        <TableCell className="tnum text-xs text-fg-subtle">{c.code ?? '—'}</TableCell>
+                        <TableCell className="font-medium text-fg">
+                          <Link to={`/media/campaigns?id=${c.id}`} className="hover:text-brand-text hover:underline">{c.name}</Link>
+                        </TableCell>
+                        <TableCell className="text-xs text-fg-body">{c.category ?? '—'}</TableCell>
+                        <TableCell className="text-xs text-fg-subtle">{c.channels_note ?? '—'}</TableCell>
+                        <TableCell className="tnum text-xs text-fg-subtle">
+                          {c.start_date ? formatDate(c.start_date) : '—'}
+                          {c.end_date ? ` → ${formatDate(c.end_date)}` : ''}
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge label={CAMPAIGN_STATUS_LABEL[c.status]} color={CAMPAIGN_STATUS_COLOR[c.status]} />
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {c.doc_url ? (
+                            <a href={c.doc_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-brand-text hover:underline">
+                              Mở <ExternalLink className="h-3 w-3" />
+                            </a>
+                          ) : <EmptyCell />}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </ChartCard>
           </>
         ) : null}
-
-        <TodayPanel />
       </div>
     </AppLayout>
   );

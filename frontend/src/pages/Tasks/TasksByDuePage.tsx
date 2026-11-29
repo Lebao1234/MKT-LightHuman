@@ -6,7 +6,7 @@ import { withErrorMessage } from '../../lib/errors';
 import { useAuth } from '../../context/AuthContext';
 import { isManagerRole } from '../../constants/roles';
 import { useUsers } from '../../hooks/useUsers';
-import { TASK_STATUS_COLOR, TASK_STATUS_LABEL, TASK_TYPE_LABEL, type Task } from '../../types/task';
+import { TASK_STATUS_COLOR, TASK_STATUS_LABEL, type Task } from '../../types/task';
 import { StatusBadge } from '../../components/common/StatusBadge';
 
 interface TasksByDueResponse {
@@ -107,8 +107,7 @@ const TasksByDuePage: React.FC = () => {
                                 <div className="min-w-0 flex-1">
                                   <p className="truncate text-sm font-medium text-fg">{t.title}</p>
                                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-fg-subtle">
-                                    <span>{TASK_TYPE_LABEL[t.type]}</span>
-                                    <span>· {(t.assignee ?? t.owner)?.name ?? '—'}</span>
+                                    <span>{(t.assignee ?? t.owner)?.name ?? '—'}</span>
                                     {due && <span className="tnum">· {new Date(due).toLocaleDateString('vi-VN')}</span>}
                                   </div>
                                 </div>

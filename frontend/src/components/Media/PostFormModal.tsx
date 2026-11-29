@@ -5,7 +5,7 @@ import { primaryButton, toolbarButton } from '../common/ui';
 import { notify } from '../../lib/notify';
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from '../../utils/datetime';
 import { useAuth } from '../../context/AuthContext';
-import { isManagerRole } from '../../constants/roles';
+import { hasPermission } from '../../constants/roles';
 import { useCampaigns, useChannels, useSavePost, useTags } from '../../hooks/useMedia';
 import {
   PLATFORM_LABEL,
@@ -28,7 +28,7 @@ interface Props {
 
 export const PostFormModal: React.FC<Props> = ({ post, defaults, onClose, onSaved }) => {
   const { user } = useAuth();
-  const isManager = isManagerRole(user?.role);
+  const isManager = hasPermission(user, 'media.manage');
   const { data: channels = [] } = useChannels();
   const { data: campaigns } = useCampaigns({ limit: 200 });
   const { data: allTags = [] } = useTags();

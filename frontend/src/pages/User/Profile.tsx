@@ -209,7 +209,7 @@ const ProfilePage: React.FC = () => {
                       className="w-full bg-surface-alt dark:bg-canvas border border-line dark:border-line rounded-xl pl-10 pr-4 py-2.5 text-xs text-fg-subtle dark:text-fg-subtle cursor-not-allowed shadow-2xs"
                     />
                   </div>
-                  <p className="text-[11px] text-fg-faint dark:text-fg-faint mt-1.5">Email được dùng để đăng nhập và không thể thay đổi.</p>
+                  <p className="text-xs text-fg-faint dark:text-fg-faint mt-1.5">Email được dùng để đăng nhập và không thể thay đổi.</p>
                 </div>
 
                 <div className="flex justify-end pt-3">

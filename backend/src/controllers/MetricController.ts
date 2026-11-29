@@ -276,6 +276,34 @@ export const aggregateChannelMetrics = async (req: AuthRequest, res: Response) =
   res.json(rows);
 };
 
+export const summaryAllChannels = async (req: AuthRequest, res: Response) => {
+  const q = validQuery<ChannelMetricAggregateQuery>(req);
+  const truncUnit = q.period === 'month' ? 'month' : 'week';
+
+  const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
+    SELECT
+      to_char(date_trunc(${truncUnit}, cm.date), 'YYYY-MM-DD') AS period_start,
+      c.id AS channel_id,
+      c.name AS channel_name,
+      c.platform::text AS platform,
+      (ARRAY_AGG(cm.followers ORDER BY cm.date DESC) FILTER (WHERE cm.followers IS NOT NULL))[1]::int AS followers,
+      COALESCE(SUM(cm.new_followers), 0)::int AS new_followers,
+      COALESCE(SUM(cm.views), 0)::bigint AS views,
+      COALESCE(SUM(COALESCE(cm.engagement, COALESCE(cm.likes, 0) + COALESCE(cm.comments, 0) + COALESCE(cm.shares, 0))), 0)::bigint AS engagement,
+      COALESCE(SUM(cm.reach), 0)::bigint AS reach,
+      COALESCE(SUM(cm.impressions), 0)::bigint AS impressions,
+      COALESCE(SUM(cm.watch_time_seconds), 0)::bigint AS watch_time_seconds
+    FROM channel_metrics cm
+    JOIN channels c ON c.id = cm.channel_id
+    WHERE c.is_active = TRUE
+      ${q.from ? Prisma.sql`AND cm.date >= ${new Date(q.from)}::date` : Prisma.empty}
+      ${q.to   ? Prisma.sql`AND cm.date <= ${new Date(q.to)}::date`   : Prisma.empty}
+    GROUP BY 1, c.id, c.name, c.platform
+    ORDER BY 1 DESC, c.name ASC`;
+
+  res.json(rows);
+};
+
 export const createChannelMetric = async (req: AuthRequest, res: Response) => {
   const data = validBody<CreateChannelMetricInput>(req);
   await assertCanEditChannel(req.user!, data.channel_id);

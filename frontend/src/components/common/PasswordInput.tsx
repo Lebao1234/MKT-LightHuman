@@ -10,9 +10,9 @@ import { Eye, EyeOff } from 'lucide-react';
    ========================================================================== */
 
 const SIZES = {
-  sm: { button: 'right-2.5', icon: 'h-3.5 w-3.5' },
-  md: { button: 'right-3 p-0.5', icon: 'h-4 w-4' },
-  lg: { button: 'right-3.5 p-1', icon: 'h-4.5 w-4.5' },
+  sm: { button: 'right-0.5 p-2', icon: 'h-3.5 w-3.5' },
+  md: { button: 'right-1.5 p-2', icon: 'h-4 w-4' },
+  lg: { button: 'right-2 p-2.5', icon: 'h-4.5 w-4.5' },
 } as const;
 
 interface PasswordInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type' | 'size'> {

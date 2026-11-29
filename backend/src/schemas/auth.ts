@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { passwordSchema, refinePasswordAgainstOwner } from './password';
+import { ALL_PERMISSIONS } from '../helpers/permissions';
 import { isHttpUrl } from './common';
 
 const nameField = z
@@ -84,6 +85,9 @@ export const updateUserSchema = z
   .strict();
 
 export const changeRoleSchema = z.object({ role: z.enum(['admin', 'leader', 'user']) }).strict();
+export const updatePermissionsSchema = z.object({
+  permissions: z.array(z.enum(ALL_PERMISSIONS)).max(50),
+}).strict();
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
@@ -91,3 +95,4 @@ export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 export type ChangeRoleInput = z.infer<typeof changeRoleSchema>;
+export type UpdatePermissionsInput = z.infer<typeof updatePermissionsSchema>;

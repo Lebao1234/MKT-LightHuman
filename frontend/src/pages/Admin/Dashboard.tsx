@@ -79,7 +79,7 @@ export const AdminDashboard: React.FC = () => {
       key: 'role',
       title: 'Quyền',
       render: (u) => (
-        <span className="inline-flex h-[22px] items-center rounded-chip border border-line px-2 text-[11px]
+        <span className="inline-flex h-[22px] items-center rounded-chip border border-line px-2 text-xs
           text-fg-body dark:border-line-input dark:text-fg-body">
           {roleLabel(u.role)}
         </span>

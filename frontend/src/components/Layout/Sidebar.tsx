@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { isAdminRole } from '../../constants/roles';
+import { hasAnyPermission, isAdminRole } from '../../constants/roles';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useSidebar } from '../../context/SidebarContext';
@@ -54,7 +54,21 @@ export const Sidebar: React.FC = () => {
   const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const { collapsed } = useSidebar();
+  const { collapsed, isMobile, mobileOpen, setMobileOpen } = useSidebar();
+
+  // Màn hẹp: chọn trang xong thì đóng ngăn kéo để thấy nội dung ngay
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname, setMobileOpen]);
+
+  useEffect(() => {
+    if (!isMobile || !mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isMobile, mobileOpen, setMobileOpen]);
+
+  const drawerHidden = isMobile && !mobileOpen;
 
   // Quản lý trạng thái mở/đóng của nhiều dropdown
   const [openMenus, setOpenMenus] = useState<Record<string, boolean>>(readOpenMenus);
@@ -94,69 +108,96 @@ export const Sidebar: React.FC = () => {
     });
   };
 
+  const canMedia     = hasAnyPermission(user, ['media.view', 'media.manage']);
+  const canKpi       = hasAnyPermission(user, ['media.view', 'media.manage', 'media.kpi']);
+  const canTasks     = hasAnyPermission(user, ['tasks.view', 'tasks.team']);
+  const canTaskTeam  = hasAnyPermission(user, ['tasks.team']);
+  const canResources = hasAnyPermission(user, ['resources.view', 'resources.manage']);
+
   const navGroups: NavGroup[] = [
-    {
-      groupTitle: 'Tổng quan',
-      items: [
-        {
-          title: 'Trang chủ',
-          path: '/',
-          icon: LayoutDashboard,
-          activeCheck: (p: string) => p === '/' || p === '/dashboard' || p === '/reports',
-        },
-        {
-          title: 'Truyền thông',
-          path: '/media',
-          icon: Megaphone,
-          activeCheck: (p: string) => p.startsWith('/media'),
-          children: [
-            { title: 'Tổng quan', path: '/media', activeCheck: (p: string) => p === '/media' },
-            { title: 'Bài đăng', path: '/media/posts', activeCheck: (p: string) => p.startsWith('/media/posts') },
-            { title: 'Video', path: '/media/videos', activeCheck: (p: string) => p === '/media/videos' },
-            { title: 'Số liệu', path: '/media/metrics', activeCheck: (p: string) => p === '/media/metrics' },
-            { title: 'Chiến dịch', path: '/media/campaigns', activeCheck: (p: string) => p === '/media/campaigns' },
-            { title: 'Kênh', path: '/media/channels', activeCheck: (p: string) => p === '/media/channels' },
-            { title: 'KPI tháng', path: '/media/kpis', activeCheck: (p: string) => p === '/media/kpis' },
-            { title: 'Trang quản trị', path: '/media/admin-tools', activeCheck: (p: string) => p === '/media/admin-tools' },
-          ],
-        },
-      ],
-    },
-    {
-      groupTitle: 'Công việc',
-      items: [
-        {
-          title: 'Công việc',
-          path: '/tasks',
-          icon: CalendarCheck,
-          activeCheck: (p: string) => p.startsWith('/tasks'),
-          children: [
-            { title: 'Danh sách', path: '/tasks', activeCheck: (p: string) => p === '/tasks' },
-            { title: 'Task theo hạn', path: '/tasks/by-due', activeCheck: (p: string) => p === '/tasks/by-due' },
-            { title: 'Việc của tôi', path: '/tasks/my-tasks', activeCheck: (p: string) => p === '/tasks/my-tasks' },
-            { title: 'Bảng Kanban', path: '/tasks/board', activeCheck: (p: string) => p === '/tasks/board' },
-            { title: 'Lịch công việc', path: '/tasks/calendar', activeCheck: (p: string) => p === '/tasks/calendar' },
-            { title: 'Báo cáo tiến độ', path: '/tasks/reports', activeCheck: (p: string) => p === '/tasks/reports' },
-          ],
-        },
-      ],
-    },
-    {
-      groupTitle: 'Tài liệu',
-      items: [
-        {
-          title: 'Tài nguyên & Ghi chú',
-          path: '/resources',
-          icon: FolderKanban,
-          activeCheck: (p: string) => p.startsWith('/resources') || p.startsWith('/notes'),
-          children: [
-            { title: 'Tài nguyên thương hiệu', path: '/resources', activeCheck: (p: string) => p === '/resources' },
-            { title: 'Ghi chú & Soạn thảo', path: '/notes', activeCheck: (p: string) => p === '/notes' },
-            { title: 'Kho tệp tin', path: '/resources/files', activeCheck: (p: string) => p === '/resources/files' },
-          ],
-        },
-      ],
-    },
+    ...(canMedia || canKpi
+      ? [
+          {
+            groupTitle: 'Tổng quan',
+            items: [
+              ...(isAdmin
+                ? [
+                    {
+                      title: 'Trang chủ',
+                      path: '/',
+                      icon: LayoutDashboard,
+                      activeCheck: (p: string) => p === '/' || p === '/dashboard' || p === '/reports',
+                    },
+                  ]
+                : []),
+              {
+                title: 'Truyền thông',
+                path: '/media',
+                icon: Megaphone,
+                activeCheck: (p: string) => p.startsWith('/media'),
+                children: [
+                  ...(isAdmin
+                    ? [{ title: 'Tổng quan', path: '/media', activeCheck: (p: string) => p === '/media' }]
+                    : []),
+                  ...(canMedia
+                    ? [
+                        { title: 'Bài đăng', path: '/media/posts', activeCheck: (p: string) => p.startsWith('/media/posts') },
+                        { title: 'Video', path: '/media/videos', activeCheck: (p: string) => p === '/media/videos' },
+                        { title: 'Số liệu', path: '/media/metrics', activeCheck: (p: string) => p === '/media/metrics' },
+                        { title: 'Chiến dịch', path: '/media/campaigns', activeCheck: (p: string) => p === '/media/campaigns' },
+                        { title: 'Kênh', path: '/media/channels', activeCheck: (p: string) => p === '/media/channels' },
+                      ]
+                    : []),
+                  ...(canKpi ? [{ title: 'KPI tháng', path: '/media/kpis', activeCheck: (p: string) => p === '/media/kpis' }] : []),
+                ],
+              },
+            ],
+          },
+        ]
+      : []),
+    ...(canTasks
+      ? [
+          {
+            groupTitle: 'Công việc',
+            items: [
+              {
+                title: 'Công việc',
+                path: '/tasks',
+                icon: CalendarCheck,
+                activeCheck: (p: string) => p.startsWith('/tasks'),
+                children: [
+                  { title: 'Danh sách', path: '/tasks', activeCheck: (p: string) => p === '/tasks' },
+                  { title: 'Task theo hạn', path: '/tasks/by-due', activeCheck: (p: string) => p === '/tasks/by-due' },
+                  { title: 'Việc của tôi', path: '/tasks/my-tasks', activeCheck: (p: string) => p === '/tasks/my-tasks' },
+                  { title: 'Bảng Kanban', path: '/tasks/board', activeCheck: (p: string) => p === '/tasks/board' },
+                  { title: 'Lịch công việc', path: '/tasks/calendar', activeCheck: (p: string) => p === '/tasks/calendar' },
+                  ...(canTaskTeam ? [{ title: 'Báo cáo tiến độ', path: '/tasks/reports', activeCheck: (p: string) => p === '/tasks/reports' }] : []),
+                ],
+              },
+            ],
+          },
+        ]
+      : []),
+    ...(canResources
+      ? [
+          {
+            groupTitle: 'Tài liệu',
+            items: [
+              {
+                title: 'Tài nguyên & Ghi chú',
+                path: '/resources',
+                icon: FolderKanban,
+                activeCheck: (p: string) => p.startsWith('/resources') || p.startsWith('/notes'),
+                children: [
+                  { title: 'Tài nguyên thương hiệu', path: '/resources', activeCheck: (p: string) => p === '/resources' },
+                  { title: 'Ghi chú & Soạn thảo', path: '/notes', activeCheck: (p: string) => p === '/notes' },
+                  { title: 'Kho tệp tin', path: '/resources/files', activeCheck: (p: string) => p === '/resources/files' },
+                ],
+              },
+            ],
+          },
+        ]
+      : []),
     {
       groupTitle: 'Hệ thống',
       items: [
@@ -189,10 +230,21 @@ export const Sidebar: React.FC = () => {
   ];
 
   return (
+    <>
+    {isMobile && mobileOpen && (
+      <div
+        className="fixed inset-0 z-30 bg-[#0c0d10]/50 animate-fade-in"
+        onClick={() => setMobileOpen(false)}
+        aria-hidden
+      />
+    )}
     <aside
-      className={`fixed left-0 top-0 bottom-0 z-40 flex flex-col justify-between bg-panel transition-[width] duration-200 ${
+      id="app-sidebar"
+      inert={drawerHidden}
+      aria-hidden={drawerHidden || undefined}
+      className={`fixed left-0 top-0 bottom-0 z-40 flex flex-col justify-between bg-panel transition-[width,transform] duration-200 ${
         collapsed ? 'w-20' : 'w-64'
-      }`}
+      } ${isMobile ? (mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full') : ''}`}
     >
       <div className="flex flex-col h-full overflow-hidden">
         {/* Logo */}
@@ -382,5 +434,6 @@ export const Sidebar: React.FC = () => {
         </div>
       </div>
     </aside>
+    </>
   );
 };

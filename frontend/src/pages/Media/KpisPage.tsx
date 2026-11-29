@@ -214,7 +214,7 @@ const KpisPage: React.FC = () => {
                         ) : '—'}
                       </td>
                       <td className="py-3 px-3">
-                        <span className={`inline-flex rounded-chip px-2 py-0.5 text-[11px] font-medium ${
+                        <span className={`inline-flex rounded-chip px-2 py-0.5 text-xs font-medium ${
                           item.source === 'AUTO' ? 'bg-brand-soft text-brand-text' : 'bg-raised text-fg-muted'
                         }`}>
                           {item.source === 'AUTO' ? 'Tự động' : 'Nhập tay'}
@@ -224,11 +224,11 @@ const KpisPage: React.FC = () => {
                       {isManager && (
                         <td className="py-3 pl-3 text-right">
                           <div className="inline-flex items-center gap-1">
-                            <button type="button" className="rounded p-1.5 text-fg-subtle hover:bg-raised hover:text-fg cursor-pointer" onClick={() => setEditing(item)} title="Sửa">
-                              <Pencil className="h-3.5 w-3.5" />
+                            <button type="button" aria-label="Sửa KPI" className="rounded p-2 text-fg-subtle transition hover:bg-raised hover:text-fg cursor-pointer" onClick={() => setEditing(item)} title="Sửa">
+                              <Pencil className="h-4 w-4" />
                             </button>
-                            <button type="button" className="rounded p-1.5 text-fg-subtle hover:bg-raised hover:text-danger cursor-pointer" onClick={() => handleDelete(item)} title="Xoá">
-                              <Trash2 className="h-3.5 w-3.5" />
+                            <button type="button" aria-label="Xoá KPI" className="rounded p-2 text-fg-subtle transition hover:bg-raised hover:text-danger cursor-pointer" onClick={() => handleDelete(item)} title="Xoá">
+                              <Trash2 className="h-4 w-4" />
                             </button>
                           </div>
                         </td>

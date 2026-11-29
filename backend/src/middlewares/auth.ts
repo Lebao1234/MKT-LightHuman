@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { verifyAccessOrSupabaseToken } from '../helpers/session';
 import { getUserStatus } from '../helpers/userStatusCache';
+import { hasAnyPermission, type PermissionKey } from '../helpers/permissions';
 
 export interface AuthRequest extends Request {
   user?: {
@@ -9,6 +10,7 @@ export interface AuthRequest extends Request {
     name: string;
     email: string;
     role: string;
+    permissions: string[];
     /** Thời điểm token được ký (giây, theo chuẩn JWT). */
     issuedAt?: number;
   };
@@ -24,7 +26,7 @@ export const authenticateToken = async (req: AuthRequest, res: Response, next: N
 
   try {
     const claims = await verifyAccessOrSupabaseToken(token);
-    req.user = { id: claims.id, name: '', email: '', role: '', issuedAt: claims.iat };
+    req.user = { id: claims.id, name: '', email: '', role: '', permissions: [], issuedAt: claims.iat };
     next();
   } catch {
     return res.status(401).json({ error: 'Token không hợp lệ hoặc đã hết hạn.' });
@@ -33,12 +35,21 @@ export const authenticateToken = async (req: AuthRequest, res: Response, next: N
 
 export const authorizeRoles = (roles: string[]) => {
   return (req: AuthRequest, res: Response, next: NextFunction) => {
-    if(!req.user || !roles.includes(req.user.role))  {
+    if (!req.user || !roles.includes(req.user.role)) {
       return res.status(403).json({ error: 'Bạn không có quyền truy cập tài nguyên này.' });
     }
     next();
   };
-}
+};
+
+export const requirePermission = (...perms: PermissionKey[]) => {
+  return (req: AuthRequest, res: Response, next: NextFunction) => {
+    if (!req.user || !hasAnyPermission(req.user, perms)) {
+      return res.status(403).json({ error: 'Bạn chưa được cấp quyền truy cập tính năng này.' });
+    }
+    next();
+  };
+};
 
 // Chặn tài khoản chưa được quản trị viên duyệt hoặc đã bị vô hiệu hóa/hạ quyền.
 // Trạng thái đọc qua bộ đệm 60 giây (xem helpers/userStatusCache) thay vì truy
@@ -76,10 +87,11 @@ export const approvedUser = async (req: AuthRequest, res: Response, next: NextFu
       }
     }
 
-    // Vai trò, tên, email luôn lấy từ CSDL (qua bộ đệm) — token không mang chúng
-    req.user.role  = user.role;
-    req.user.name  = user.name;
-    req.user.email = user.email;
+    // Vai trò, quyền, tên, email luôn lấy từ CSDL (qua bộ đệm) — token không mang chúng
+    req.user.role        = user.role;
+    req.user.permissions = user.permissions;
+    req.user.name        = user.name;
+    req.user.email       = user.email;
 
     if (user.role !== 'admin' && !user.approved) {
       return res.status(403).json({ error: 'Tài khoản của bạn đang chờ duyệt. Vui lòng liên hệ quản trị viên.' });

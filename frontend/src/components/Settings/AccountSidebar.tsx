@@ -70,7 +70,7 @@ export const AccountSidebar: React.FC<AccountSidebarProps> = ({
       <div className="flex flex-col gap-2.5 p-4">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs text-fg-subtle dark:text-fg-faint">Vai trò hệ thống</span>
-          <span className="inline-flex px-2 py-0.5 border border-line-input dark:border-line-strong rounded bg-raised dark:bg-raised text-[11px] font-medium text-fg-muted dark:text-fg-body">
+          <span className="inline-flex px-2 py-0.5 border border-line-input dark:border-line-strong rounded bg-raised dark:bg-raised text-xs font-medium text-fg-muted dark:text-fg-body">
             {roleLabel(role)}
           </span>
         </div>
@@ -98,7 +98,7 @@ export const AccountSidebar: React.FC<AccountSidebarProps> = ({
           </span>
         </div>
 
-        <div className="pt-1 text-[11px] text-fg-faint leading-relaxed border-t border-raised dark:border-raised">
+        <div className="pt-1 text-xs text-fg-faint leading-relaxed border-t border-raised dark:border-raised">
           Chỉ quản trị viên mới thay đổi được vai trò. Liên hệ admin nếu cần điều chỉnh.
         </div>
       </div>
@@ -116,15 +116,15 @@ export const AccountSidebar: React.FC<AccountSidebarProps> = ({
             <div className="text-xs font-medium text-fg dark:text-white">
               {describeCurrentSession()}
             </div>
-            <div className="text-[11px] text-fg-faint">Đang hoạt động</div>
+            <div className="text-xs text-fg-faint">Đang hoạt động</div>
           </div>
-          <span className="inline-flex items-center gap-1.5 text-[11px] text-ok font-medium shrink-0">
+          <span className="inline-flex items-center gap-1.5 text-xs text-ok font-medium shrink-0">
             <span className="w-1.5 h-1.5 rounded-full bg-ok" />
             <span>Hiện tại</span>
           </span>
         </div>
 
-        <div className="pt-2 text-[11px] text-fg-faint leading-relaxed border-t border-raised dark:border-raised">
+        <div className="pt-2 text-xs text-fg-faint leading-relaxed border-t border-raised dark:border-raised">
           Hệ thống chưa theo dõi các phiên đăng nhập khác và chưa hỗ trợ đăng xuất từ xa. Nếu nghi
           ngờ tài khoản bị lộ, hãy đổi mật khẩu và báo quản trị viên.
         </div>

@@ -65,15 +65,15 @@ const ChannelsPage: React.FC = () => {
                 <div className="mt-4 flex items-center gap-2 border-t border-divider pt-3 text-xs">
                   <span className="min-w-0 flex-1 truncate text-fg-subtle">{c.owner?.name ? `Phụ trách: ${c.owner.name}` : 'Chưa có người phụ trách'}</span>
                   {c.url && (
-                    <a href={c.url} target="_blank" rel="noopener noreferrer" aria-label="Mở kênh" className="rounded p-1 text-fg-faint hover:bg-raised hover:text-fg"><ExternalLink className="h-3.5 w-3.5" /></a>
+                    <a href={c.url} target="_blank" rel="noopener noreferrer" aria-label="Mở kênh" className="rounded p-2 text-fg-faint hover:bg-raised hover:text-fg"><ExternalLink className="h-4 w-4" /></a>
                   )}
                   {canEdit(c) && (
                     <>
-                      <button type="button" aria-label="Sửa kênh" onClick={() => setEditing(c)} className="rounded p-1 text-fg-faint hover:bg-raised hover:text-fg"><Pencil className="h-3.5 w-3.5" /></button>
+                      <button type="button" aria-label="Sửa kênh" onClick={() => setEditing(c)} className="rounded p-2 text-fg-faint hover:bg-raised hover:text-fg"><Pencil className="h-4 w-4" /></button>
                       <button
                         type="button"
                         aria-label="Xoá kênh"
-                        className="rounded p-1 text-fg-faint hover:bg-danger/10 hover:text-danger"
+                        className="rounded p-2 text-fg-faint hover:bg-danger/10 hover:text-danger"
                         onClick={async () => {
                           if (!(await confirmDialog({ title: `Xoá kênh “${c.name}”?`, message: 'Bài đăng được giữ lại nhưng bỏ liên kết kênh; số liệu follower của kênh bị xoá.', danger: true, confirmLabel: 'Xoá' }))) return;
                           try {
@@ -84,7 +84,7 @@ const ChannelsPage: React.FC = () => {
                           }
                         }}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-4 w-4" />
                       </button>
                     </>
                   )}

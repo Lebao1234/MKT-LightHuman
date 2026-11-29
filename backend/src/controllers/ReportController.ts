@@ -4,9 +4,9 @@ import { AuthRequest } from '../middlewares/auth';
 import { validQuery } from '../middlewares/validate';
 import { prisma } from '../config/db';
 import { SimpleCache } from '../helpers/memoryCache';
-import { isManager } from '../helpers/permissions';
+import { hasPermission } from '../helpers/permissions';
 import { USER_SUMMARY_SELECT } from '../helpers/userSelect';
-import { bucketKeys, DAY_MS, rangeWindow, VN_OFFSET_MS, vnToday, vnWeekStart, type Unit } from '../helpers/vnTime';
+import { bucketKeys, DAY_MS, rangeWindow, VN_OFFSET_MS, vnMidnight, vnParts, vnToday, vnWeekStart, type Unit } from '../helpers/vnTime';
 import { parseMonthDate, resolveAutoKpisForMonth } from './KpiController';
 import type { OverviewQuery } from '../schemas/media';
 import type { LeaderWeeklyQuery, MonthlyOverviewQuery, TasksByDueQuery } from '../schemas/management';
@@ -77,6 +77,54 @@ const loadTotals = async (q: OverviewQuery, start: Date | null, end: Date): Prom
   return { posts: toNum(row?.posts), views: toNum(row?.views), engagement: toNum(row?.engagement), reach: toNum(row?.reach) };
 };
 
+/* --------------------------------------------------------------------------
+   Lượt xem / tương tác cấp KÊNH (channel_metrics)
+   --------------------------------------------------------------------------
+   Đội nhập số liệu mỗi tuần theo kênh (sheet "Số liệu tuần"), không nhập theo
+   từng bài, nên post_metrics gần như trống. Trước đây thẻ KPI chỉ cộng từ
+   post_metrics → hiện "0" ngay cạnh bảng "Theo kênh" ghi 12,9N lượt xem.
+
+   Quy tắc: nếu kỳ đang xem có số liệu kênh thì lấy lượt xem / tương tác / biểu
+   đồ từ channel_metrics; không có thì dùng số liệu theo bài như cũ. Số liệu kênh
+   không gắn với chiến dịch nên khi lọc theo chiến dịch vẫn dùng số liệu theo bài.
+   -------------------------------------------------------------------------- */
+
+interface ChannelTotals { views: number; engagement: number; reach: number }
+
+const CHANNEL_ENGAGEMENT = Prisma.sql`COALESCE(cm.engagement, COALESCE(cm.likes, 0) + COALESCE(cm.comments, 0) + COALESCE(cm.shares, 0))`;
+
+const channelScope = (q: OverviewQuery) =>
+  q.channel_id ? Prisma.sql`AND cm.channel_id = ${q.channel_id}` : Prisma.empty;
+
+/** null = kỳ này không có dòng số liệu kênh nào (hoặc đang lọc theo chiến dịch). */
+const loadChannelTotals = async (q: OverviewQuery, start: Date, end: Date): Promise<ChannelTotals | null> => {
+  if (q.campaign_id) return null;
+  const [row] = await prisma.$queryRaw<Array<Record<string, unknown>>>`
+    SELECT
+      COUNT(*)::int                                          AS n,
+      COALESCE(SUM(cm.views), 0)::bigint                     AS views,
+      COALESCE(SUM(${CHANNEL_ENGAGEMENT}), 0)::bigint        AS engagement,
+      COALESCE(SUM(cm.reach), 0)::bigint                     AS reach
+    FROM channel_metrics cm
+    JOIN channels c ON c.id = cm.channel_id AND c.is_active
+    WHERE cm.date >= ${start}::date AND cm.date < ${end}::date + 1 ${channelScope(q)}`;
+  if (!row || toNum(row.n) === 0) return null;
+  return { views: toNum(row.views), engagement: toNum(row.engagement), reach: toNum(row.reach) };
+};
+
+const loadChannelTrend = async (q: OverviewQuery, start: Date, end: Date, truncUnit: string) => {
+  const rows = await prisma.$queryRaw<Array<{ bucket: string; views: bigint; engagement: bigint }>>`
+    SELECT
+      to_char(date_trunc(${truncUnit}, cm.date::timestamp), 'YYYY-MM-DD') AS bucket,
+      COALESCE(SUM(cm.views), 0)::bigint                                  AS views,
+      COALESCE(SUM(${CHANNEL_ENGAGEMENT}), 0)::bigint                     AS engagement
+    FROM channel_metrics cm
+    JOIN channels c ON c.id = cm.channel_id AND c.is_active
+    WHERE cm.date >= ${start}::date AND cm.date < ${end}::date + 1 ${channelScope(q)}
+    GROUP BY 1`;
+  return new Map(rows.map((r) => [r.bucket, r]));
+};
+
 const pctChange = (cur: number, prev: number): number | null =>
   prev === 0 ? (cur === 0 ? 0 : null) : Math.round(((cur - prev) / prev) * 1000) / 10;
 
@@ -103,10 +151,24 @@ const computeOverview = async (q: OverviewQuery) => {
   const prevStart = new Date(start.getTime() - span);
   const isAllTime = q.range === 'all';
 
-  const [current, previous] = await Promise.all([
+  const [currentPosts, previousPosts, currentChannel, previousChannel] = await Promise.all([
     loadTotals(q, start, end),
     isAllTime ? Promise.resolve(null) : loadTotals(q, prevStart, start),
+    loadChannelTotals(q, start, end),
+    isAllTime ? Promise.resolve(null) : loadChannelTotals(q, prevStart, start),
   ]);
+
+  // Kỳ này có số liệu kênh → cả hai kỳ cùng lấy từ kênh (kỳ trước thiếu thì là 0,
+  // không trộn hai nguồn khác nhau rồi tính % thay đổi).
+  const useChannel = currentChannel !== null;
+  const overlay = (posts: Totals, ch: ChannelTotals | null): Totals => ({
+    ...posts,
+    views:      ch?.views ?? 0,
+    engagement: ch?.engagement ?? 0,
+    reach:      ch?.reach ?? 0,
+  });
+  const current  = useChannel ? overlay(currentPosts, currentChannel) : currentPosts;
+  const previous = previousPosts && (useChannel ? overlay(previousPosts, previousChannel) : previousPosts);
 
   // ── Xu hướng theo mốc thời gian ─────────────────────────────────────────
   const truncUnit = unit === 'day' ? 'day' : unit === 'month' ? 'month' : 'year';
@@ -122,9 +184,16 @@ const computeOverview = async (q: OverviewQuery) => {
     WHERE ${publishedBetween(start, end)} ${scopeFilter(q)}
     GROUP BY 1`;
   const trendByKey = new Map(trendRows.map((r) => [r.bucket, r]));
+  const channelTrendByKey = useChannel ? await loadChannelTrend(q, start, end, truncUnit) : null;
   const trend = bucketKeys(start, end, unit).map((key) => {
     const r = trendByKey.get(key);
-    return { bucket: key, posts: toNum(r?.posts), views: toNum(r?.views), engagement: toNum(r?.engagement) };
+    const c = channelTrendByKey?.get(key);
+    return {
+      bucket:     key,
+      posts:      toNum(r?.posts),
+      views:      channelTrendByKey ? toNum(c?.views) : toNum(r?.views),
+      engagement: channelTrendByKey ? toNum(c?.engagement) : toNum(r?.engagement),
+    };
   });
 
   // ── Pipeline nội dung: mọi bài, không giới hạn theo kỳ ──────────────────
@@ -270,6 +339,73 @@ const computeOverview = async (q: OverviewQuery) => {
 
   const engagementRate = current.views > 0 ? Math.round((current.engagement / current.views) * 10000) / 100 : null;
 
+  // ── Xu hướng kỳ trước (so sánh tương tác trên biểu đồ đường) ─────────────
+  const prevTrendRows = !isAllTime
+    ? await prisma.$queryRaw<Array<{ bucket: string; posts: number; views: bigint; engagement: bigint }>>`
+        WITH ${LATEST}
+        SELECT
+          to_char(date_trunc(${truncUnit}, p.published_at AT TIME ZONE 'Asia/Ho_Chi_Minh'), 'YYYY-MM-DD') AS bucket,
+          COUNT(*)::int AS posts,
+          COALESCE(SUM(l.views), 0)::bigint AS views,
+          COALESCE(SUM(COALESCE(l.likes,0) + COALESCE(l.comments,0) + COALESCE(l.shares,0)), 0)::bigint AS engagement
+        FROM posts p
+        LEFT JOIN latest l ON l.post_id = p.id
+        WHERE ${publishedBetween(prevStart, start)} ${scopeFilter(q)}
+        GROUP BY 1`
+    : [];
+  const prevTrendByKey = new Map(prevTrendRows.map((r) => [r.bucket, r]));
+  const prevChannelTrendByKey = useChannel && !isAllTime ? await loadChannelTrend(q, prevStart, start, truncUnit) : null;
+  const previousTrend = !isAllTime
+    ? bucketKeys(prevStart, start, unit).map((key) => {
+        const r = prevTrendByKey.get(key);
+        const c = prevChannelTrendByKey?.get(key);
+        return {
+          bucket:     key,
+          posts:      toNum(r?.posts),
+          views:      prevChannelTrendByKey ? toNum(c?.views) : toNum(r?.views),
+          engagement: prevChannelTrendByKey ? toNum(c?.engagement) : toNum(r?.engagement),
+        };
+      })
+    : [];
+
+  // ── Kế hoạch tháng tới ──────────────────────────────────────────────────
+  // Trang Tổng quan truyền thông chỉ tổng hợp số liệu TRUYỀN THÔNG. Số liệu công việc
+  // (tiến độ, trễ hạn…) nằm ở nhóm trang Công việc — không tính lại ở đây, để hai
+  // nơi không bao giờ hiện hai con số khác nhau cho cùng một việc.
+  const { y: curY, m: curM } = vnParts(now);
+  const nextMonthStart = vnMidnight(curY, curM + 1, 1);
+  const monthAfterNextStart = vnMidnight(curY, curM + 2, 1);
+  const todayStart = vnToday(now).start;
+
+  const upcomingCampaigns = await prisma.campaign.findMany({
+    where: {
+      status: { not: 'CANCELLED' },
+      OR: [
+        { start_date: { gte: nextMonthStart, lt: monthAfterNextStart } },
+        { AND: [{ start_date: { lt: monthAfterNextStart } }, { end_date: { gte: nextMonthStart } }] },
+        { AND: [{ start_date: null }, { status: { in: ['PLANNED', 'PENDING_REVIEW'] } }] },
+      ],
+    },
+    include: { owner: { select: USER_SUMMARY_SELECT } },
+    orderBy: [{ start_date: { sort: 'asc', nulls: 'last' } }, { id: 'desc' }],
+    take: 20,
+  });
+
+  // ── Cần chú ý (toàn hệ thống, không phụ thuộc kỳ / bộ lọc đang xem) ─────────
+  // "Bài đến hạn" = ngày đăng dự kiến ≤ hôm nay mà chưa đăng / huỷ — cùng định nghĩa
+  // với dòng "Bài / video đến hạn đăng" của bảng tính tổng quan.
+  const endOfToday = vnToday(now).end;
+  const [postsDue, postsReview, campaignsOverdue, campaignsReview] = await Promise.all([
+    prisma.post.count({
+      where: { status: { notIn: ['PUBLISHED', 'ARCHIVED', 'CANCELLED'] }, scheduled_at: { lt: endOfToday } },
+    }),
+    prisma.post.count({ where: { status: 'REVIEW' } }),
+    prisma.campaign.count({
+      where: { status: { in: ['PLANNED', 'ACTIVE', 'PAUSED', 'PENDING_REVIEW'] }, end_date: { lt: todayStart } },
+    }),
+    prisma.campaign.count({ where: { status: 'PENDING_REVIEW' } }),
+  ]);
+
   return {
     range:  q.range,
     period: { start, end, unit, previous_start: isAllTime ? null : prevStart },
@@ -277,17 +413,26 @@ const computeOverview = async (q: OverviewQuery) => {
       posts_published: { value: current.posts, change_pct: previous ? pctChange(current.posts, previous.posts) : null },
       views:           { value: current.views, change_pct: previous ? pctChange(current.views, previous.views) : null },
       engagement:      { value: current.engagement, change_pct: previous ? pctChange(current.engagement, previous.engagement) : null },
+      previous_engagement: previous ? previous.engagement : null,
       reach:           { value: current.reach, change_pct: previous ? pctChange(current.reach, previous.reach) : null },
       engagement_rate: engagementRate,
       followers:       totalFollowers,
       follower_growth: followerGrowth,
     },
-    pipeline:  pipelineRows.map((r) => ({ status: r.status, count: toNum(r.count) })),
+    alerts: {
+      posts_due:         postsDue,
+      posts_review:      postsReview,
+      campaigns_overdue: campaignsOverdue,
+      campaigns_review:  campaignsReview,
+    },
+    pipeline:           pipelineRows.map((r) => ({ status: r.status, count: toNum(r.count) })),
     trend,
+    previous_trend:     previousTrend,
     channels,
     campaigns,
-    top_posts: topPosts,
-    generated_at: now,
+    upcoming_campaigns: upcomingCampaigns,
+    top_posts:          topPosts,
+    generated_at:       now,
   };
 };
 
@@ -311,7 +456,7 @@ export const tasksByDue = async (req: AuthRequest, res: Response) => {
   const user = req.user!;
   const q = validQuery<TasksByDueQuery>(req);
 
-  const targetUserId = isManager(user) ? q.user_id : user.id;
+  const targetUserId = hasPermission(user, 'tasks.team') ? q.user_id : user.id;
   const userFilter: Prisma.TaskWhereInput = targetUserId
     ? { OR: [{ assignee_id: targetUserId }, { owner_id: targetUserId, assignee_id: null }] }
     : {};

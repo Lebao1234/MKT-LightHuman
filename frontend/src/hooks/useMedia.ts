@@ -1,8 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../services/api';
 import { withErrorMessage } from '../lib/errors';
+import { useAuth } from '../context/AuthContext';
+import { hasAnyPermission } from '../constants/roles';
 import type {
-  AdminToolItem,
   Campaign,
   CampaignStatus,
   Channel,
@@ -340,15 +341,40 @@ export type ChannelMetricInput = {
   unique_visitors?: number | string | null;
   clicks?: number | string | null;
   searches?: number | string | null;
+  extra?: Record<string, number> | null;
   note?: string | null;
 };
+
+export interface ChannelSummaryRow {
+  period_start: string;
+  channel_id: number;
+  channel_name: string;
+  platform: string;
+  followers: number | null;
+  new_followers: number;
+  views: number;
+  engagement: number;
+  reach: number;
+  impressions: number;
+  watch_time_seconds: number;
+}
+
+export const useChannelSummary = (period: 'week' | 'month') =>
+  useQuery({
+    queryKey: ['channelSummary', period],
+    queryFn: () =>
+      withErrorMessage(
+        async () => (await api.get<ChannelSummaryRow[]>(`/metrics/channels/summary?period=${period}`)).data,
+        'Không tải được bảng tổng hợp số liệu kênh.'
+      ),
+  });
 
 export const useSaveChannelMetric = () => {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (data: ChannelMetricInput) =>
       withErrorMessage(async () => (await api.post<ChannelMetric>('/metrics/channels', data)).data, 'Không lưu được số liệu kênh.'),
-    onSuccess: () => invalidate('channelMetrics', 'channels'),
+    onSuccess: () => invalidate('channelMetrics', 'channelSummary', 'channels'),
   });
 };
 
@@ -360,7 +386,7 @@ export const useBulkChannelMetrics = () => {
         async () => (await api.post<BulkResult>('/metrics/channels/bulk', { rows })).data,
         'Không nhập được số liệu kênh.'
       ),
-    onSuccess: () => invalidate('channelMetrics', 'channels'),
+    onSuccess: () => invalidate('channelMetrics', 'channelSummary', 'channels'),
   });
 };
 
@@ -439,9 +465,15 @@ export interface MediaOptions {
 }
 
 /** Danh sách gọn bài đăng + chiến dịch gần đây để chọn trong các ô "Gắn với". */
-export const useMediaOptions = () =>
-  useQuery({
+// Ô "Gắn với" xuất hiện cả ở Ghi chú và Công việc — những trang mà nhân viên
+// không có quyền Truyền thông vẫn vào được. Khi đó không gọi API (backend sẽ
+// trả 403), ô chọn chỉ còn lựa chọn "Không gắn".
+export const useMediaOptions = () => {
+  const { user } = useAuth();
+  const canViewMedia = hasAnyPermission(user, ['media.view', 'media.manage']);
+  return useQuery({
     queryKey: ['mediaOptions'],
+    enabled: canViewMedia,
     staleTime: 5 * 60 * 1000,
     queryFn: () =>
       withErrorMessage(async (): Promise<MediaOptions> => {
@@ -455,6 +487,7 @@ export const useMediaOptions = () =>
         };
       }, 'Không tải được danh sách bài đăng và chiến dịch.'),
   });
+};
 
 // ─── KPI THÁNG ────────────────────────────────────────────────────────────────
 
@@ -485,51 +518,6 @@ export const useDeleteKpi = () => {
   return useMutation({
     mutationFn: (id: number) => withErrorMessage(() => api.delete(`/kpis/${id}`), 'Không xoá được KPI.'),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['kpis'] }),
-  });
-};
-
-// ─── TRANG QUẢN TRỊ ───────────────────────────────────────────────────────────
-
-export const useAdminTools = (filters?: { platform?: string; status?: string }) =>
-  useQuery({
-    queryKey: ['adminTools', filters],
-    queryFn: () =>
-      withErrorMessage(
-        async () => (await api.get<AdminToolItem[]>(`/admin-tools${qs(filters ?? {})}`)).data,
-        'Không tải được danh sách trang quản trị.'
-      ),
-  });
-
-export const useSaveAdminTool = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, ...data }: Partial<AdminToolItem> & { id?: number }) =>
-      withErrorMessage(
-        async () =>
-          (id ? await api.put<AdminToolItem>(`/admin-tools/${id}`, data) : await api.post<AdminToolItem>('/admin-tools', data)).data,
-        'Không lưu được trang quản trị.'
-      ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['adminTools'] }),
-  });
-};
-
-export const useCheckAdminTool = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, status, note }: { id: number; status?: string; note?: string | null }) =>
-      withErrorMessage(
-        async () => (await api.patch<AdminToolItem>(`/admin-tools/${id}/check`, { status, note })).data,
-        'Không cập nhật được trạng thái kiểm tra.'
-      ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['adminTools'] }),
-  });
-};
-
-export const useDeleteAdminTool = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: number) => withErrorMessage(() => api.delete(`/admin-tools/${id}`), 'Không xoá được trang quản trị.'),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['adminTools'] }),
   });
 };
 

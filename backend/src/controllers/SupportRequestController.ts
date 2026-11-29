@@ -4,11 +4,11 @@ import { validBody } from '../middlewares/validate';
 import { prisma } from '../config/db';
 import { parseId } from '../helpers/parseId';
 import { badRequest, forbidden, notFound } from '../helpers/http';
-import { isManager } from '../helpers/permissions';
+import { hasPermission } from '../helpers/permissions';
 import type { CreateSupportRequestInput, UpdateSupportRequestInput } from '../schemas/management';
 
-const requireManager = (user: { role: string }) => {
-  if (!isManager(user)) throw forbidden('Chỉ quản lý (admin, trưởng nhóm) mới có quyền chỉnh sửa mục cần hỗ trợ.');
+const requireManager = (user: { role: string; permissions?: string[] }) => {
+  if (!hasPermission(user, 'media.manage')) throw forbidden('Bạn chưa được cấp quyền chỉnh sửa mục cần hỗ trợ.');
 };
 
 export const list = async (_req: AuthRequest, res: Response) => {

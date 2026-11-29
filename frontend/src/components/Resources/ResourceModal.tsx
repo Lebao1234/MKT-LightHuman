@@ -67,7 +67,7 @@ const formatFileSize = (bytes: number): string => {
 const fieldCls =
   'h-8 w-full rounded-md border border-line-input bg-surface px-2.5 text-[13px] text-fg ' +
   'dark:border-line dark:bg-surface focus:border-line-strong focus:outline-none';
-const labelCls = 'text-[11px] text-fg-subtle font-medium';
+const labelCls = 'text-xs text-fg-subtle font-medium';
 
 export const ResourceModal: React.FC<ResourceModalProps> = ({
   isOpen,
@@ -333,7 +333,7 @@ export const ResourceModal: React.FC<ResourceModalProps> = ({
                     <p className="text-xs font-medium text-fg">
                       Nhấn để chọn tệp hoặc kéo thả vào đây
                     </p>
-                    <p className="text-[11px] text-fg-subtle">
+                    <p className="text-xs text-fg-subtle">
                       Hỗ trợ PDF, Word, Excel, Slide, Ảnh hoặc File nén (tối đa 10MB)
                     </p>
                   </div>
@@ -348,7 +348,7 @@ export const ResourceModal: React.FC<ResourceModalProps> = ({
                       <p className="truncate text-xs font-medium text-fg">
                         {selectedFile.name}
                       </p>
-                      <p className="text-[11px] text-fg-subtle">
+                      <p className="text-xs text-fg-subtle">
                         {formatFileSize(selectedFile.size)}
                       </p>
                     </div>
@@ -357,7 +357,7 @@ export const ResourceModal: React.FC<ResourceModalProps> = ({
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="rounded px-2 py-1 text-[11px] font-medium text-brand hover:underline"
+                      className="rounded px-2 py-1 text-xs font-medium text-brand hover:underline"
                     >
                       Đổi tệp
                     </button>

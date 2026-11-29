@@ -7,7 +7,8 @@ import { ThemeProvider } from './components/ThemeProvider';
 import { GlobalToast } from './components/GlobalToast';
 import { FeedbackHost } from './components/common/FeedbackHost';
 import { RouteFallback } from './components/RouteFallback';
-import { ROLE, ALL_ROLES } from './constants/roles';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { ROLE, ALL_ROLES, hasAnyPermission, isAdminRole, type PermissionKey } from './constants/roles';
 
 /*
  * Mỗi màn hình là một chunk riêng, tải khi người dùng thực sự đi tới đó.
@@ -39,22 +40,39 @@ const MetricsPage        = lazy(() => import('./pages/Media/MetricsPage'));
 const CampaignsPage      = lazy(() => import('./pages/Media/CampaignsPage'));
 const ChannelsPage       = lazy(() => import('./pages/Media/ChannelsPage'));
 const KpisPage           = lazy(() => import('./pages/Media/KpisPage'));
-const AdminToolsPage     = lazy(() => import('./pages/Media/AdminToolsPage'));
 const SettingsPage       = lazy(() => import('./pages/Settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
 const ResourceHubPage    = lazy(() => import('./pages/Resources/ResourceHubPage').then(m => ({ default: m.ResourceHubPage })));
 const NotesPage          = lazy(() => import('./pages/Notes/NotesPage'));
 const FileLibraryPage    = lazy(() => import('./pages/Resources/FileLibraryPage'));
 const RolesPage          = lazy(() => import('./pages/Admin/RolesPage'));
+const NoAccessPage       = lazy(() => import('./pages/NoAccessPage'));
 
-// Guard chuyển hướng theo role
-const PrivateRoute = ({ children, allowedRoles }: { 
+// Trang chủ chỉ dành cho Admin; nhân viên tự chuyển tới trang đầu tiên mình có quyền
+const HomeRoute = () => {
+  const { user } = useAuth();
+  if (!user) return <Navigate to="/login" replace />;
+  if (isAdminRole(user.role)) return <MediaOverview />;
+  if (hasAnyPermission(user, ['media.view', 'media.manage'])) return <Navigate to="/media/posts" replace />;
+  if (hasAnyPermission(user, ['tasks.view', 'tasks.team'])) return <Navigate to="/tasks/my-tasks" replace />;
+  if (hasAnyPermission(user, ['resources.view', 'resources.manage'])) return <Navigate to="/resources" replace />;
+  // Chưa có quyền module nào: nói rõ lý do thay vì âm thầm đẩy về Hồ sơ
+  return <NoAccessPage />;
+};
+
+// Guard chuyển hướng theo role + quyền tính năng
+const PrivateRoute = ({ children, allowedRoles, requiredPermissions }: { 
   children: React.ReactNode, 
-  allowedRoles: string[] 
+  allowedRoles: string[],
+  requiredPermissions?: PermissionKey[],
 }) => {
   const { user } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
-  // Sai quyền (user thường mở trang admin) thì về trang chủ, không đá ra màn hình đăng nhập
-  if (!allowedRoles.includes(user.role.toLowerCase())) return <Navigate to="/" replace />;
+  // Sai vai trò / thiếu quyền: giữ nguyên URL và giải thích, không đá ra đăng nhập
+  // hay âm thầm chuyển trang (người dùng tưởng hệ thống lỗi).
+  if (!allowedRoles.includes(user.role.toLowerCase())) return <NoAccessPage adminOnly />;
+  if (requiredPermissions && !hasAnyPermission(user, requiredPermissions)) {
+    return <NoAccessPage required={requiredPermissions} />;
+  }
   return <>{children}</>;
 };
 
@@ -64,61 +82,57 @@ function App() {
       <AuthProvider>
         <SocketProvider>
           <SidebarProvider>
+          <ErrorBoundary>
           <Suspense fallback={<RouteFallback />}>
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
 
-            {/* Trang chủ là Tổng quan truyền thông. /dashboard và /reports giữ lại
-                để link cũ không gãy. */}
-            {['/', '/dashboard', '/reports', '/media'].map((path) => (
-              <Route key={path} path={path} element={
-                <PrivateRoute allowedRoles={ALL_ROLES}>
-                  <MediaOverview />
-                </PrivateRoute>
-              }/>
+            {/* Trang chủ chỉ dành cho Admin */}
+            {['/', '/dashboard', '/reports'].map((path) => (
+              <Route key={path} path={path} element={<HomeRoute />} />
             ))}
+            <Route path="/media" element={
+              <PrivateRoute allowedRoles={[ROLE.ADMIN]}>
+                <MediaOverview />
+              </PrivateRoute>
+            }/>
 
             {/* Bài đăng và Video là cùng một trang, khác bộ lọc loại nội dung.
                 `key` để đổi qua lại giữa hai mục thì trang dựng lại từ đầu. */}
             <Route path="/media/posts" element={
-              <PrivateRoute allowedRoles={ALL_ROLES}>
+              <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['media.view', 'media.manage']}>
                 <PostsPage key="all" variant="all" />
               </PrivateRoute>
             }/>
             <Route path="/media/videos" element={
-              <PrivateRoute allowedRoles={ALL_ROLES}>
+              <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['media.view', 'media.manage']}>
                 <PostsPage key="video" variant="video" />
               </PrivateRoute>
             }/>
             <Route path="/media/posts/:id" element={
-              <PrivateRoute allowedRoles={ALL_ROLES}>
+              <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['media.view', 'media.manage']}>
                 <PostDetailPage />
               </PrivateRoute>
             }/>
             <Route path="/media/metrics" element={
-              <PrivateRoute allowedRoles={ALL_ROLES}>
+              <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['media.view', 'media.manage']}>
                 <MetricsPage />
               </PrivateRoute>
             }/>
             <Route path="/media/campaigns" element={
-              <PrivateRoute allowedRoles={ALL_ROLES}>
+              <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['media.view', 'media.manage']}>
                 <CampaignsPage />
               </PrivateRoute>
             }/>
             <Route path="/media/channels" element={
-              <PrivateRoute allowedRoles={ALL_ROLES}>
+              <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['media.view', 'media.manage']}>
                 <ChannelsPage />
               </PrivateRoute>
             }/>
             <Route path="/media/kpis" element={
-              <PrivateRoute allowedRoles={ALL_ROLES}>
+              <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['media.view', 'media.manage', 'media.kpi']}>
                 <KpisPage />
-              </PrivateRoute>
-            }/>
-            <Route path="/media/admin-tools" element={
-              <PrivateRoute allowedRoles={ALL_ROLES}>
-                <AdminToolsPage />
               </PrivateRoute>
             }/>
 
@@ -135,25 +149,25 @@ function App() {
 
             {/* Công việc: 6 trang con, khớp mục xổ xuống "Công việc" ở sidebar */}
             {([
-              ['/tasks', <TasksPage />],
-              ['/tasks/by-due', <TasksByDuePage />],
-              ['/tasks/my-tasks', <MyTasksPage />],
-              ['/tasks/board', <TaskBoardPage />],
-              ['/tasks/calendar', <TaskCalendarPage />],
-              ['/tasks/reports', <TaskReportsPage />],
-            ] as const).map(([path, page]) => (
+              ['/tasks', <TasksPage />, ['tasks.view', 'tasks.team']],
+              ['/tasks/by-due', <TasksByDuePage />, ['tasks.view', 'tasks.team']],
+              ['/tasks/my-tasks', <MyTasksPage />, ['tasks.view', 'tasks.team']],
+              ['/tasks/board', <TaskBoardPage />, ['tasks.view', 'tasks.team']],
+              ['/tasks/calendar', <TaskCalendarPage />, ['tasks.view', 'tasks.team']],
+              ['/tasks/reports', <TaskReportsPage />, ['tasks.team']],
+            ] as const).map(([path, page, perms]) => (
               <Route key={path} path={path} element={
-                <PrivateRoute allowedRoles={ALL_ROLES}>{page}</PrivateRoute>
+                <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={[...perms]}>{page}</PrivateRoute>
               }/>
             ))}
 
             <Route path="/resources" element={
-              <PrivateRoute allowedRoles={ALL_ROLES}>
+              <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['resources.view', 'resources.manage']}>
                 <ResourceHubPage />
               </PrivateRoute>
             }/>
             <Route path="/resources/files" element={
-              <PrivateRoute allowedRoles={ALL_ROLES}>
+              <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['resources.view', 'resources.manage']}>
                 <FileLibraryPage />
               </PrivateRoute>
             }/>
@@ -193,6 +207,7 @@ function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           </Suspense>
+          </ErrorBoundary>
 
           {/* Global toast hiện trên mọi trang */}
           <GlobalToast />

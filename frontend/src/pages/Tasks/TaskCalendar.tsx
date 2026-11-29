@@ -76,7 +76,7 @@ export const TaskCalendar: React.FC<Props> = ({ onSelectTask, onCreateAt, view =
       {/* Điều khiển tháng */}
       <div className="flex items-center gap-2.5 border-b border-line px-4 py-2.5 dark:border-line">
         <span className="text-[13px] font-semibold capitalize">{monthLabel}</span>
-        {loading && <span className="text-[11px] text-fg-faint">đang tải…</span>}
+        {loading && <span className="text-xs text-fg-faint">đang tải…</span>}
 
         <div className="ml-auto flex items-center gap-1.5">
           <button
@@ -87,13 +87,15 @@ export const TaskCalendar: React.FC<Props> = ({ onSelectTask, onCreateAt, view =
           </button>
           <button
             onClick={() => shiftMonth(-1)}
-            className="flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-md border border-line bg-surface transition hover:border-line-strong hover:bg-raised dark:border-line dark:bg-surface"
+            aria-label="Tháng trước" title="Tháng trước"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-line bg-surface transition hover:border-line-strong hover:bg-raised dark:border-line dark:bg-surface"
           >
             <ChevronLeft className="h-4 w-4 text-fg-muted" />
           </button>
           <button
             onClick={() => shiftMonth(1)}
-            className="flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-md border border-line bg-surface transition hover:border-line-strong hover:bg-raised dark:border-line dark:bg-surface"
+            aria-label="Tháng sau" title="Tháng sau"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-line bg-surface transition hover:border-line-strong hover:bg-raised dark:border-line dark:bg-surface"
           >
             <ChevronRight className="h-4 w-4 text-fg-muted" />
           </button>
@@ -103,7 +105,7 @@ export const TaskCalendar: React.FC<Props> = ({ onSelectTask, onCreateAt, view =
       {/* Tên thứ */}
       <div className="grid grid-cols-7 border-b border-line bg-canvas dark:border-line dark:bg-panel">
         {WEEKDAYS.map((w) => (
-          <div key={w} className="px-2 py-1.5 text-center text-[11px] font-medium text-fg-subtle">
+          <div key={w} className="px-2 py-1.5 text-center text-xs font-medium text-fg-subtle">
             {w}
           </div>
         ))}
@@ -130,7 +132,7 @@ export const TaskCalendar: React.FC<Props> = ({ onSelectTask, onCreateAt, view =
             >
               <div className="flex items-center justify-between">
                 <span
-                  className={`tnum flex h-5 w-5 items-center justify-center rounded text-[11px]
+                  className={`tnum flex h-5 w-5 items-center justify-center rounded text-xs
                     ${isToday ? 'bg-brand font-semibold text-white' : inMonth ? 'text-fg-muted' : 'text-fg-empty'}`}
                 >
                   {day.getDate()}
@@ -144,7 +146,7 @@ export const TaskCalendar: React.FC<Props> = ({ onSelectTask, onCreateAt, view =
                     at.setHours(9, 0, 0, 0);
                     onCreateAt(at.toISOString());
                   }}
-                  className="flex h-5 w-5 cursor-pointer items-center justify-center rounded text-fg-faint opacity-0 transition hover:bg-surface hover:text-fg focus-visible:opacity-100 group-hover/day:opacity-100"
+                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded text-fg-faint opacity-0 transition hover:bg-surface hover:text-fg focus-visible:opacity-100 group-hover/day:opacity-100"
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
@@ -158,10 +160,10 @@ export const TaskCalendar: React.FC<Props> = ({ onSelectTask, onCreateAt, view =
                 >
                   <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${TASK_STATUS_DOT[t.status]}`} />
                   {t.start_at && !t.all_day && (
-                    <span className="tnum shrink-0 text-[10px] text-fg-faint">{formatTime(t.start_at)}</span>
+                    <span className="tnum shrink-0 text-xs text-fg-faint">{formatTime(t.start_at)}</span>
                   )}
                   <span
-                    className={`truncate text-[11px] ${
+                    className={`truncate text-xs ${
                       t.status === 'DONE' || t.status === 'CANCELLED'
                         ? 'text-fg-faint line-through'
                         : 'text-fg-body dark:text-fg-body'
@@ -173,7 +175,7 @@ export const TaskCalendar: React.FC<Props> = ({ onSelectTask, onCreateAt, view =
               ))}
 
               {items.length > 3 && (
-                <span className="px-1 text-[10px] text-fg-faint">+{items.length - 3} việc nữa</span>
+                <span className="px-1 text-xs text-fg-faint">+{items.length - 3} việc nữa</span>
               )}
             </div>
           );

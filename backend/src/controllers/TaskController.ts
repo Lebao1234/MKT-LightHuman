@@ -5,7 +5,7 @@ import { validBody, validQuery } from '../middlewares/validate';
 import { prisma } from '../config/db';
 import { parseId } from '../helpers/parseId';
 import { vnToday } from '../helpers/vnTime';
-import { isManager } from '../helpers/permissions';
+import { hasPermission } from '../helpers/permissions';
 import { getUserStatus } from '../helpers/userStatusCache';
 import { sendRealtimeNotification } from '../sockets/socketManager';
 import type { CreateTaskInput, UpdateTaskInput, ListTasksQuery } from '../schemas/task';
@@ -15,19 +15,20 @@ import type { CreateTaskInput, UpdateTaskInput, ListTasksQuery } from '../schema
    --------------------------------------------------------------------------
    Mỗi việc có người tạo (owner), người thực hiện (assignee, null = người tạo
    tự làm), và người phối hợp (collaborators).
-     Xem       : owner, assignee, người phối hợp, quản lý (admin, trưởng nhóm)
+     Xem       : owner, assignee, người phối hợp, quản lý (admin, leader, tasks.team)
      Sửa       : owner, assignee, quản lý
      Đổi người thực hiện, xoá : owner, quản lý
    "Việc của tôi" = việc giao cho tôi + việc tôi tạo mà không giao cho ai.
    ========================================================================== */
 
-type Actor = { id: number; role: string; name?: string };
+type Actor = { id: number; role: string; permissions?: string[]; name?: string };
 type TaskRow = { owner_id: number; assignee_id: number | null; collaborators?: Array<{ user_id: number }> };
 
+const isTaskManager = (u: Actor) => hasPermission(u, 'tasks.team');
 const canView   = (u: Actor, t: TaskRow) =>
-  isManager(u) || t.owner_id === u.id || t.assignee_id === u.id || (t.collaborators?.some((c) => c.user_id === u.id) ?? false);
-const canEdit   = (u: Actor, t: TaskRow) => isManager(u) || t.owner_id === u.id || t.assignee_id === u.id;
-const canManage = (u: Actor, t: TaskRow) => isManager(u) || t.owner_id === u.id;
+  isTaskManager(u) || t.owner_id === u.id || t.assignee_id === u.id || (t.collaborators?.some((c) => c.user_id === u.id) ?? false);
+const canEdit   = (u: Actor, t: TaskRow) => isTaskManager(u) || t.owner_id === u.id || t.assignee_id === u.id;
+const canManage = (u: Actor, t: TaskRow) => isTaskManager(u) || t.owner_id === u.id;
 
 /** Việc tôi phải làm */
 const mineFilter = (userId: number): Prisma.TaskWhereInput => ({
@@ -45,7 +46,7 @@ const viewFilter = (user: Actor, view: ListTasksQuery['view']): Prisma.TaskWhere
       return { owner_id: user.id, assignee_id: { not: null }, NOT: { assignee_id: user.id } };
     case 'team':
       // Nhân viên xin view=team thì chỉ nhận lại phần mình được thấy
-      return isManager(user) ? {} : accessFilter(user.id);
+      return isTaskManager(user) ? {} : accessFilter(user.id);
     default:
       return mineFilter(user.id);
   }

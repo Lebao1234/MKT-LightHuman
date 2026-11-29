@@ -28,3 +28,83 @@ export const isAdminRole = (role?: string | null) => role?.toLowerCase() === ROL
 /** Quản lý nội dung của cả team (khớp isManager ở backend/src/helpers/permissions.ts). */
 export const isManagerRole = (role?: string | null) =>
   role?.toLowerCase() === ROLE.ADMIN || role?.toLowerCase() === ROLE.LEADER;
+
+export const ALL_PERMISSIONS = [
+  'media.view',
+  'media.manage',
+  'media.kpi',
+  'tasks.view',
+  'tasks.team',
+  'resources.view',
+  'resources.manage',
+  'admin.users',
+  'admin.roles',
+] as const;
+
+export type PermissionKey = (typeof ALL_PERMISSIONS)[number];
+
+export interface PermissionGroupDef {
+  key: string;
+  label: string;
+  description: string;
+  items: { key: PermissionKey; label: string; description: string }[];
+}
+
+export const PERMISSION_GROUPS: PermissionGroupDef[] = [
+  {
+    key: 'media',
+    label: 'Truyền thông',
+    description: 'Quản lý bài đăng, video, chiến dịch, kênh, số liệu và KPI.',
+    items: [
+      { key: 'media.view', label: 'Xem Truyền thông', description: 'Xem Tổng quan, Bài đăng, Video, Chiến dịch, Kênh' },
+      { key: 'media.manage', label: 'Quản lý Truyền thông', description: 'Duyệt bài (APPROVED), quản lý mọi bài đăng, chiến dịch, kênh & nhập số liệu' },
+      { key: 'media.kpi', label: 'Quản lý KPI tháng', description: 'Xem và thêm/sửa/xoá bảng KPI tháng' },
+    ],
+  },
+  {
+    key: 'tasks',
+    label: 'Công việc',
+    description: 'Quản lý đầu việc, lịch làm việc và báo cáo tiến độ.',
+    items: [
+      { key: 'tasks.view', label: 'Công việc cá nhân', description: 'Truy cập Danh sách, Task theo hạn, Việc của tôi, Kanban, Lịch' },
+      { key: 'tasks.team', label: 'Quản lý việc cả team', description: 'Xem/sửa việc của cả team và Báo cáo tiến độ' },
+    ],
+  },
+  {
+    key: 'resources',
+    label: 'Tài liệu & Ghi chú',
+    description: 'Thư viện tài nguyên thương hiệu, ghi chú và kho tệp.',
+    items: [
+      { key: 'resources.view', label: 'Xem & tạo tài nguyên', description: 'Truy cập Tài nguyên, Ghi chú, Kho tệp tin' },
+      { key: 'resources.manage', label: 'Quản lý tài nguyên team', description: 'Sửa/xoá tài nguyên của mọi thành viên' },
+    ],
+  },
+  {
+    key: 'admin',
+    label: 'Hệ thống',
+    description: 'Quản trị tài khoản và phân quyền.',
+    items: [
+      { key: 'admin.users', label: 'Quản trị người dùng', description: 'Duyệt, tạo, xoá và đặt lại mật khẩu người dùng' },
+      { key: 'admin.roles', label: 'Phân quyền & Vai trò', description: 'Bật/tắt quyền và đổi vai trò thành viên' },
+    ],
+  },
+];
+
+export const hasPermission = (
+  user: { role?: string | null; permissions?: string[] } | null | undefined,
+  perm: PermissionKey
+): boolean => {
+  if (!user) return false;
+  const r = user.role?.toLowerCase();
+  if (r === ROLE.ADMIN) return true;
+  if (r === ROLE.LEADER && !perm.startsWith('admin.')) return true;
+  return Boolean(user.permissions?.includes(perm));
+};
+
+export const hasAnyPermission = (
+  user: { role?: string | null; permissions?: string[] } | null | undefined,
+  perms?: PermissionKey[]
+): boolean => {
+  if (!perms || perms.length === 0) return true;
+  return perms.some((p) => hasPermission(user, p));
+};

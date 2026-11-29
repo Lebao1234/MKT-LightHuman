@@ -28,7 +28,7 @@ interface NoteEditorModalProps {
 const fieldCls =
   'h-8 w-full rounded-md border border-line-input bg-surface px-2.5 text-[13px] text-fg ' +
   'dark:border-line dark:bg-surface focus:border-line-strong focus:outline-none';
-const labelCls = 'text-[11px] text-fg-subtle';
+const labelCls = 'text-xs text-fg-subtle';
 
 // Khớp ALLOWED_MIME_TYPES ở backend/src/middlewares/upload.ts — ảnh khác (SVG, HEIC…) bị máy chủ từ chối.
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
@@ -361,7 +361,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowUrlInput((v) => !v)}
-                className="text-[11px] text-fg-subtle hover:text-brand transition flex items-center gap-1 cursor-pointer"
+                className="text-xs text-fg-subtle hover:text-brand transition flex items-center gap-1 cursor-pointer"
               >
                 <Link2 className="w-3 h-3" />
                 <span>{showUrlInput ? 'Ẩn nhập link' : 'Hoặc dán URL'}</span>
@@ -438,14 +438,14 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                       </span>
                       <span className="text-xs text-fg-subtle"> hoặc kéo thả vào đây</span>
                     </div>
-                    <span className="text-[11px] text-fg-faint">PNG, JPG, WebP, GIF (tối đa 5MB)</span>
+                    <span className="text-xs text-fg-faint">PNG, JPG, WebP, GIF (tối đa 5MB)</span>
                   </>
                 )}
               </div>
             )}
 
             {uploadError && (
-              <span className="text-[11px] text-rose-500">{uploadError}</span>
+              <span className="text-xs text-rose-500">{uploadError}</span>
             )}
 
             {showUrlInput && (

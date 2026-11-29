@@ -50,7 +50,7 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
           {/* Chế độ xem: Ghi chú / Lưu trữ */}
-          <div className="flex h-[30px] items-stretch rounded-md border border-line bg-raised p-0.5 dark:border-line dark:bg-panel">
+          <div className="flex h-9 items-stretch rounded-md border border-line bg-raised p-0.5 dark:border-line dark:bg-panel">
             <button
               type="button"
               onClick={() => onViewChange('notes')}
@@ -76,7 +76,7 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
           </div>
 
           {/* Bố cục: Lưới / Danh sách */}
-          <div className="flex h-[30px] items-stretch rounded-md border border-line bg-raised p-0.5 dark:border-line dark:bg-panel">
+          <div className="flex h-9 items-stretch rounded-md border border-line bg-raised p-0.5 dark:border-line dark:bg-panel">
             <button
               type="button"
               onClick={() => onLayoutModeChange('grid')}
@@ -107,7 +107,7 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
           <button
             type="button"
             onClick={onOpenAddModal}
-            className="flex h-[30px] items-center gap-1.5 rounded-md bg-brand px-3 text-xs font-medium text-white transition hover:bg-brand-hover cursor-pointer"
+            className="flex h-8 items-center gap-1.5 rounded-md bg-brand px-3 text-xs font-medium text-white transition hover:bg-brand-hover cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={2.1} /> Thêm ghi chú
           </button>
@@ -131,7 +131,7 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Tìm theo tiêu đề, nội dung, bài đăng…"
-            className="h-[30px] w-64 md:w-72 rounded-md border border-line bg-surface pl-8 pr-2.5 text-xs text-fg placeholder:text-fg-subtle dark:border-line dark:bg-surface dark:text-fg dark:placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+            className="h-8 w-64 md:w-72 rounded-md border border-line bg-surface pl-8 pr-2.5 text-xs text-fg placeholder:text-fg-subtle dark:border-line dark:bg-surface dark:text-fg dark:placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
           />
         </div>
 
@@ -140,7 +140,7 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
         <button
           type="button"
           onClick={() => onSelectLabel(null)}
-          className={`h-[30px] rounded-md border px-2.5 text-xs transition cursor-pointer ${
+          className={`h-8 rounded-md border px-2.5 text-xs transition cursor-pointer ${
             selectedLabel === null
               ? 'border-line-strong bg-raised font-medium text-fg dark:border-line-input dark:bg-raised dark:text-fg'
               : 'border-line bg-surface text-fg-muted hover:text-fg dark:border-line dark:bg-surface dark:text-fg-muted dark:hover:text-fg'
@@ -155,7 +155,7 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
               key={name}
               type="button"
               onClick={() => onSelectLabel(isSelected ? null : name)}
-              className={`h-[30px] rounded-md border px-2.5 text-xs transition cursor-pointer ${
+              className={`h-8 rounded-md border px-2.5 text-xs transition cursor-pointer ${
                 isSelected
                   ? 'border-line-strong bg-raised font-medium text-fg dark:border-line-input dark:bg-raised dark:text-fg'
                   : 'border-line bg-surface text-fg-muted hover:text-fg dark:border-line dark:bg-surface dark:text-fg-muted dark:hover:text-fg'

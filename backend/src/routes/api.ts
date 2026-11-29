@@ -11,10 +11,9 @@ import * as metricController from '../controllers/MetricController';
 import * as noteController from '../controllers/NoteController';
 import * as reportController from '../controllers/ReportController';
 import * as kpiController from '../controllers/KpiController';
-import * as adminToolController from '../controllers/AdminToolController';
 import * as supportRequestController from '../controllers/SupportRequestController';
 import { asyncHandler as h } from '../helpers/http';
-import { authenticateToken, authorizeRoles, approvedUser } from '../middlewares/auth';
+import { authenticateToken, authorizeRoles, approvedUser, requirePermission } from '../middlewares/auth';
 import { validate } from '../middlewares/validate';
 import { upload } from '../middlewares/upload';
 import {
@@ -22,7 +21,7 @@ import {
   updateTaskSchema,
   listTasksQuerySchema,
 } from '../schemas/task';
-import { changeRoleSchema, createUserSchema, resetPasswordSchema, updateUserSchema } from '../schemas/auth';
+import { changeRoleSchema, createUserSchema, resetPasswordSchema, updatePermissionsSchema, updateUserSchema } from '../schemas/auth';
 import {
   bulkChannelMetricsSchema,
   bulkPostMetricsSchema,
@@ -47,16 +46,12 @@ import {
   updatePostSchema,
 } from '../schemas/media';
 import {
-  checkAdminToolSchema,
-  createAdminToolSchema,
   createKpiSchema,
   createSupportRequestSchema,
   leaderWeeklyQuerySchema,
-  listAdminToolsQuerySchema,
   listKpisQuerySchema,
   monthlyOverviewQuerySchema,
   tasksByDueQuerySchema,
-  updateAdminToolSchema,
   updateKpiSchema,
   updateSupportRequestSchema,
 } from '../schemas/management';
@@ -89,7 +84,9 @@ router.delete('/users/:id', authorizeRoles(['admin']), userController.deleteUser
 // Shortcut routes cho thao tác quản trị User (Dùng PATCH vì cập nhật một phần dữ liệu)
 router.patch('/users/:id/approve', authorizeRoles(['admin']), userController.approveUser);
 router.patch('/users/:id/role', authorizeRoles(['admin']), validate({ body: changeRoleSchema }), userController.changeRole);
+router.patch('/users/:id/permissions', authorizeRoles(['admin']), validate({ body: updatePermissionsSchema }), userController.updatePermissions);
 router.patch('/users/:id/reset-password', validate({ body: resetPasswordSchema }), userController.resetPassword); // Đường đổi mật khẩu DUY NHẤT; kiểm tra quyền nằm trong controller
+router.get('/permissions/groups', userController.getPermissionGroups);
 
 // ─── TRUYỀN THÔNG ─────────────────────────────────────────────────────────────
 // Xem: mọi tài khoản đã duyệt. Sửa / xoá: kiểm tra trong controller qua
@@ -97,84 +94,79 @@ router.patch('/users/:id/reset-password', validate({ body: resetPasswordSchema }
 // Các handler này ném lỗi thay vì tự trả 500; `h()` chuyển lỗi về handler tập trung.
 
 // Kênh
-router.get('/channels', validate({ query: listChannelsQuerySchema }), h(channelController.list));
-router.post('/channels', validate({ body: createChannelSchema }), h(channelController.create));
-router.get('/channels/:id', h(channelController.getById));
-router.put('/channels/:id', validate({ body: updateChannelSchema }), h(channelController.update));
-router.delete('/channels/:id', h(channelController.remove));
-router.get('/channels/:id/metrics', validate({ query: metricRangeQuerySchema }), h(metricController.listChannelMetrics));
-router.get('/channels/:id/metrics/aggregate', validate({ query: channelMetricAggregateQuerySchema }), h(metricController.aggregateChannelMetrics));
+router.get('/channels', requirePermission('media.view', 'media.manage'), validate({ query: listChannelsQuerySchema }), h(channelController.list));
+router.post('/channels', requirePermission('media.view', 'media.manage'), validate({ body: createChannelSchema }), h(channelController.create));
+router.get('/channels/:id', requirePermission('media.view', 'media.manage'), h(channelController.getById));
+router.put('/channels/:id', requirePermission('media.view', 'media.manage'), validate({ body: updateChannelSchema }), h(channelController.update));
+router.delete('/channels/:id', requirePermission('media.view', 'media.manage'), h(channelController.remove));
+router.get('/channels/:id/metrics', requirePermission('media.view', 'media.manage'), validate({ query: metricRangeQuerySchema }), h(metricController.listChannelMetrics));
+router.get('/channels/:id/metrics/aggregate', requirePermission('media.view', 'media.manage'), validate({ query: channelMetricAggregateQuerySchema }), h(metricController.aggregateChannelMetrics));
 
 // Chiến dịch
-router.get('/campaigns', validate({ query: listCampaignsQuerySchema }), h(campaignController.list));
-router.post('/campaigns', validate({ body: createCampaignSchema }), h(campaignController.create));
-router.get('/campaigns/:id', h(campaignController.getById));
-router.put('/campaigns/:id', validate({ body: updateCampaignSchema }), h(campaignController.update));
-router.delete('/campaigns/:id', h(campaignController.remove));
+router.get('/campaigns', requirePermission('media.view', 'media.manage'), validate({ query: listCampaignsQuerySchema }), h(campaignController.list));
+router.post('/campaigns', requirePermission('media.view', 'media.manage'), validate({ body: createCampaignSchema }), h(campaignController.create));
+router.get('/campaigns/:id', requirePermission('media.view', 'media.manage'), h(campaignController.getById));
+router.put('/campaigns/:id', requirePermission('media.view', 'media.manage'), validate({ body: updateCampaignSchema }), h(campaignController.update));
+router.delete('/campaigns/:id', requirePermission('media.view', 'media.manage'), h(campaignController.remove));
 
 // Bài đăng (bài viết, video, reel, ảnh — phân biệt bằng `type`)
-router.get('/posts', validate({ query: listPostsQuerySchema }), h(postController.list));
-router.post('/posts', validate({ body: createPostSchema }), h(postController.create));
-router.get('/posts/:id', h(postController.getById));
-router.put('/posts/:id', validate({ body: updatePostSchema }), h(postController.update));
-router.delete('/posts/:id', h(postController.remove));
-router.put('/posts/:id/assignees', validate({ body: setAssigneesSchema }), h(postController.setAssignees));
-router.put('/posts/:id/channels/:channelId', validate({ body: updatePostChannelSchema }), h(postController.updatePostChannel));
-router.patch('/posts/:id/channels/:channelId', validate({ body: updatePostChannelSchema }), h(postController.updatePostChannel));
-router.get('/posts/:id/metrics', validate({ query: metricRangeQuerySchema }), h(metricController.listPostMetrics));
-router.post('/posts/:id/documents', upload.single('file'), h(postController.uploadDocument));
-router.delete('/posts/:id/documents/:documentId', h(postController.deleteDocument));
-router.get('/tags', h(postController.listTags));
+router.get('/posts', requirePermission('media.view', 'media.manage'), validate({ query: listPostsQuerySchema }), h(postController.list));
+router.post('/posts', requirePermission('media.view', 'media.manage'), validate({ body: createPostSchema }), h(postController.create));
+router.get('/posts/:id', requirePermission('media.view', 'media.manage'), h(postController.getById));
+router.put('/posts/:id', requirePermission('media.view', 'media.manage'), validate({ body: updatePostSchema }), h(postController.update));
+router.delete('/posts/:id', requirePermission('media.view', 'media.manage'), h(postController.remove));
+router.put('/posts/:id/assignees', requirePermission('media.view', 'media.manage'), validate({ body: setAssigneesSchema }), h(postController.setAssignees));
+router.put('/posts/:id/channels/:channelId', requirePermission('media.view', 'media.manage'), validate({ body: updatePostChannelSchema }), h(postController.updatePostChannel));
+router.patch('/posts/:id/channels/:channelId', requirePermission('media.view', 'media.manage'), validate({ body: updatePostChannelSchema }), h(postController.updatePostChannel));
+router.get('/posts/:id/metrics', requirePermission('media.view', 'media.manage'), validate({ query: metricRangeQuerySchema }), h(metricController.listPostMetrics));
+router.post('/posts/:id/documents', requirePermission('media.view', 'media.manage'), upload.single('file'), h(postController.uploadDocument));
+router.delete('/posts/:id/documents/:documentId', requirePermission('media.view', 'media.manage'), h(postController.deleteDocument));
+router.get('/tags', requirePermission('media.view', 'media.manage'), h(postController.listTags));
 
 // Số liệu (nhập tay + import CSV)
-router.post('/metrics/posts', validate({ body: createPostMetricSchema }), h(metricController.createPostMetric));
-router.post('/metrics/posts/bulk', validate({ body: bulkPostMetricsSchema }), h(metricController.bulkPostMetrics));
-router.delete('/metrics/posts/:metricId', h(metricController.deletePostMetric));
-router.post('/metrics/channels', validate({ body: createChannelMetricSchema }), h(metricController.createChannelMetric));
-router.post('/metrics/channels/bulk', validate({ body: bulkChannelMetricsSchema }), h(metricController.bulkChannelMetrics));
+router.post('/metrics/posts', requirePermission('media.view', 'media.manage'), validate({ body: createPostMetricSchema }), h(metricController.createPostMetric));
+router.post('/metrics/posts/bulk', requirePermission('media.view', 'media.manage'), validate({ body: bulkPostMetricsSchema }), h(metricController.bulkPostMetrics));
+router.delete('/metrics/posts/:metricId', requirePermission('media.view', 'media.manage'), h(metricController.deletePostMetric));
+router.post('/metrics/channels', requirePermission('media.view', 'media.manage'), validate({ body: createChannelMetricSchema }), h(metricController.createChannelMetric));
+router.post('/metrics/channels/bulk', requirePermission('media.view', 'media.manage'), validate({ body: bulkChannelMetricsSchema }), h(metricController.bulkChannelMetrics));
+router.get('/metrics/channels/summary', requirePermission('media.view', 'media.manage'), validate({ query: channelMetricAggregateQuerySchema }), h(metricController.summaryAllChannels));
 
 // Ghi chú timeline (gắn với bài đăng HOẶC chiến dịch) + @mention
-router.get('/notes', validate({ query: listNotesQuerySchema }), h(noteController.list));
-router.post('/notes', validate({ body: createNoteSchema }), h(noteController.create));
+router.get('/notes', requirePermission('media.view', 'media.manage'), validate({ query: listNotesQuerySchema }), h(noteController.list));
+router.post('/notes', requirePermission('media.view', 'media.manage'), validate({ body: createNoteSchema }), h(noteController.create));
 router.get('/notes/mentionable', h(noteController.mentionable));
-router.put('/notes/:id', validate({ body: updateNoteSchema }), h(noteController.update));
-router.delete('/notes/:id', h(noteController.remove));
+router.put('/notes/:id', requirePermission('media.view', 'media.manage'), validate({ body: updateNoteSchema }), h(noteController.update));
+router.delete('/notes/:id', requirePermission('media.view', 'media.manage'), h(noteController.remove));
 
 // Dashboard & Báo cáo
-router.get('/reports/overview', validate({ query: overviewQuerySchema }), h(reportController.overview));
-router.get('/reports/tasks-by-due', validate({ query: tasksByDueQuerySchema }), h(reportController.tasksByDue));
-router.get('/reports/leader-weekly', validate({ query: leaderWeeklyQuerySchema }), h(reportController.leaderWeekly));
-router.get('/reports/monthly-overview', validate({ query: monthlyOverviewQuerySchema }), h(reportController.monthlyOverview));
+router.get('/reports/overview', requirePermission('media.view', 'media.manage'), validate({ query: overviewQuerySchema }), h(reportController.overview));
+router.get('/reports/tasks-by-due', requirePermission('tasks.view', 'tasks.team'), validate({ query: tasksByDueQuerySchema }), h(reportController.tasksByDue));
+router.get('/reports/leader-weekly', requirePermission('tasks.team'), validate({ query: leaderWeeklyQuerySchema }), h(reportController.leaderWeekly));
+router.get('/reports/monthly-overview', requirePermission('media.view', 'media.manage'), validate({ query: monthlyOverviewQuerySchema }), h(reportController.monthlyOverview));
 
 // ─── KPI THÁNG, TRANG QUẢN TRỊ, CẦN HỖ TRỢ ───────────────────────────────────
-router.get('/kpis', validate({ query: listKpisQuerySchema }), h(kpiController.list));
-router.post('/kpis', validate({ body: createKpiSchema }), h(kpiController.create));
-router.put('/kpis/:id', validate({ body: updateKpiSchema }), h(kpiController.update));
-router.delete('/kpis/:id', h(kpiController.remove));
+router.get('/kpis', requirePermission('media.view', 'media.manage', 'media.kpi'), validate({ query: listKpisQuerySchema }), h(kpiController.list));
+router.post('/kpis', requirePermission('media.kpi'), validate({ body: createKpiSchema }), h(kpiController.create));
+router.put('/kpis/:id', requirePermission('media.kpi'), validate({ body: updateKpiSchema }), h(kpiController.update));
+router.delete('/kpis/:id', requirePermission('media.kpi'), h(kpiController.remove));
 
-router.get('/admin-tools', validate({ query: listAdminToolsQuerySchema }), h(adminToolController.list));
-router.post('/admin-tools', validate({ body: createAdminToolSchema }), h(adminToolController.create));
-router.put('/admin-tools/:id', validate({ body: updateAdminToolSchema }), h(adminToolController.update));
-router.patch('/admin-tools/:id/check', validate({ body: checkAdminToolSchema }), h(adminToolController.markChecked));
-router.delete('/admin-tools/:id', h(adminToolController.remove));
-
-router.get('/support-requests', h(supportRequestController.list));
-router.post('/support-requests', validate({ body: createSupportRequestSchema }), h(supportRequestController.create));
-router.put('/support-requests/:id', validate({ body: updateSupportRequestSchema }), h(supportRequestController.update));
-router.delete('/support-requests/:id', h(supportRequestController.remove));
+router.get('/support-requests', requirePermission('media.view', 'media.manage'), h(supportRequestController.list));
+router.post('/support-requests', requirePermission('media.manage'), validate({ body: createSupportRequestSchema }), h(supportRequestController.create));
+router.put('/support-requests/:id', requirePermission('media.manage'), validate({ body: updateSupportRequestSchema }), h(supportRequestController.update));
+router.delete('/support-requests/:id', requirePermission('media.manage'), h(supportRequestController.remove));
 
 // --- CÔNG VIỆC & LỊCH HẸN ---
 // Việc là dữ liệu cá nhân: controller khoá cứng theo owner, kể cả với admin.
 router.get('/tasks/summary', taskController.Summary);
-router.get('/tasks', validate({ query: listTasksQuerySchema }), taskController.GetAll);
-router.post('/tasks', validate({ body: createTaskSchema }), taskController.Create);
-router.put('/tasks/:id', validate({ body: updateTaskSchema }), taskController.Update);
-router.delete('/tasks/:id', taskController.Delete);
+router.get('/tasks', requirePermission('tasks.view', 'tasks.team'), validate({ query: listTasksQuerySchema }), taskController.GetAll);
+router.post('/tasks', requirePermission('tasks.view', 'tasks.team'), validate({ body: createTaskSchema }), taskController.Create);
+router.put('/tasks/:id', requirePermission('tasks.view', 'tasks.team'), validate({ body: updateTaskSchema }), taskController.Update);
+router.delete('/tasks/:id', requirePermission('tasks.view', 'tasks.team'), taskController.Delete);
 
 // Ảnh minh hoạ của ghi chú cá nhân (trang Ghi chú) — lưu riêng dưới notes/{userId}/
 // để dọn được khi thay/xoá ảnh. Không đặt dưới /notes/... vì DELETE /notes/:id sẽ nuốt mất.
-router.post('/note-images', upload.single('file'), noteImageController.uploadNoteImage);
-router.delete('/note-images', noteImageController.deleteNoteImage);
+router.post('/note-images', requirePermission('resources.view', 'resources.manage'), upload.single('file'), noteImageController.uploadNoteImage);
+router.delete('/note-images', requirePermission('resources.view', 'resources.manage'), noteImageController.deleteNoteImage);
 
 // --- NOTIFICATIONS ROUTERS ---
 router.get('/notifications', notificationController.getNotifications);
@@ -182,13 +174,13 @@ router.put('/notifications/read-all', notificationController.markAllAsRead);
 router.put('/notifications/:id/read', notificationController.markNotificationAsRead);
 
 // --- ASSETS & GOOGLE DRIVE RESOURCES ROUTERS ---
-router.get('/assets', assetController.getAssets);
-router.post('/assets', validate({ body: createAssetSchema }), assetController.createAsset);
-router.post('/assets/upload', upload.single('file'), assetController.uploadAsset);
-router.post('/assets/bulk', validate({ body: bulkCreateAssetsSchema }), assetController.bulkCreateAssets);
-router.put('/assets/:id', validate({ body: updateAssetSchema }), assetController.updateAsset);
-router.delete('/assets/:id', assetController.deleteAsset);
-router.post('/assets/bulk-delete', validate({ body: bulkDeleteAssetsSchema }), assetController.bulkDeleteAssets);
-router.post('/assets/:id/usage', validate({ body: recordUsageSchema }), assetController.recordAssetUsage);
+router.get('/assets', requirePermission('resources.view', 'resources.manage'), assetController.getAssets);
+router.post('/assets', requirePermission('resources.view', 'resources.manage'), validate({ body: createAssetSchema }), assetController.createAsset);
+router.post('/assets/upload', requirePermission('resources.view', 'resources.manage'), upload.single('file'), assetController.uploadAsset);
+router.post('/assets/bulk', requirePermission('resources.view', 'resources.manage'), validate({ body: bulkCreateAssetsSchema }), assetController.bulkCreateAssets);
+router.put('/assets/:id', requirePermission('resources.view', 'resources.manage'), validate({ body: updateAssetSchema }), assetController.updateAsset);
+router.delete('/assets/:id', requirePermission('resources.view', 'resources.manage'), assetController.deleteAsset);
+router.post('/assets/bulk-delete', requirePermission('resources.view', 'resources.manage'), validate({ body: bulkDeleteAssetsSchema }), assetController.bulkDeleteAssets);
+router.post('/assets/:id/usage', requirePermission('resources.view', 'resources.manage'), validate({ body: recordUsageSchema }), assetController.recordAssetUsage);
 
 export default router;

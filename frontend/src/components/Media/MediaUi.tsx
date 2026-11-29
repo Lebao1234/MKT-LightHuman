@@ -129,7 +129,7 @@ export const ChangeBadge: React.FC<{ value: number | null; suffix?: string }> = 
 export const Avatar: React.FC<{ name?: string | null; src?: string | null; size?: number }> = ({ name, src, size = 24 }) => (
   <span
     className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand-soft font-semibold text-brand-text ring-2 ring-surface"
-    style={{ width: size, height: size, fontSize: Math.max(10, size * 0.42) }}
+    style={{ width: size, height: size, fontSize: Math.max(12, size * 0.42) }}
     title={name ?? undefined}
   >
     {src ? (

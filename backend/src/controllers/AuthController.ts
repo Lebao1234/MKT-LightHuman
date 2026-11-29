@@ -11,19 +11,20 @@ import { HttpError } from '../helpers/http';
 
 /** Thông tin người dùng trả về cho frontend sau đăng nhập / làm mới phiên. */
 const publicUserSelect = {
-  id: true, name: true, email: true, role: true, approved: true, avatar_url: true,
+  id: true, name: true, email: true, role: true, approved: true, permissions: true, avatar_url: true,
 } as const;
 
-type PublicUserRow = { id: number; name: string | null; email: string | null; role: string; approved: boolean; avatar_url: string | null };
+type PublicUserRow = { id: number; name: string | null; email: string | null; role: string; approved: boolean; permissions: string[]; avatar_url: string | null };
 
 const toPublicUser = (u: PublicUserRow) => ({
-  id:         u.id,
-  displayId:  formatUserId(u.id),
-  name:       u.name,
-  email:      u.email,
-  role:       u.role,
-  approved:   u.approved,
-  avatar_url: u.avatar_url,
+  id:          u.id,
+  displayId:   formatUserId(u.id),
+  name:        u.name,
+  email:       u.email,
+  role:        u.role,
+  approved:    u.approved,
+  permissions: u.permissions,
+  avatar_url:  u.avatar_url,
 });
 
 // ─── REGISTER ─────────────────────────────────────────────────────────────────
@@ -129,7 +130,7 @@ export const getProfile = async (req: AuthRequest, res: Response) => {
     // ✅ Lấy đúng profile của người đang đăng nhập, không phải tất cả users
     const profile = await prisma.user.findUnique({
       where:  { id: user.id },
-      select: { id: true, name: true, email: true, role: true, avatar_url: true }
+      select: { id: true, name: true, email: true, role: true, permissions: true, avatar_url: true }
     });
 
     return res.json(profile);

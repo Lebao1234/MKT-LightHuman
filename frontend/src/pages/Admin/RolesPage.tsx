@@ -1,13 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Check, Minus, Search, ShieldCheck, UserRound, UserRoundCog, Hourglass, Users } from 'lucide-react';
+import { Check, ChevronRight, Minus, Search, ShieldCheck, UserRound, UserRoundCog, Hourglass, Users } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AppLayout } from '../../components/Layout/AppLayout';
 import { Panel } from '../../components/reports/Panel';
-import { pageTitle, toolbarSearch, toolbarSelect } from '../../components/common/ui';
+import { Modal } from '../../components/Media/MediaUi';
+import { pageTitle, primaryButton, toolbarButton, toolbarSearch, toolbarSelect } from '../../components/common/ui';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '../../components/ui/table';
-import { ROLE, ROLE_LABEL } from '../../constants/roles';
+import { ROLE, ROLE_LABEL, PERMISSION_GROUPS, hasPermission, type PermissionKey } from '../../constants/roles';
+import { Toggle } from '../../components/common/Toggle';
 import { useAuth } from '../../context/AuthContext';
 import { useUsers } from '../../hooks/useUsers';
 import { confirmDialog, notify } from '../../lib/notify';
@@ -115,6 +117,8 @@ export const RolesPage: React.FC = () => {
   const [search, setSearch] = useState(() => params.get('q') ?? '');
   const [roleFilter, setRoleFilter] = useState<'' | RoleKey>('');
   const [savingId, setSavingId] = useState<number | null>(null);
+  const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
+  const [draftPerms, setDraftPerms] = useState<PermissionKey[]>([]);
 
   const counts = useMemo(() => ({
     admin: users.filter((u) => roleOf(u) === 'admin').length,
@@ -148,6 +152,53 @@ export const RolesPage: React.FC = () => {
       notify.success(`Đã đổi vai trò của ${u.name}.`);
     } catch (err) {
       notify.error(err, 'Không đổi được vai trò.');
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const openPermissionModal = (u: AdminUser) => {
+    setEditingUser(u);
+    setDraftPerms([...((u.permissions ?? []) as PermissionKey[])]);
+  };
+
+  const hasDraftPermission = (u: AdminUser, perm: PermissionKey): boolean => {
+    const r = roleOf(u);
+    if (r === 'admin') return true;
+    if (r === 'leader' && !perm.startsWith('admin.')) return true;
+    return draftPerms.includes(perm);
+  };
+
+  const toggleDraftPermission = (key: PermissionKey, enabled: boolean) => {
+    setDraftPerms((prev) => {
+      const next = new Set(prev);
+      if (enabled) next.add(key);
+      else next.delete(key);
+      return [...next];
+    });
+  };
+
+  const toggleDraftGroup = (keys: PermissionKey[], enabled: boolean) => {
+    setDraftPerms((prev) => {
+      const next = new Set(prev);
+      for (const k of keys) {
+        if (enabled) next.add(k);
+        else next.delete(k);
+      }
+      return [...next];
+    });
+  };
+
+  const handleSavePermissions = async () => {
+    if (!editingUser) return;
+    setSavingId(editingUser.id);
+    try {
+      await api.patch(`/users/${editingUser.id}/permissions`, { permissions: draftPerms });
+      await queryClient.invalidateQueries({ queryKey: ['users'] });
+      notify.success(`Đã lưu quyền cho ${editingUser.name}.`);
+      setEditingUser(null);
+    } catch (err) {
+      notify.error(err, 'Không lưu được quyền.');
     } finally {
       setSavingId(null);
     }
@@ -232,12 +283,25 @@ export const RolesPage: React.FC = () => {
                 ) : (
                   rows.map((u) => {
                     const isMe = u.id === me?.id;
+                    const permCount = roleOf(u) === 'admin' ? 'Toàn quyền' : `${(u.permissions ?? []).length} quyền`;
                     return (
-                      <TableRow key={u.id}>
+                      <TableRow
+                        key={u.id}
+                        onClick={() => openPermissionModal(u)}
+                        className="group cursor-pointer transition-colors hover:bg-raised/70"
+                      >
                         <TableCell>
-                          <div className="min-w-0">
-                            <div className="truncate font-medium text-fg">{u.name}{isMe && <span className="ml-1.5 text-2xs font-normal text-fg-faint">(bạn)</span>}</div>
-                            <div className="truncate text-xs text-fg-subtle">{u.email}</div>
+                          <div className="flex items-center justify-between gap-2 min-w-0">
+                            <div className="min-w-0">
+                              <div className="truncate font-medium text-fg group-hover:text-brand-text transition-colors">
+                                {u.name}
+                                {isMe && <span className="ml-1.5 text-2xs font-normal text-fg-faint">(bạn)</span>}
+                              </div>
+                              <div className="truncate text-xs text-fg-subtle">{u.email} · <span className="text-brand-text">{permCount}</span></div>
+                            </div>
+                            <span className="hidden items-center gap-1 text-xs text-fg-faint opacity-0 transition-opacity group-hover:opacity-100 sm:inline-flex">
+                              Phân quyền <ChevronRight className="h-3.5 w-3.5" />
+                            </span>
                           </div>
                         </TableCell>
                         <TableCell>
@@ -245,7 +309,7 @@ export const RolesPage: React.FC = () => {
                             ? <StatusBadge label="Đang hoạt động" color="#12805c" />
                             : <StatusBadge label="Chờ duyệt" color="#b26a00" />}
                         </TableCell>
-                        <TableCell>
+                        <TableCell onClick={(e) => e.stopPropagation()}>
                           <select
                             value={roleOf(u)}
                             disabled={isMe || savingId === u.id}
@@ -264,9 +328,95 @@ export const RolesPage: React.FC = () => {
               </TableBody>
             </Table>
           </TableContainer>
-          <p className="text-2xs text-fg-faint">Duyệt hoặc xoá tài khoản ở mục Quản trị người dùng.</p>
+          <p className="text-2xs text-fg-faint">Nhấp vào một thành viên để xem quyền hiện tại, bật/tắt công tắc và nhấn Lưu lại. Duyệt hoặc xoá tài khoản ở mục Quản trị người dùng.</p>
         </section>
       </div>
+
+      {editingUser && (
+        <Modal
+          title={`Phân quyền: ${editingUser.name}`}
+          onClose={() => setEditingUser(null)}
+          width="lg"
+          footer={
+            <>
+              <button type="button" className={toolbarButton} onClick={() => setEditingUser(null)}>
+                Huỷ
+              </button>
+              {roleOf(editingUser) !== 'admin' && (
+                <button
+                  type="button"
+                  className={primaryButton}
+                  disabled={savingId === editingUser.id}
+                  onClick={handleSavePermissions}
+                >
+                  {savingId === editingUser.id ? 'Đang lưu…' : 'Lưu lại'}
+                </button>
+              )}
+            </>
+          }
+        >
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-surface-alt/50 px-3.5 py-2.5 text-xs">
+              <div>
+                <span className="font-medium text-fg">{editingUser.email}</span>
+                <span className="ml-2 text-fg-subtle">· Vai trò: {ROLE_LABEL[roleOf(editingUser)]}</span>
+              </div>
+              <span className="text-fg-faint">
+                {roleOf(editingUser) === 'admin'
+                  ? 'Quản trị viên mặc định có toàn bộ quyền.'
+                  : roleOf(editingUser) === 'leader'
+                    ? 'Trưởng nhóm mặc định có toàn quyền nội dung (trừ Hệ thống).'
+                    : 'Bật/tắt các công tắc bên dưới rồi nhấn Lưu lại.'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {PERMISSION_GROUPS.map((group) => {
+                const isAdminUser = roleOf(editingUser) === 'admin';
+                const groupKeys = group.items.map((i) => i.key);
+                const allGroupOn = groupKeys.every((k) => hasDraftPermission(editingUser, k));
+                const isGroupLocked = isAdminUser || savingId === editingUser.id || (roleOf(editingUser) === 'leader' && group.key !== 'admin');
+
+                return (
+                  <div key={group.key} className="flex flex-col gap-3 rounded-card border border-line bg-surface-alt/30 p-3.5">
+                    <div className="flex items-start justify-between gap-3 border-b border-divider pb-2">
+                      <div>
+                        <h3 className="text-sm font-semibold text-fg">{group.label}</h3>
+                        <p className="text-xs text-fg-subtle">{group.description}</p>
+                      </div>
+                      <Toggle
+                        variant="plain"
+                        label="Cả nhóm"
+                        checked={allGroupOn}
+                        disabled={isGroupLocked}
+                        onChange={(next) => toggleDraftGroup(groupKeys, next)}
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-2">
+                      {group.items.map((item) => {
+                        const checked = hasDraftPermission(editingUser, item.key);
+                        const leaderAuto = roleOf(editingUser) === 'leader' && !item.key.startsWith('admin.');
+                        return (
+                          <Toggle
+                            key={item.key}
+                            variant="row"
+                            label={item.label}
+                            description={item.description}
+                            checked={checked}
+                            disabled={isAdminUser || savingId === editingUser.id || leaderAuto}
+                            onChange={(next) => toggleDraftPermission(item.key, next)}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </Modal>
+      )}
     </AppLayout>
   );
 };

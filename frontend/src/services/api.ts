@@ -24,6 +24,23 @@ let accessToken: string | null = null;
 export const getAccessToken = () => accessToken;
 export const setAccessToken = (token: string | null) => { accessToken = token; };
 
+const SESSION_HINT_KEY = 'lh_has_session';
+export const hasSessionHint = (): boolean => {
+  try {
+    return localStorage.getItem(SESSION_HINT_KEY) === '1';
+  } catch {
+    return true;
+  }
+};
+export const setSessionHint = (active: boolean) => {
+  try {
+    if (active) localStorage.setItem(SESSION_HINT_KEY, '1');
+    else localStorage.removeItem(SESSION_HINT_KEY);
+  } catch {
+    /* chế độ ẩn danh chặn storage: bỏ qua */
+  }
+};
+
 // AuthContext đăng ký hàm này để đưa người dùng về màn đăng nhập khi phiên chết
 let onSessionLost: (() => void) | null = null;
 export const setSessionLostHandler = (fn: (() => void) | null) => { onSessionLost = fn; };
@@ -50,6 +67,7 @@ const callRefresh = async (): Promise<SessionPayload | null> => {
         headers: COMMON_HEADERS,
       });
       accessToken = res.data.token;
+      setSessionHint(true);
       return res.data;
     } catch (err) {
       // 409: tab khác vừa xoay cookie — cookie mới đã về, thử lại một lần
@@ -58,6 +76,7 @@ const callRefresh = async (): Promise<SessionPayload | null> => {
         continue;
       }
       accessToken = null;
+      setSessionHint(false);
       return null;
     }
   }
@@ -85,6 +104,7 @@ export const refreshSession = (): Promise<SessionPayload | null> => {
 
 /** Thu hồi phiên trên máy chủ. Lỗi mạng cũng không chặn việc đăng xuất ở máy. */
 export const logoutSession = async () => {
+  setSessionHint(false);
   try {
     await axios.post(`${API_URL}/auth/logout`, null, { withCredentials: true, headers: COMMON_HEADERS });
   } catch {

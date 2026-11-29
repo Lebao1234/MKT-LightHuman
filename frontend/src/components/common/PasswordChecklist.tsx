@@ -51,7 +51,7 @@ export const PasswordChecklist: React.FC<PasswordChecklistProps> = ({
             style={{ width: `${strength.percent}%` }}
           />
         </div>
-        <span className={`text-[11px] font-medium ${TEXT_COLOR[strength.level]}`}>
+        <span className={`text-xs font-medium ${TEXT_COLOR[strength.level]}`}>
           {strength.label}
         </span>
       </div>
@@ -60,7 +60,7 @@ export const PasswordChecklist: React.FC<PasswordChecklistProps> = ({
         {rules.map((rule) => (
           <li
             key={rule.id}
-            className={`flex items-center gap-1.5 text-[11px] ${
+            className={`flex items-center gap-1.5 text-xs ${
               rule.passed
                 ? 'text-emerald-600 dark:text-emerald-400'
                 : 'text-fg-subtle dark:text-fg-muted'

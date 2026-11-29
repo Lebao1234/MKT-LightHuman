@@ -3,7 +3,7 @@ import { Sidebar } from './Sidebar';
 import { NotificationBell } from '../NotificationBell';
 import { useTheme } from '../ThemeProvider';
 import { useSidebar } from '../../context/SidebarContext';
-import { Sun, Moon, Search, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Sun, Moon, Search, PanelLeftClose, PanelLeftOpen, Menu } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 interface AppLayoutProps {
@@ -19,7 +19,6 @@ const pageTitle = (pathname: string): string => {
   if (pathname.startsWith('/media/campaigns')) return 'Chiến dịch';
   if (pathname.startsWith('/media/channels')) return 'Kênh truyền thông';
   if (pathname.startsWith('/media/kpis')) return 'KPI tháng';
-  if (pathname.startsWith('/media/admin-tools')) return 'Trang quản trị';
   if (pathname.startsWith('/media')) return 'Truyền thông';
   if (pathname.startsWith('/admin/dashboard')) return 'Quản trị người dùng';
   if (pathname.startsWith('/admin/roles')) return 'Phân quyền & Vai trò';
@@ -41,7 +40,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
-  const { collapsed, toggleSidebar } = useSidebar();
+  const { collapsed, toggleSidebar, isMobile, mobileOpen } = useSidebar();
 
   const isDark = theme === 'dark' || theme === 'luxury-dark';
 
@@ -54,25 +53,38 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       <a href="#main-content" className="skip-link">Bỏ qua tới nội dung chính</a>
       <Sidebar />
 
-      <div className={`flex min-w-0 flex-1 flex-col py-2 pr-2 transition-[margin] duration-200 ${collapsed ? 'ml-20' : 'ml-64'}`}>
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-canvas">
+      <div className={`flex min-w-0 flex-1 flex-col p-0 transition-[margin] duration-200 lg:py-2 lg:pr-2 ${collapsed ? 'lg:ml-20' : 'lg:ml-64'}`}>
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-line bg-canvas lg:rounded-card lg:border">
           {/* Thanh trên cùng */}
-          <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-4 lg:px-6">
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              title={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
-              aria-label={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
-              className="-ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-fg-subtle transition hover:bg-raised hover:text-fg"
-            >
-              {collapsed
-                ? <PanelLeftOpen className="h-[18px] w-[18px]" strokeWidth={1.7} />
-                : <PanelLeftClose className="h-[18px] w-[18px]" strokeWidth={1.7} />}
-            </button>
+          <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-3 sm:px-4 lg:px-6">
+            {isMobile ? (
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                aria-label="Mở menu điều hướng"
+                aria-expanded={mobileOpen}
+                aria-controls="app-sidebar"
+                className="-ml-1 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-control text-fg-muted transition hover:bg-raised hover:text-fg"
+              >
+                <Menu className="h-5 w-5" strokeWidth={1.8} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                title={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+                aria-label={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+                className="-ml-1 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-fg-subtle transition hover:bg-raised hover:text-fg"
+              >
+                {collapsed
+                  ? <PanelLeftOpen className="h-[18px] w-[18px]" strokeWidth={1.7} />
+                  : <PanelLeftClose className="h-[18px] w-[18px]" strokeWidth={1.7} />}
+              </button>
+            )}
 
-            <div className="text-md font-semibold text-fg">{pageTitle(location.pathname)}</div>
+            <div className="min-w-0 truncate text-md font-semibold text-fg">{pageTitle(location.pathname)}</div>
 
-            <div className="ml-1 h-5 w-px bg-line" />
+            <div className="ml-1 hidden h-5 w-px bg-line sm:block" />
 
             <div className="relative ml-1 hidden w-[320px] sm:block">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-faint" strokeWidth={1.9} />
@@ -106,7 +118,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             </div>
           </header>
 
-          <main id="main-content" tabIndex={-1} className="custom-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-5 pt-6 pb-10 lg:px-7 focus:outline-none">
+          <main id="main-content" tabIndex={-1} className="custom-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pt-5 pb-10 sm:px-5 sm:pt-6 lg:px-7 focus:outline-none">
             {/* Giới hạn bề rộng để màn hình rất rộng không kéo bảng và biểu đồ ra quá mức đọc được */}
             <div className="mx-auto w-full max-w-[1560px]">{children}</div>
           </main>

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useTaskSummary } from '../../hooks/useTasks';
-import { TASK_TYPE_LABEL, TASK_TYPE_COLOR, TASK_STATUS_DOT, taskTargetLabel } from '../../types/task';
+import { TASK_TYPE_COLOR, TASK_STATUS_DOT, taskTargetLabel } from '../../types/task';
 import { formatTime, formatTimeRange } from '../../utils/datetime';
 import { MapPin, CalendarDays } from 'lucide-react';
 
@@ -88,8 +88,7 @@ export const TodayPanel: React.FC = () => {
             <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-2">
               <span className="truncate text-sm font-medium">{task.title}</span>
               <span className="flex flex-wrap items-center gap-x-2 text-xs text-fg-faint">
-                <span>{TASK_TYPE_LABEL[task.type]}</span>
-                {taskTargetLabel(task) && <span className="truncate">· {taskTargetLabel(task)}</span>}
+                {taskTargetLabel(task) && <span className="truncate">{taskTargetLabel(task)}</span>}
                 {task.location && (
                   <span className="inline-flex items-center gap-1 truncate">
                     <MapPin className="h-3 w-3" /> {task.location}

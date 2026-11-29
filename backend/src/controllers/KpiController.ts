@@ -5,13 +5,13 @@ import { validBody, validQuery } from '../middlewares/validate';
 import { prisma } from '../config/db';
 import { parseId } from '../helpers/parseId';
 import { badRequest, forbidden, HttpError, notFound } from '../helpers/http';
-import { isManager } from '../helpers/permissions';
+import { hasPermission } from '../helpers/permissions';
 import { USER_SUMMARY_SELECT } from '../helpers/userSelect';
 import { vnMidnight, vnParts } from '../helpers/vnTime';
 import type { CreateKpiInput, ListKpisQuery, UpdateKpiInput } from '../schemas/management';
 
-const requireManager = (user: { role: string }) => {
-  if (!isManager(user)) throw forbidden('Chỉ quản lý (admin, trưởng nhóm) mới có quyền thao tác KPI.');
+const requireManager = (user: { role: string; permissions?: string[] }) => {
+  if (!hasPermission(user, 'media.kpi')) throw forbidden('Bạn chưa được cấp quyền quản lý KPI tháng.');
 };
 
 export const parseMonthDate = (month?: string): { monthDate: Date; start: Date; end: Date; label: string } => {

@@ -5,7 +5,7 @@ import { AppLayout } from '../../components/Layout/AppLayout';
 import { Panel } from '../../components/reports/Panel';
 import { PostFormModal } from '../../components/Media/PostFormModal';
 import { NoteTimeline } from '../../components/Media/NoteTimeline';
-import { AssigneesPanel, DocumentsPanel, MetricEntryForm } from '../../components/Media/PostPanels';
+import { AssigneesPanel, MetricEntryForm } from '../../components/Media/PostPanels';
 import { BarTrend } from '../../components/Media/BarTrend';
 import { EmptyState, engagementOf, formatNumber, Modal } from '../../components/Media/MediaUi';
 import { StatusBadge } from '../../components/common/StatusBadge';
@@ -68,7 +68,7 @@ const PostDetailPage: React.FC = () => {
   }));
 
   const remove = async () => {
-    if (!(await confirmDialog({ title: 'Xoá bài đăng?', message: 'Ghi chú, số liệu và tệp đính kèm của bài cũng bị xoá.', danger: true, confirmLabel: 'Xoá bài' }))) return;
+    if (!(await confirmDialog({ title: 'Xoá bài đăng?', message: 'Ghi chú và số liệu của bài cũng bị xoá.', danger: true, confirmLabel: 'Xoá bài' }))) return;
     try {
       await deletePost.mutateAsync(post.id);
       notify.success('Đã xoá bài đăng.');
@@ -221,7 +221,6 @@ const PostDetailPage: React.FC = () => {
               <img src={post.thumbnail_url} alt="" className="w-full rounded-card border border-line object-cover" />
             )}
             <AssigneesPanel post={post} />
-            <DocumentsPanel post={post} />
             <Panel
               title="Việc của tôi với bài này"
               subtitle="Công việc là danh sách cá nhân: mỗi người chỉ thấy việc của mình."

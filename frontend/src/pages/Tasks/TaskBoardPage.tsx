@@ -9,8 +9,6 @@ import {
   TASK_STATUSES,
   TASK_STATUS_COLOR,
   TASK_STATUS_LABEL,
-  TASK_TYPE_LABEL,
-  TASK_TYPE_COLOR,
   taskTargetLabel,
 } from '../../types/task';
 import { formatDate, formatTimeRange, isOverdue } from '../../utils/datetime';
@@ -42,11 +40,11 @@ const TaskCard: React.FC<{ task: Task; onOpen: (t: Task) => void; onDragStart: (
       onClick={() => onOpen(task)}
       className="block w-full cursor-grab rounded-control border border-line bg-surface p-3 text-left text-xs shadow-card transition hover:-translate-y-0.5 hover:border-line-strong active:cursor-grabbing motion-reduce:hover:translate-y-0"
     >
-      <div className="mb-1.5 flex items-center gap-1.5 text-2xs text-fg-subtle">
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: TASK_TYPE_COLOR[task.type] }} />
-        <span>{TASK_TYPE_LABEL[task.type]}</span>
-        {task.priority === 'HIGH' && !done && <span className="ml-auto font-medium text-danger">Ưu tiên cao</span>}
-      </div>
+      {task.priority === 'HIGH' && !done && (
+        <div className="mb-1.5 flex items-center text-2xs font-medium text-danger">
+          Ưu tiên cao
+        </div>
+      )}
       <p className={`line-clamp-3 text-sm leading-snug ${done ? 'text-fg-faint line-through' : 'font-medium text-fg'}`}>{task.title}</p>
       {target && <p className="mt-1.5 truncate text-2xs text-fg-subtle">{target}</p>}
       <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-fg-faint">

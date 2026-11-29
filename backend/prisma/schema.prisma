@@ -22,9 +22,10 @@ model User {
   email      String  @unique
   name       String?
   password   String
-  role       Role    @default(user)
-  approved   Boolean @default(false)
-  avatar_url String?
+  role        Role     @default(user)
+  approved    Boolean  @default(false)
+  permissions String[] @default([])
+  avatar_url  String?
 
   // Mốc đổi mật khẩu gần nhất. Token nào được ký TRƯỚC mốc này đều bị từ chối,
   // nên đổi mật khẩu cũng đồng thời đăng xuất mọi thiết bị khác. Không có cột

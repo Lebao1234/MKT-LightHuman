@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { User } from '../types';
-import { logoutSession, refreshSession, setAccessToken, setSessionLostHandler } from '../services/api';
+import { hasSessionHint, logoutSession, refreshSession, setAccessToken, setSessionHint, setSessionLostHandler } from '../services/api';
 
 /* ==========================================================================
    PHIÊN ĐĂNG NHẬP PHÍA TRÌNH DUYỆT
@@ -41,6 +41,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       /* chế độ ẩn danh chặn storage: bỏ qua */
     }
+    if (!hasSessionHint()) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setUser(null);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     refreshSession().then((session) => {
       if (cancelled) return;
@@ -62,6 +68,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = useCallback((newToken: string, userData: User) => {
     setAccessToken(newToken);
+    setSessionHint(true);
     setUser(userData);
     // Mọi vai trò vào Trang chủ; quản trị người dùng nằm trong menu Cài đặt
     navigate('/', { replace: true });

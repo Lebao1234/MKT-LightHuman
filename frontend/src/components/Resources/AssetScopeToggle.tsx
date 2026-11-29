@@ -17,7 +17,7 @@ export const AssetScopeToggle: React.FC<{ scope: AssetScope; onChange: (s: Asset
   ];
 
   return (
-    <div className="inline-flex h-8 items-stretch rounded-control border border-line bg-raised p-0.5" role="group" aria-label="Phạm vi kho">
+    <div className="inline-flex h-9 items-stretch rounded-control border border-line bg-raised p-0.5" role="group" aria-label="Phạm vi kho">
       {options.map((o) => (
         <button
           key={o.value}

@@ -14,6 +14,7 @@ export const USER_SAFE_SELECT = {
   email: true,
   role: true,
   approved: true,
+  permissions: true,
   avatar_url: true,
 } as const;
 

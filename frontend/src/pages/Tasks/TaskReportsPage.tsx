@@ -5,15 +5,11 @@ import { BarTrend, BarPoint } from '../../components/Media/BarTrend';
 import {
   Task,
   TaskPriority,
-  TaskType,
   TASK_PRIORITIES,
   TASK_PRIORITY_LABEL,
   TASK_STATUSES,
   TASK_STATUS_COLOR,
   TASK_STATUS_LABEL,
-  TASK_TYPES,
-  TASK_TYPE_LABEL,
-  TASK_TYPE_COLOR,
   taskDoer,
 } from '../../types/task';
 import { addDays, isOverdue, startOfDay } from '../../utils/datetime';
@@ -103,10 +99,6 @@ export const TaskReportsPage: React.FC = () => {
       detail: `${perWeek[i]} việc hoàn thành`,
     }));
 
-    const byType = TASK_TYPES.map((type: TaskType) => {
-      const list = tasks.filter((t) => t.type === type);
-      return { type, total: list.length, done: list.filter((t) => t.status === 'DONE').length };
-    });
     const byStatus = TASK_STATUSES.map((s) => ({ status: s, count: tasks.filter((t) => t.status === s).length }));
     const openByPriority = TASK_PRIORITIES.map((p: TaskPriority) => ({ priority: p, count: open.filter((t) => t.priority === p).length }));
 
@@ -127,7 +119,7 @@ export const TaskReportsPage: React.FC = () => {
       .map(([id, r]) => ({ id, ...r }))
       .sort((a, b) => b.open - a.open || b.done - a.done);
 
-    return { total, done, open: open.length, overdue, rate, trend, byType, byStatus, openByPriority, byPerson, completedThisWeek: perWeek[WEEKS - 1] };
+    return { total, done, open: open.length, overdue, rate, trend, byStatus, openByPriority, byPerson, completedThisWeek: perWeek[WEEKS - 1] };
   }, [tasks]);
 
   const PRIORITY_COLOR: Record<TaskPriority, string> = { HIGH: '#c93a3a', NORMAL: '#3a6fc4', LOW: '#a3a9b3' };
@@ -174,22 +166,7 @@ export const TaskReportsPage: React.FC = () => {
               </Panel>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <Panel title="Theo công đoạn" subtitle="Số việc · phần trăm đã xong">
-                <div className="flex flex-col gap-1">
-                  {stats.byType.map(({ type, total, done }) => (
-                    <Meter
-                      key={type}
-                      label={TASK_TYPE_LABEL[type]}
-                      value={total}
-                      total={stats.total}
-                      color={TASK_TYPE_COLOR[type]}
-                      detail={total ? `${Math.round((done / total) * 100)}%` : undefined}
-                    />
-                  ))}
-                </div>
-              </Panel>
-
+            <div className="grid grid-cols-1 gap-4">
               <Panel title="Việc đang mở theo ưu tiên">
                 <div className="flex flex-col gap-1">
                   {stats.openByPriority.map(({ priority, count }) => (

@@ -38,7 +38,7 @@ export const Toggle: React.FC<ToggleProps> = ({
     variant === 'row' ? 'flex flex-col gap-0.5' : 'flex flex-col gap-0.5 flex-grow min-w-0';
 
   const descriptionClass =
-    variant === 'row' ? 'text-[11px] text-fg-faint' : 'text-[11px] text-fg-faint truncate';
+    variant === 'row' ? 'text-xs text-fg-faint' : 'text-xs text-fg-faint truncate';
 
   return (
     <div className={wrapperClass}>

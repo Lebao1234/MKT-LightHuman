@@ -104,7 +104,7 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
             </p>
           </div>
           <div className="flex gap-2">
-            <div className="flex h-8 rounded-control border border-line bg-surface p-0.5" role="group" aria-label="Kiểu hiển thị">
+            <div className="flex h-9 rounded-control border border-line bg-surface p-0.5" role="group" aria-label="Kiểu hiển thị">
               <button type="button" onClick={() => changeView('table')} aria-pressed={view === 'table'} className={`flex cursor-pointer items-center gap-1 rounded-chip px-2.5 text-xs transition ${view === 'table' ? 'bg-raised font-medium text-fg' : 'text-fg-subtle hover:bg-raised/60 hover:text-fg'}`}>
                 <List className="h-3.5 w-3.5" /> Bảng
               </button>
@@ -195,12 +195,11 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
                   <TableRow>
                     <TableHead>Nội dung</TableHead>
                     <TableHead>Trạng thái</TableHead>
-                    <TableHead>Kênh</TableHead>
-                    <TableHead>Chiến dịch</TableHead>
-                    <TableHead>Người làm</TableHead>
-                    <TableHead className="text-right">Lượt xem</TableHead>
-                    <TableHead className="text-right">Tương tác</TableHead>
                     <TableHead>Ngày đăng</TableHead>
+                    <TableHead>Kênh</TableHead>
+                    <TableHead>Người làm</TableHead>
+                    <TableHead className="text-right">Lượt xem · Tương tác</TableHead>
+                    <TableHead className="hidden 2xl:table-cell">Chiến dịch</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -212,26 +211,33 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
                           {POST_TYPE_LABEL[p.type]}
                           {p.tags.slice(0, 2).map((t) => <span key={t.id}>#{t.name}</span>)}
                           {p.url && (
-                            <a href={p.url} target="_blank" rel="noopener noreferrer" aria-label="Mở bài trên nền tảng" className="text-fg-faint hover:text-fg">
+                            <a href={p.url} target="_blank" rel="noopener noreferrer" aria-label="Mở bài trên nền tảng" title="Mở bài trên nền tảng" className="-m-2 inline-flex p-2 text-fg-faint transition hover:text-fg">
                               <ExternalLink className="h-3 w-3" />
                             </a>
                           )}
                         </div>
                       </TableCell>
                       <TableCell><StatusBadge label={POST_STATUS_LABEL[p.status]} color={POST_STATUS_COLOR[p.status]} /></TableCell>
+                      <TableCell className="tnum whitespace-nowrap">
+                        {p.published_at ? formatDate(p.published_at) : p.scheduled_at ? <span className="text-fg-subtle">Lịch {formatDate(p.scheduled_at)}</span> : <EmptyCell />}
+                      </TableCell>
                       <TableCell>{p.channel ? <span className="whitespace-nowrap">{p.channel.name}<span className="ml-1 text-xs text-fg-faint">{PLATFORM_LABEL[p.channel.platform]}</span></span> : <EmptyCell />}</TableCell>
-                      <TableCell className="max-w-[180px] truncate">{p.campaign ? <Link to={`/media/campaigns?id=${p.campaign.id}`} className="hover:text-brand-text">{p.campaign.name}</Link> : <EmptyCell />}</TableCell>
                       <TableCell>
                         <div className="flex -space-x-1.5">
                           {p.owner && <Avatar name={p.owner.name} src={p.owner.avatar_url} />}
                           {p.assignees.slice(0, 3).map((a) => <Avatar key={a.user_id} name={a.user.name} src={a.user.avatar_url} />)}
                         </div>
                       </TableCell>
-                      <TableCell className="tnum text-right">{p.latest_metric?.views != null ? formatCompactNumber(p.latest_metric.views) : <EmptyCell />}</TableCell>
-                      <TableCell className="tnum text-right">{p.latest_metric ? formatCompactNumber(engagementOf(p.latest_metric)) : <EmptyCell />}</TableCell>
-                      <TableCell className="tnum whitespace-nowrap">
-                        {p.published_at ? formatDate(p.published_at) : p.scheduled_at ? <span className="text-fg-subtle">Lịch {formatDate(p.scheduled_at)}</span> : <EmptyCell />}
+                      <TableCell className="tnum whitespace-nowrap text-right">
+                        {p.latest_metric ? (
+                          <>
+                            {p.latest_metric.views != null ? formatCompactNumber(p.latest_metric.views) : '—'}
+                            <span className="text-fg-faint"> · </span>
+                            <span className="text-fg-muted">{formatCompactNumber(engagementOf(p.latest_metric))}</span>
+                          </>
+                        ) : <EmptyCell />}
                       </TableCell>
+                      <TableCell className="hidden max-w-[180px] truncate 2xl:table-cell">{p.campaign ? <Link to={`/media/campaigns?id=${p.campaign.id}`} className="hover:text-brand-text">{p.campaign.name}</Link> : <EmptyCell />}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
