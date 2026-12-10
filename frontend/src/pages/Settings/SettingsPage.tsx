@@ -19,10 +19,11 @@ import {
   ProfileTab,
   SecurityTab,
   UsersQrTab,
+  TeamReportsTab,
 } from '../../components/Settings';
 import { isAdminRole } from '../../constants/roles';
 
-type TabKey = 'profile' | 'account' | 'appearance' | 'notifications' | 'users';
+type TabKey = 'profile' | 'account' | 'appearance' | 'notifications' | 'users' | 'team-reports';
 
 // Mỗi tab có đường dẫn riêng để mục "Bảo mật & Tài khoản" ở sidebar (và link
 // chia sẻ) mở thẳng đúng tab, thay vì luôn rơi về tab Hồ sơ.
@@ -33,6 +34,8 @@ const TABS: { id: TabKey; label: string; path: string; adminOnly?: boolean }[] =
   { id: 'notifications', label: 'Thông báo', path: '/settings/notifications' },
   // Bảng người dùng + QR lịch tuần — chỉ admin
   { id: 'users', label: 'Người dùng', path: '/settings/users', adminOnly: true },
+  // Admin tạo QR báo cáo công việc cả team theo ngày / tuần
+  { id: 'team-reports', label: 'QR báo cáo team', path: '/settings/team-reports', adminOnly: true },
 ];
 
 const tabFromPath = (pathname: string): TabKey =>
@@ -146,6 +149,8 @@ export const SettingsPage: React.FC = () => {
 
         {activeTab === 'users' ? (
           <div className="pt-1"><UsersQrTab /></div>
+        ) : activeTab === 'team-reports' ? (
+          <div className="pt-1"><TeamReportsTab /></div>
         ) : (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] gap-4 items-start pt-1">
           <div className="flex flex-col gap-4">

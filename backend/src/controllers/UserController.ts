@@ -11,7 +11,7 @@ import { USER_SAFE_SELECT } from '../helpers/userSelect';
 import { Prisma } from '@prisma/client';
 import { validBody } from '../middlewares/validate';
 import { disconnectUserSockets } from '../sockets/socketManager';
-import { PERMISSION_GROUPS } from '../helpers/permissions';
+import { DEFAULT_USER_PERMISSIONS, PERMISSION_GROUPS } from '../helpers/permissions';
 import type { ChangeRoleInput, CreateUserInput, ResetPasswordInput, UpdatePermissionsInput, UpdateUserInput } from '../schemas/auth';
 
 // Prisma ném P2025 khi update/delete không tìm thấy bản ghi. Đó là 404 chứ
@@ -57,7 +57,9 @@ export const createUser = async (req: Request, res: Response) => {
         email,
         password: hashedPassword,
         role: role ?? 'user',
-        approved: approved !== undefined ? Boolean(approved) : false
+        approved: approved !== undefined ? Boolean(approved) : false,
+        // leader/admin đã có toàn quyền nội dung theo vai trò, chỉ user cần danh sách quyền
+        permissions: (role ?? 'user') === 'user' ? DEFAULT_USER_PERMISSIONS : [],
       },
       select: USER_SAFE_SELECT,
     });

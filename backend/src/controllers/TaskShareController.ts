@@ -1,15 +1,15 @@
 import { randomBytes } from 'crypto';
 import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
-import QRCode from 'qrcode';
 import { prisma } from '../config/db';
 import { AuthRequest } from '../middlewares/auth';
 import { notFound } from '../helpers/http';
 import { DAY_MS, vnWeekStart } from '../helpers/vnTime';
 import { buildWeeklyTaskDocx, type WeeklyDocTask } from '../helpers/weeklyTaskDoc';
+import { brandedQrDataUrl, brandedQrPng } from '../helpers/brandedQr';
 
 /* ==========================================================================
-   QR "LỊCH CÔNG VIỆC TUẦN"
+   QR "LỊCH CÔNG VIỆC TUẦN" — file DOCX chỉ lấy được bằng cách quét QR
    --------------------------------------------------------------------------
    Mỗi tài khoản có sẵn một mã bí mật (users.task_share_token, DB tự sinh khi
    tạo user). QR chứa đường dẫn
@@ -33,13 +33,9 @@ const publicBase = (req: Request) =>
 
 const shareUrl = (req: Request, token: string) => `${publicBase(req)}/api/public/task-week/${token}`;
 
-const qrPng = (url: string) => QRCode.toBuffer(url, { type: 'png', width: 360, margin: 1, errorCorrectionLevel: 'M' });
 
-const shareInfo = async (req: Request, token: string) => {
-  const url = shareUrl(req, token);
-  const qr = await QRCode.toDataURL(url, { width: 360, margin: 1, errorCorrectionLevel: 'M' });
-  return { url, qr };
-};
+// Chỉ trả ảnh QR, không trả link: file lịch tuần chỉ lấy được bằng cách quét mã
+const shareInfo = async (req: Request, token: string) => ({ qr: await brandedQrDataUrl(shareUrl(req, token)) });
 
 /** Mã của user; tài khoản cũ nào lỡ chưa có (null) thì sinh luôn. */
 const ensureToken = async (userId: number): Promise<string> => {
@@ -127,7 +123,7 @@ const loadWeek = async (userId: number, weekOffset = 0) => {
 
 const buildDocFor = async (user: { id: number; name: string | null; email: string; task_share_token: string | null }, req: Request, weekOffset = 0) => {
   const week = await loadWeek(user.id, weekOffset);
-  const qr = user.task_share_token ? await qrPng(shareUrl(req, user.task_share_token)) : null;
+  const qr = user.task_share_token ? await brandedQrPng(shareUrl(req, user.task_share_token)) : null;
   const buffer = await buildWeeklyTaskDocx({ personName: user.name || user.email, qrPng: qr, ...week });
   return { buffer, weekStart: week.weekStart };
 };
@@ -157,16 +153,6 @@ export const rotate = async (req: AuthRequest, res: Response) => {
   const token = newToken();
   await prisma.user.update({ where: { id: req.user!.id }, data: { task_share_token: token } });
   res.json(await shareInfo(req, token));
-};
-
-/** GET /tasks/share/docx?week=current|next — tự tải file của mình */
-export const downloadMine = async (req: AuthRequest, res: Response) => {
-  await ensureToken(req.user!.id);
-  const user = await prisma.user.findUnique({ where: { id: req.user!.id }, select: userSelect });
-  if (!user) throw notFound();
-  const offset = req.query.week === 'next' ? 1 : 0;
-  const { buffer, weekStart } = await buildDocFor(user, req, offset);
-  sendDocx(res, buffer, user.name || user.email, weekStart, 'attachment');
 };
 
 // ─── Công khai (quét QR) ────────────────────────────────────────────────────

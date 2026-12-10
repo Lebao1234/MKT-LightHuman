@@ -1,6 +1,6 @@
 import { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
-import { verifyAccessOrSupabaseToken, type AccessClaims } from '../helpers/session';
+import { verifyAccessToken, type AccessClaims } from '../helpers/session';
 import { corsOriginHandler } from '../config/cors';
 import { createRedisPair } from '../config/redis';
 import { getUserStatus } from '../helpers/userStatusCache';
@@ -44,7 +44,7 @@ const authenticateSocket = async (socket: Socket, next: (err?: Error) => void) =
 
   let claims: AccessClaims;
   try {
-    claims = await verifyAccessOrSupabaseToken(rawToken);
+    claims = verifyAccessToken(rawToken);
   } catch {
     return next(new Error('Token không hợp lệ hoặc đã hết hạn.'));
   }

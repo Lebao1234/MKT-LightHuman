@@ -49,6 +49,7 @@ import {
   updateAssetSchema,
 } from '../schemas/asset';
 import { bulkIdsSchema } from '../schemas/common';
+import { createTeamReportSchema, previewTeamReportQuerySchema } from '../schemas/teamReport';
 
 /* ==========================================================================
    TÀI LIỆU OPENAPI CHO CÁC API NGHIỆP VỤ (mọi route dưới /api, trừ /api/auth)
@@ -192,12 +193,16 @@ export const ROUTE_DOCS: RouteDoc[] = [
   { method: 'post', path: '/tasks', tag: 'Tasks', summary: 'Tạo việc / lịch hẹn', body: createTaskSchema, perm: TASKS, okStatus: 201 },
   { method: 'put', path: '/tasks/:id', tag: 'Tasks', summary: 'Cập nhật việc', body: updateTaskSchema, perm: TASKS },
   { method: 'delete', path: '/tasks/:id', tag: 'Tasks', summary: 'Xoá việc', description: 'Người tạo hoặc quản lý.', perm: TASKS },
-  { method: 'get', path: '/tasks/share', tag: 'Tasks', summary: 'QR lịch công việc tuần của tôi', description: 'Trả `{ url, qr }` — `qr` là ảnh PNG dạng data URL. Mọi tài khoản đều có sẵn mã (DB tự sinh khi tạo user).', perm: TASKS },
-  { method: 'get', path: '/users/task-share', tag: 'Users', summary: 'Danh sách người dùng kèm QR lịch công việc tuần', description: 'Mỗi phần tử: thông tin tài khoản + `url` + `qr` (PNG data URL). Tài khoản thiếu mã được cấp luôn.', perm: 'admin' },
+  { method: 'get', path: '/tasks/share', tag: 'Tasks', summary: 'QR lịch công việc tuần của tôi', description: 'Trả `{ qr }` — ảnh PNG (có logo) dạng data URL; không trả link, file chỉ lấy được bằng cách quét. Mọi tài khoản đều có sẵn mã (DB tự sinh khi tạo user).', perm: TASKS },
+  { method: 'get', path: '/team-reports', tag: 'Team reports', summary: 'Các mã QR báo cáo team đã tạo', description: 'Mới nhất trước. `qr` là ảnh PNG (có logo); mã đã thu hồi có `qr = null`.', perm: 'admin' },
+  { method: 'get', path: '/team-reports/preview', tag: 'Team reports', summary: 'Xem trước số liệu kỳ báo cáo', description: 'Số việc / đã xong / trễ của từng thành viên, số KPI và chiến dịch trong kỳ.', query: previewTeamReportQuerySchema, perm: 'admin' },
+  { method: 'post', path: '/team-reports', tag: 'Team reports', summary: 'Tạo mã QR báo cáo team', description: '`period=DAY`: đúng ngày `date`. `period=WEEK`: tuần (thứ Hai–Chủ nhật) chứa `date`.', body: createTeamReportSchema, perm: 'admin', okStatus: 201 },
+  { method: 'delete', path: '/team-reports/:id', tag: 'Team reports', summary: 'Thu hồi mã QR báo cáo team', description: 'Link trong QR trả trang 404.', perm: 'admin' },
+  { method: 'get', path: '/public/team-report/:token', tag: 'Team reports', summary: 'DOCX báo cáo team qua QR (công khai)', description: 'Đích của mã QR báo cáo team. Không cần đăng nhập; 60 lần / 10 phút / IP. Dữ liệu tính lúc quét.', public: true, ok: 'File .docx (inline)' },
+  { method: 'get', path: '/users/task-share', tag: 'Users', summary: 'Danh sách người dùng kèm QR lịch công việc tuần', description: 'Mỗi phần tử: thông tin tài khoản + `qr` (PNG data URL, có logo). Tài khoản thiếu mã được cấp luôn.', perm: 'admin' },
   { method: 'get', path: '/users/:id/task-share', tag: 'Users', summary: 'Chi tiết người dùng: tài khoản, QR, việc trong tuần', description: '`week.tasks` là việc trong tuần (gồm việc phối hợp), `week.carried_over` là việc còn tồn từ trước — đúng dữ liệu của file DOCX.', query: taskShareDocxQuerySchema, perm: 'admin' },
   { method: 'post', path: '/users/:id/task-share', tag: 'Users', summary: 'Tạo lại mã QR cho một người dùng', description: 'QR cũ của người đó hết hiệu lực ngay.', perm: 'admin' },
   { method: 'post', path: '/tasks/share', tag: 'Tasks', summary: 'Tạo lại mã QR', description: 'Sinh mã bí mật mới. QR cũ hết hiệu lực ngay.', perm: TASKS },
-  { method: 'get', path: '/tasks/share/docx', tag: 'Tasks', summary: 'Tải DOCX lịch công việc tuần của tôi', query: taskShareDocxQuerySchema, perm: TASKS, ok: 'File .docx' },
   { method: 'get', path: '/public/task-week/:token', tag: 'Tasks', summary: 'DOCX lịch công việc tuần qua QR (công khai)', description: 'Đích của mã QR. Không cần đăng nhập; giới hạn 60 lần / 10 phút / IP. Chỉ gồm tên việc, thời gian, loại, trạng thái. Mã sai / đã tạo lại / tài khoản chưa duyệt → trang HTML 404.', public: true, ok: 'File .docx (inline)' },
   { method: 'post', path: '/tasks/bulk-delete', tag: 'Tasks', summary: 'Xoá nhiều việc', description: BULK_DELETE_NOTE, body: bulkIdsSchema, perm: TASKS, okRef: 'BulkDeleteResult' },
 

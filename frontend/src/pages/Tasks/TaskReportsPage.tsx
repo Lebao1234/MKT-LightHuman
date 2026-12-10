@@ -12,7 +12,7 @@ import {
   TASK_STATUS_LABEL,
   taskDoer,
 } from '../../types/task';
-import { addDays, isOverdue, startOfDay } from '../../utils/datetime';
+import { addDays, isTaskOverdue, startOfDay } from '../../utils/datetime';
 import { TasksShell } from './TasksShell';
 import { TaskViewControl } from './TaskViewControl';
 import { useAuth } from '../../context/AuthContext';
@@ -75,7 +75,7 @@ export const TaskReportsPage: React.FC = () => {
     const done = tasks.filter((t) => t.status === 'DONE').length;
     const cancelled = tasks.filter((t) => t.status === 'CANCELLED').length;
     const open = tasks.filter(isOpen);
-    const overdue = open.filter((t) => isOverdue(t.start_at ?? t.due_at));
+    const overdue = open.filter((t) => isTaskOverdue(t));
     const counted = total - cancelled;
     const rate = counted > 0 ? Math.round((done / counted) * 100) : null;
 
@@ -111,7 +111,7 @@ export const TaskReportsPage: React.FC = () => {
       if (t.status === 'DONE') row.done += 1;
       if (isOpen(t)) {
         row.open += 1;
-        if (isOverdue(t.start_at ?? t.due_at)) row.overdue += 1;
+        if (isTaskOverdue(t)) row.overdue += 1;
       }
       people.set(doer.id, row);
     });

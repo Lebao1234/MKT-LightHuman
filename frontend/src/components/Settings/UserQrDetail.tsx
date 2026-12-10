@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Copy, Download, ExternalLink, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Download, RefreshCw } from 'lucide-react';
 import api from '../../services/api';
 import { roleLabel } from '../../constants/roles';
 import { Avatar } from '../Media/MediaUi';
-import { primaryButton, toolbarButton } from '../../constants/ui';
+import { primaryButton } from '../../constants/ui';
 import { confirmDialog, notify } from '../../lib/notify';
 import { TASK_STATUS_COLOR, TASK_STATUS_LABEL, TASK_TYPE_LABEL, type TaskStatus, type TaskType } from '../../types/task';
 
@@ -37,7 +37,6 @@ interface UserDetail {
   approved: boolean;
   avatar_url: string | null;
   permissions: string[];
-  url: string;
   qr: string;
   week: { start: string; tasks: WeekTask[]; carried_over: WeekTask[] };
 }
@@ -96,7 +95,7 @@ export const UserQrDetail: React.FC<{ id: number }> = ({ id }) => {
   });
 
   const rotate = useMutation({
-    mutationFn: async () => (await api.post(`/users/${id}/task-share`)).data as { url: string; qr: string },
+    mutationFn: async () => (await api.post(`/users/${id}/task-share`)).data as { qr: string },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['usersTaskShare'] });
       notify.success('Đã tạo mã QR mới.');
@@ -154,14 +153,6 @@ export const UserQrDetail: React.FC<{ id: number }> = ({ id }) => {
     a.href = u.qr;
     a.download = `qr-lich-tuan-${slug(display) || u.id}.png`;
     a.click();
-  };
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(u.url);
-      notify.success('Đã sao chép đường dẫn.');
-    } catch {
-      notify.error('Trình duyệt không cho sao chép.');
-    }
   };
   const regenerate = async () => {
     if (!(await confirmDialog({
@@ -259,20 +250,12 @@ export const UserQrDetail: React.FC<{ id: number }> = ({ id }) => {
           <img src={u.qr} alt={`Mã QR lịch công việc tuần của ${display}`} className={`h-52 w-52 rounded-control border border-line bg-white p-2 ${u.approved ? '' : 'opacity-50'}`} />
           <p className="text-xs text-fg-subtle">
             {u.approved
-              ? 'Quét mã để tải file Word lịch công việc tuần hiện tại.'
+              ? 'Quét mã bằng điện thoại để xem lịch công việc tuần hiện tại.'
               : 'Tài khoản đang chờ duyệt: mã chỉ mở được sau khi được duyệt.'}
           </p>
           <button type="button" className={`${primaryButton} w-full justify-center`} onClick={downloadQr}>
             <Download className="h-3.5 w-3.5" /> Tải ảnh QR
           </button>
-          <div className="grid w-full grid-cols-2 gap-2">
-            <a href={u.url} target="_blank" rel="noopener noreferrer" className={`${toolbarButton} justify-center`}>
-              <ExternalLink className="h-3.5 w-3.5" /> Mở DOCX
-            </a>
-            <button type="button" className={`${toolbarButton} justify-center`} onClick={copyLink}>
-              <Copy className="h-3.5 w-3.5" /> Sao chép link
-            </button>
-          </div>
           <button
             type="button"
             onClick={regenerate}

@@ -327,14 +327,51 @@ export const uploadAsset = async (req: AuthRequest, res: Response) => {
   }
 };
 
-const extractAttachmentPath = (fileUrl: string | null | undefined): string | null => {
-  if (!fileUrl || !fileUrl.includes('/attachments/')) return null;
-  const raw = fileUrl.split('/attachments/')[1]?.split('?')[0];
-  if (!raw) return null;
+/**
+ * Suy ra đường dẫn file trong bucket `attachments` từ `file_url` của tài nguyên.
+ * `file_url` do người dùng gửi lên được (tạo tài nguyên bằng link), nên chỉ chấp nhận
+ * URL đúng domain Supabase của dự án và nằm trong thư mục `assets/{ownerId}/` của
+ * chính chủ tài nguyên — nếu không, ai cũng có thể xoá file của người khác bằng cách
+ * tạo tài nguyên trỏ vào đường dẫn đó rồi xoá tài nguyên.
+ */
+const STORAGE_PUBLIC_PREFIX = '/storage/v1/object/public/attachments/';
+
+const extractAttachmentPath = (
+  fileUrl: string | null | undefined,
+  ownerId: number | null | undefined,
+): string | null => {
+  if (!fileUrl || !ownerId) return null;
+  const supabaseUrl = process.env.SUPABASE_URL?.trim();
+  if (!supabaseUrl) return null;
+
+  let url: URL;
+  let base: URL;
   try {
-    return decodeURIComponent(raw);
+    url = new URL(fileUrl);
+    base = new URL(supabaseUrl);
   } catch {
-    return raw;
+    return null;
+  }
+  if (url.origin !== base.origin || !url.pathname.startsWith(STORAGE_PUBLIC_PREFIX)) return null;
+
+  let path: string;
+  try {
+    path = decodeURIComponent(url.pathname.slice(STORAGE_PUBLIC_PREFIX.length));
+  } catch {
+    return null;
+  }
+  if (!path.startsWith(`assets/${ownerId}/`) || path.includes('..') || path.includes('\\')) return null;
+  return path;
+};
+
+/** supabase-js không ném lỗi khi xoá thất bại mà trả về `{ error }` — phải tự kiểm tra để có log. */
+const removeStorageFiles = async (paths: string[]) => {
+  if (paths.length === 0) return;
+  try {
+    const { error } = await supabase.storage.from('attachments').remove(paths);
+    if (error) console.warn('Cảnh báo: Không thể xóa file trên Supabase Storage:', error.message, paths);
+  } catch (err) {
+    console.warn('Cảnh báo: Không thể xóa file trên Supabase Storage:', err, paths);
   }
 };
 
@@ -368,15 +405,8 @@ export const deleteAsset = async (req: AuthRequest, res: Response) => {
       where: { id: parsedId }
     });
 
-    const storageFilePath = extractAttachmentPath(existing.file_url);
-    if (storageFilePath) {
-      await supabase.storage
-        .from('attachments')
-        .remove([storageFilePath])
-        .catch((err) => {
-          console.warn('Cảnh báo: Không thể xóa file trên Supabase Storage:', err);
-        });
-    }
+    const storageFilePath = extractAttachmentPath(existing.file_url, existing.owner_id);
+    if (storageFilePath) await removeStorageFiles([storageFilePath]);
 
     return res.json({ success: true, message: 'Đã xóa tài nguyên thành công.' });
   } catch (err) {
@@ -401,7 +431,7 @@ export const bulkDeleteAssets = async (req: AuthRequest, res: Response) => {
     // Lấy danh sách đường dẫn trước, xóa DB trước rồi mới dọn file trên Storage
     const assetsToDelete = await prisma.asset.findMany({
       where: whereClause,
-      select: { file_url: true }
+      select: { file_url: true, owner_id: true }
     });
 
     const result = await prisma.asset.deleteMany({
@@ -409,17 +439,9 @@ export const bulkDeleteAssets = async (req: AuthRequest, res: Response) => {
     });
 
     const storagePathsToRemove = assetsToDelete
-      .map(a => extractAttachmentPath(a.file_url))
+      .map(a => extractAttachmentPath(a.file_url, a.owner_id))
       .filter((p): p is string => Boolean(p));
-
-    if (storagePathsToRemove.length > 0) {
-      await supabase.storage
-        .from('attachments')
-        .remove(storagePathsToRemove)
-        .catch((err) => {
-          console.warn('Cảnh báo: Lỗi dọn dẹp files trên Supabase Storage:', err);
-        });
-    }
+    await removeStorageFiles(storagePathsToRemove);
 
     return res.json({ success: true, count: result.count, message: `Đã xóa ${result.count} tài nguyên.` });
   } catch (err) {

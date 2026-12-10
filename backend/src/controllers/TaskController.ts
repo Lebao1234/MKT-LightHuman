@@ -168,6 +168,18 @@ const OPEN_STATUSES: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'REVIEW'];
 // Việc có thể gắn giờ (start_at) hoặc chỉ có hạn chót (due_at). Khi lọc theo
 // khoảng thời gian phải xét cả hai, nếu không việc chỉ có hạn chót sẽ biến mất
 // khỏi lịch.
+/**
+ * Việc trễ hạn tại thời điểm `at` (dùng chung với báo cáo QR team / lịch tuần):
+ * có hạn chót thì so với hạn chót; không có hạn chót thì đã qua giờ bắt đầu và
+ * giờ kết thúc (nếu có). Việc đã bắt đầu nhưng chưa tới hạn KHÔNG tính là trễ.
+ */
+const overdueAt = (at: Date): Prisma.TaskWhereInput => ({
+  OR: [
+    { due_at: { lt: at } },
+    { due_at: null, start_at: { lt: at }, OR: [{ end_at: null }, { end_at: { lt: at } }] },
+  ],
+});
+
 const withinRange = (from: Date, to: Date): Prisma.TaskWhereInput => ({
   OR: [
     { start_at: { gte: from, lte: to } },
@@ -209,7 +221,7 @@ const buildScopeFilter = (scope: ListTasksQuery['scope']): Prisma.TaskWhereInput
     case 'overdue':
       return {
         status: { in: OPEN_STATUSES },
-        OR: [{ due_at: { lt: now } }, { start_at: { lt: now } }],
+        ...overdueAt(now),
       };
     default:
       return {};
@@ -499,7 +511,7 @@ export const Summary = async (req: AuthRequest, res: Response) => {
         take: 20,
       }),
       prisma.task.count({
-        where: { AND: [mine, open, { OR: [{ due_at: { lt: from } }, { start_at: { lt: from } }] }] },
+        where: { AND: [mine, open, overdueAt(from)] },
       }),
       prisma.task.count({ where: { AND: [mine, open] } }),
     ]);

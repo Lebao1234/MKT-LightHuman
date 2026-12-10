@@ -16,12 +16,18 @@ export const allowedOrigins: string[] = Array.from(
   ])
 );
 
+// Mọi origin localhost (cổng bất kỳ) chỉ được chấp nhận khi chủ động bật cho máy dev.
+// Không mặc định bật: cookie refresh dùng SameSite=none khi frontend/API khác site, nên
+// một trang chạy trên localhost của nạn nhân có thể gọi /auth/refresh và lấy access token.
+// Dev bình thường chỉ cần thêm http://localhost:5173 vào FRONTEND_URL.
+const allowAnyLocalhost =
+  process.env.CORS_ALLOW_LOCALHOST === 'true' || process.env.NODE_ENV === 'development';
+
 // Cho phép request không có header Origin (Postman, health check, server-to-server)
-// hoặc origin đến từ localhost/127.0.0.1 khi chạy dev ở máy local
 export const isOriginAllowed = (origin?: string): boolean => {
   if (!origin) return true;
   if (allowedOrigins.includes(origin)) return true;
-  return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  return allowAnyLocalhost && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 };
 
 export const corsOriginHandler = (

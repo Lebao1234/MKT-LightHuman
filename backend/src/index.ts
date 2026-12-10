@@ -8,6 +8,7 @@ import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { createHash } from 'crypto';
 import apiRoute  from './routes/api';
 import * as taskShareController from './controllers/TaskShareController';
+import * as teamReportController from './controllers/TeamReportController';
 import authRoute from './routes/authRoute';
 import { connectAllDatabases, prisma } from './config/db';
 import { initSocket } from './sockets/socketManager';
@@ -26,11 +27,11 @@ const app    = express();
 const server = createServer(app);
 
 // ─── KIỂM TRA CẤU HÌNH BẮT BUỘC ──────────────────────────────────────────────
-// Thiếu JWT secret (JWT_SECRET / SUPABASE_JWT_SECRET / SUPABASE_SECRET_KEY)
+// Thiếu JWT_SECRET
 // thì toàn bộ xác thực mất tác dụng — dừng ngay thay vì chạy tiếp.
 const jwtSecret = getJwtSecret();
 if (!jwtSecret || jwtSecret.length < 32) {
-  console.error('JWT_SECRET / SUPABASE_SECRET_KEY chưa được cấu hình hoặc quá ngắn (cần tối thiểu 32 ký tự).');
+  console.error('JWT_SECRET chưa được cấu hình hoặc quá ngắn (cần tối thiểu 32 ký tự). Tạo bằng: node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))"');
   process.exit(1);
 }
 
@@ -189,6 +190,7 @@ const start = async () => {
   app.use(UPLOAD_PATHS, uploadLimiter);
   // Route công khai phải gắn TRƯỚC router /api (router đó bắt buộc đăng nhập)
   app.get('/api/public/task-week/:token', publicQrLimiter, asyncHandler(taskShareController.publicWeek));
+  app.get('/api/public/team-report/:token', publicQrLimiter, asyncHandler(teamReportController.publicReport));
   app.use('/api', apiLimiter, apiRoute);
 
   // Swagger API Documentation

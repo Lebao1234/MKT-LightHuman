@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { AlertTriangle, CalendarClock, CalendarRange, Inbox, Sun } from 'lucide-react';
 import { useTasks } from '../../hooks/useTasks';
 import type { Task } from '../../types/task';
-import { addDays, endOfDay, isOverdue, startOfDay } from '../../utils/datetime';
+import { addDays, endOfDay, isTaskOverdue, startOfDay } from '../../utils/datetime';
 import { TasksShell } from './TasksShell';
 import { TaskTable } from './TaskRow';
 
@@ -42,7 +42,7 @@ export const MyTasksPage: React.FC = () => {
         const raw = whenOf(t);
         if (!raw) return out.unscheduled.push(t);
         const at = new Date(raw).getTime();
-        if (isOverdue(raw)) out.overdue.push(t);
+        if (isTaskOverdue(t)) out.overdue.push(t);
         else if (at <= todayEnd) out.today.push(t);
         else if (at <= weekEnd) out.week.push(t);
         else out.later.push(t);

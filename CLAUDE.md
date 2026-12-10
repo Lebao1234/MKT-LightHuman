@@ -58,7 +58,7 @@ Role enum `admin | leader | user` — phải đồng bộ giữa `schema.prisma`
 - `leader`: toàn quyền nội dung của team, **không** quản trị tài khoản. `isManager` = admin hoặc leader.
 - `user`: sửa nội dung mình sở hữu/được giao.
 - Quyền sửa/xoá Media **không nằm ở route** mà trong controller qua `helpers/permissions.ts` (`assertCanEditPost`, `assertCanDeletePost`…): người thực hiện (`post_assignees`) được sửa nhưng không được xoá bài; `owner_id = null` (người tạo bị xoá) thì chỉ quản lý còn quyền. Route chỉ dùng `authorizeRoles(['admin'])` cho quản trị user.
-- **Task là dữ liệu cá nhân**: controller khoá cứng theo owner/assignee kể cả với admin.
+- **Quyền với Task** (`TaskController.ts`, không nằm ở route): người thường chỉ thấy việc mình tạo / được giao / cộng tác; sửa nếu là owner hoặc assignee; xoá nếu là owner. Ai có quyền `tasks.team` (admin, leader có sẵn; user phải được bật) thì xem/sửa/xoá việc của cả team. Báo cáo QR team (`TeamReportController`, chỉ admin) và QR lịch tuần từng người cũng đọc việc của mọi thành viên.
 
 ### Realtime & job nền
 - `sockets/socketManager.ts`: Socket.io (có Redis adapter khi có `REDIS_URL`), **chỉ** dùng để đẩy thông báo (`sendRealtimeNotification`) vào room `user:{id}` (bắt tay bằng JWT). Không còn chat, không còn trạng thái online. Notification lưu PostgreSQL rồi đẩy qua socket; @mention xử lý ở `helpers/notifyMentions.ts`.

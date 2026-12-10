@@ -17,13 +17,15 @@ import {
 } from 'docx';
 import { TASK_TYPE_LABEL } from '../schemas/task';
 import { DAY_MS } from './vnTime';
+import { BRAND_LOGO_RATIO, brandLogoPng } from './brandedQr';
 
 /* ==========================================================================
    FILE DOCX "LỊCH CÔNG VIỆC TUẦN"
    --------------------------------------------------------------------------
    Người ngoài quét QR của một thành viên sẽ nhận file này. Thiết kế cho người
    đọc lần đầu, không biết hệ thống:
-     1. Đầu trang: tên người, tuần nào, mã QR (in ra rồi quét lại vẫn ra bản mới)
+     1. Đầu trang: logo LightHuman, tên người, tuần nào, mã QR có logo (in ra
+        rồi quét lại vẫn ra bản mới)
      2. Bốn con số: tổng việc · đã xong · đang làm · trễ hạn
      3. Bảng việc gom theo ngày — Giờ | Công việc | Loại | Trạng thái
      4. Việc trễ từ tuần trước (nếu có), ghi chú cuối trang
@@ -55,10 +57,10 @@ export interface WeeklyDocInput {
   now?: Date;
 }
 
-const TZ = 'Asia/Ho_Chi_Minh';
-const FONT = 'Arial';
+export const TZ = 'Asia/Ho_Chi_Minh';
+export const FONT = 'Arial';
 
-const C = {
+export const C = {
   ink: '202020',
   muted: '6B6B6B',
   faint: '9A9A9A',
@@ -68,7 +70,7 @@ const C = {
   danger: 'B42318',
 };
 
-const STATUS: Record<string, { label: string; color: string }> = {
+export const STATUS: Record<string, { label: string; color: string }> = {
   TODO: { label: 'Chưa làm', color: '6B6B6B' },
   IN_PROGRESS: { label: 'Đang làm', color: '2F5FAD' },
   REVIEW: { label: 'Chờ duyệt', color: 'A86E0B' },
@@ -76,10 +78,10 @@ const STATUS: Record<string, { label: string; color: string }> = {
   CANCELLED: { label: 'Đã huỷ', color: '9A9A9A' },
 };
 
-const WEEKDAY = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+export const WEEKDAY = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
 
 const fmt = (d: Date, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('vi-VN', { timeZone: TZ, ...opts }).format(d);
-const hhmm = (d: Date) => fmt(d, { hour: '2-digit', minute: '2-digit', hour12: false });
+export const hhmm = (d: Date) => fmt(d, { hour: '2-digit', minute: '2-digit', hour12: false });
 // Tự ghép "dd/mm" — Intl vi-VN in ra "07-12" ở một số bản Node
 const vnDate = (d: Date) => {
   const p = Object.fromEntries(
@@ -87,8 +89,8 @@ const vnDate = (d: Date) => {
   );
   return { d: p.day, m: p.month, y: p.year };
 };
-const ddmm = (d: Date) => { const v = vnDate(d); return `${v.d}/${v.m}`; };
-const ddmmyyyy = (d: Date) => { const v = vnDate(d); return `${v.d}/${v.m}/${v.y}`; };
+export const ddmm = (d: Date) => { const v = vnDate(d); return `${v.d}/${v.m}`; };
+export const ddmmyyyy = (d: Date) => { const v = vnDate(d); return `${v.d}/${v.m}/${v.y}`; };
 
 const anchorOf = (t: WeeklyDocTask) => t.start_at ?? t.due_at ?? t.end_at;
 
@@ -111,17 +113,17 @@ const isLate = (t: WeeklyDocTask, now: Date) => {
 
 // ─── Khối dựng sẵn ───────────────────────────────────────────────────────────
 
-const text = (value: string, o: { size?: number; bold?: boolean; color?: string; italics?: boolean } = {}) =>
+export const text = (value: string, o: { size?: number; bold?: boolean; color?: string; italics?: boolean } = {}) =>
   new TextRun({ text: value, font: FONT, size: o.size ?? 20, bold: o.bold, color: o.color ?? C.ink, italics: o.italics });
 
-const para = (runs: TextRun[], o: { after?: number; before?: number; align?: (typeof AlignmentType)[keyof typeof AlignmentType] } = {}) =>
+export const para = (runs: TextRun[], o: { after?: number; before?: number; align?: (typeof AlignmentType)[keyof typeof AlignmentType] } = {}) =>
   new Paragraph({ children: runs, spacing: { before: o.before ?? 0, after: o.after ?? 0 }, alignment: o.align });
 
-const NONE = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
-const NO_BORDERS = { top: NONE, bottom: NONE, left: NONE, right: NONE, insideHorizontal: NONE, insideVertical: NONE };
-const HAIR = { style: BorderStyle.SINGLE, size: 4, color: C.line };
+export const NONE = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+export const NO_BORDERS = { top: NONE, bottom: NONE, left: NONE, right: NONE, insideHorizontal: NONE, insideVertical: NONE };
+export const HAIR = { style: BorderStyle.SINGLE, size: 4, color: C.line };
 
-const cell = (
+export const cell = (
   children: Paragraph[],
   o: { width: number; fill?: string; span?: number; borders?: 'none' | 'bottom' } = { width: 0 }
 ) =>
@@ -136,7 +138,7 @@ const cell = (
   });
 
 // A4, lề 1,8 cm → vùng chữ ≈ 9.866 DXA
-const PAGE_W = 9866;
+export const PAGE_W = 9866;
 const COLS = [1500, 4766, 1800, 1800]; // Giờ | Công việc | Loại | Trạng thái
 
 const taskRow = (t: WeeklyDocTask, now: Date, withDate = false) => {
@@ -236,6 +238,10 @@ export const buildWeeklyTaskDocx = async (input: WeeklyDocInput): Promise<Buffer
         children: [
           cell(
             [
+              new Paragraph({
+                spacing: { after: 160 },
+                children: [new ImageRun({ type: 'png', data: brandLogoPng(), transformation: { width: 130, height: Math.round(130 / BRAND_LOGO_RATIO) } })],
+              }),
               para([text('Lịch công việc tuần', { size: 18, color: C.accent, bold: true })], { after: 60 }),
               para([text(input.personName, { size: 40, bold: true })], { after: 80 }),
               para([text(`${WEEKDAY[1]} ${ddmm(input.weekStart)} – ${WEEKDAY[0]} ${ddmmyyyy(weekEnd)}`, { size: 22, color: C.muted })]),
@@ -247,7 +253,7 @@ export const buildWeeklyTaskDocx = async (input: WeeklyDocInput): Promise<Buffer
               ? [
                   new Paragraph({
                     alignment: AlignmentType.RIGHT,
-                    children: [new ImageRun({ type: 'png', data: input.qrPng, transformation: { width: 96, height: 96 } })],
+                    children: [new ImageRun({ type: 'png', data: input.qrPng, transformation: { width: 104, height: 104 } })],
                   }),
                   para([text('Quét để xem bản mới nhất', { size: 14, color: C.faint })], { align: AlignmentType.RIGHT }),
                 ]

@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { verifyAccessOrSupabaseToken } from '../helpers/session';
+import { verifyAccessToken } from '../helpers/session';
 import { getUserStatus } from '../helpers/userStatusCache';
 import { hasAnyPermission, type PermissionKey } from '../helpers/permissions';
 
@@ -25,7 +25,7 @@ export const authenticateToken = async (req: AuthRequest, res: Response, next: N
   }
 
   try {
-    const claims = await verifyAccessOrSupabaseToken(token);
+    const claims = verifyAccessToken(token);
     req.user = { id: claims.id, name: '', email: '', role: '', permissions: [], issuedAt: claims.iat };
     next();
   } catch {

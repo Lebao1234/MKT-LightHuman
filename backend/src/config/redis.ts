@@ -26,11 +26,44 @@ import { createClient, type RedisClientType } from 'redis';
  * để chạy được hệ thống.
  */
 
-// Số lần thử kết nối trước khi bỏ cuộc và chạy ở chế độ một instance
+// Số lần thử kết nối LÚC KHỞI ĐỘNG trước khi bỏ cuộc và chạy ở chế độ một instance
 const MAX_CONNECT_RETRIES = 5;
+// Sau khi đã kết nối được, mất kết nối thì thử lại mãi với độ trễ tối đa này
+const MAX_RECONNECT_DELAY_MS = 10_000;
+// Trong lúc Redis sập, mỗi client chỉ ghi log lỗi tối đa một lần mỗi khoảng này
+const ERROR_LOG_INTERVAL_MS = 60_000;
 
 let pubClient: RedisClientType | null = null;
 let subClient: RedisClientType | null = null;
+// Đã kết nối thành công ít nhất một lần chưa — quyết định chiến lược kết nối lại
+let everConnected = false;
+
+/**
+ * Ghi log lỗi (có giới hạn tần suất) và log khi mất / có lại kết nối, để biết
+ * Redis sập lúc nào và hồi phục lúc nào thay vì im lặng chạy không khoá.
+ */
+const attachConnectionLogs = (client: RedisClientType, name: string) => {
+  let lastErrorLog = 0;
+  let down = false;
+  client.on('error', (err) => {
+    const now = Date.now();
+    if (now - lastErrorLog >= ERROR_LOG_INTERVAL_MS) {
+      lastErrorLog = now;
+      console.error(`Redis (${name}) lỗi:`, err);
+    }
+  });
+  client.on('reconnecting', () => {
+    if (!down && everConnected) {
+      down = true;
+      console.warn(`Redis (${name}): mất kết nối, đang thử kết nối lại… (khoá job tạm tắt, thông báo chỉ trong instance này)`);
+    }
+  });
+  client.on('ready', () => {
+    if (down) console.info(`Redis (${name}): đã kết nối lại.`);
+    down = false;
+    lastErrorLog = 0;
+  });
+};
 
 export const isRedisEnabled = (): boolean => Boolean(process.env.REDIS_URL?.trim());
 
@@ -52,22 +85,29 @@ export const createRedisPair = async (): Promise<{
     pubClient = createClient({
       url,
       socket: {
-        // Bỏ cuộc sau vài lần thử thay vì thử lại mãi mãi. Cấu hình sai
-        // REDIS_URL trên Render mà không có giới hạn này thì log ngập tràn
-        // ECONNREFUSED cho tới khi ai đó để ý, và lỗi thật bị chôn lấp giữa
-        // hàng nghìn dòng giống hệt nhau.
-        reconnectStrategy: (retries) =>
-          retries >= MAX_CONNECT_RETRIES ? false : Math.min(retries * 200, 2_000),
+        // Lúc khởi động: bỏ cuộc sau vài lần thử. Cấu hình sai REDIS_URL thì
+        // không thử mãi rồi làm ngập log ECONNREFUSED.
+        // Đã từng kết nối được: Redis chập chờn thì thử lại MÃI (giãn dần tới
+        // 10s). Nếu bỏ cuộc ở đây, mọi instance sẽ lặng lẽ mất khoá job (nhắc
+        // việc trùng) và adapter Socket.io (thông báo không qua instance khác)
+        // cho tới lần khởi động lại.
+        reconnectStrategy: (retries) => {
+          if (!everConnected) {
+            return retries >= MAX_CONNECT_RETRIES ? false : Math.min(retries * 200, 2_000);
+          }
+          return Math.min(500 + retries * 500, MAX_RECONNECT_DELAY_MS);
+        },
       },
     }) as RedisClientType;
     subClient = pubClient.duplicate();
 
     // Không gắn handler 'error' thì một lần mất kết nối sau này sẽ ném ra
     // unhandled error và giết tiến trình.
-    pubClient.on('error', (err) => console.error('Redis (pub) lỗi:', err));
-    subClient.on('error', (err) => console.error('Redis (sub) lỗi:', err));
+    attachConnectionLogs(pubClient, 'pub');
+    attachConnectionLogs(subClient, 'sub');
 
     await Promise.all([pubClient.connect(), subClient.connect()]);
+    everConnected = true;
 
     return { pubClient, subClient };
   } catch (err) {

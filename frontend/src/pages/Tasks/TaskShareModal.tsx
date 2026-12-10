@@ -1,39 +1,28 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Download, FileText, RefreshCw } from 'lucide-react';
+import { Download, RefreshCw } from 'lucide-react';
 import api from '../../services/api';
 import { Modal } from '../../components/Media/MediaUi';
-import { primaryButton, toolbarButton } from '../../constants/ui';
+import { primaryButton } from '../../constants/ui';
 import { confirmDialog, notify } from '../../lib/notify';
 
 /* ==========================================================================
    QR LỊCH CÔNG VIỆC TUẦN
    --------------------------------------------------------------------------
-   Mỗi tài khoản có sẵn một mã QR ngay khi được tạo. Người ngoài quét → tải
-   file DOCX việc trong tuần của người đó (không cần đăng nhập). Ở đây: xem /
-   tải QR, tải DOCX, tạo mã mới khi lỡ gửi nhầm (QR cũ hết hiệu lực).
+   Mỗi tài khoản có sẵn một mã QR (có logo LightHuman) ngay khi được tạo.
+   File lịch tuần CHỈ lấy được bằng cách quét mã — giao diện không có nút tải
+   DOCX hay sao chép link. Ở đây: xem / tải ảnh QR, tạo mã mới khi lỡ gửi nhầm.
    ========================================================================== */
 
 interface ShareInfo {
-  url: string;
   /** Ảnh PNG dạng data URL */
   qr: string;
 }
 
 const KEY = ['taskShare'];
 
-const saveBlob = (blob: Blob, filename: string) => {
-  const href = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = href;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(href), 1000);
-};
-
 export const TaskShareModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const qc = useQueryClient();
-  const [downloading, setDownloading] = useState<'current' | 'next' | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: KEY,
@@ -56,34 +45,12 @@ export const TaskShareModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
     });
   };
 
-  const downloadDocx = async (week: 'current' | 'next') => {
-    setDownloading(week);
-    try {
-      const res = await api.get(`/tasks/share/docx?week=${week}`, { responseType: 'blob' });
-      saveBlob(res.data as Blob, week === 'next' ? 'lich-cong-viec-tuan-sau.docx' : 'lich-cong-viec-tuan-nay.docx');
-    } catch (err) {
-      notify.error(err, 'Không tải được file DOCX.');
-    } finally {
-      setDownloading(null);
-    }
-  };
-
   const downloadQr = () => {
     if (!data) return;
     const a = document.createElement('a');
     a.href = data.qr;
     a.download = 'ma-qr-lich-cong-viec.png';
     a.click();
-  };
-
-  const copyLink = async () => {
-    if (!data) return;
-    try {
-      await navigator.clipboard.writeText(data.url);
-      notify.success('Đã sao chép đường dẫn.');
-    } catch {
-      notify.error('Trình duyệt không cho sao chép. Hãy chọn và sao chép thủ công.');
-    }
   };
 
   const busy = rotate.isPending;
@@ -104,29 +71,14 @@ export const TaskShareModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
             />
             <div className="flex min-w-0 flex-1 flex-col gap-3">
               <p className="text-sm text-fg-body">
-                Quét mã này sẽ tải về file Word lịch công việc <strong className="font-semibold text-fg">tuần hiện tại</strong> của bạn,
-                luôn là dữ liệu mới nhất. Bạn có thể in mã ra hoặc gửi ảnh cho người cần xem.
+                Người cần xem chỉ việc quét mã này bằng điện thoại để nhận lịch công việc <strong className="font-semibold text-fg">tuần hiện tại</strong> của bạn,
+                luôn là dữ liệu mới nhất. In mã ra hoặc gửi ảnh mã cho họ.
               </p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={primaryButton} onClick={downloadQr}>
                   <Download className="h-3.5 w-3.5" /> Tải ảnh QR
                 </button>
-                <button type="button" className={toolbarButton} onClick={copyLink}>
-                  <Copy className="h-3.5 w-3.5" /> Sao chép link
-                </button>
               </div>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2 border-t border-divider pt-4">
-            <p className="text-xs font-medium text-fg-subtle">Tự tải file DOCX</p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className={toolbarButton} onClick={() => downloadDocx('current')} disabled={downloading !== null}>
-                <FileText className="h-3.5 w-3.5" /> {downloading === 'current' ? 'Đang tạo file…' : 'Tuần này'}
-              </button>
-              <button type="button" className={toolbarButton} onClick={() => downloadDocx('next')} disabled={downloading !== null}>
-                <FileText className="h-3.5 w-3.5" /> {downloading === 'next' ? 'Đang tạo file…' : 'Tuần sau'}
-              </button>
             </div>
           </div>
 

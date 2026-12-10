@@ -11,7 +11,7 @@ import {
   TASK_STATUS_LABEL,
   taskTargetLabel,
 } from '../../types/task';
-import { formatDate, formatTimeRange, isOverdue } from '../../utils/datetime';
+import { formatDate, formatTimeRange, isTaskOverdue } from '../../utils/datetime';
 import { TasksShell } from './TasksShell';
 
 /* ==========================================================================
@@ -25,7 +25,7 @@ import { TasksShell } from './TasksShell';
 const TaskCard: React.FC<{ task: Task; onOpen: (t: Task) => void; onDragStart: (id: number) => void }> = ({ task, onOpen, onDragStart }) => {
   const done = task.status === 'DONE' || task.status === 'CANCELLED';
   const when = task.start_at ? formatTimeRange(task.start_at, task.end_at) : task.due_at ? `Hạn ${formatDate(task.due_at)}` : null;
-  const late = !done && isOverdue(task.start_at ?? task.due_at);
+  const late = !done && isTaskOverdue(task);
   const target = taskTargetLabel(task);
 
   return (

@@ -98,6 +98,19 @@ export const isOverdue = (value: string | Date | null | undefined): boolean => {
   return !Number.isNaN(d.getTime()) && d.getTime() < Date.now();
 };
 
+type TaskTimes = { start_at?: string | null; end_at?: string | null; due_at?: string | null };
+
+/**
+ * Việc trễ hạn — cùng quy tắc với backend (`overdueAt` trong TaskController):
+ * có hạn chót thì so với hạn chót; không có thì đã qua giờ bắt đầu và giờ kết thúc
+ * (nếu có). Việc đã bắt đầu nhưng chưa tới hạn không tính là trễ.
+ */
+export const isTaskOverdue = (t: TaskTimes): boolean => {
+  if (t.due_at) return isOverdue(t.due_at);
+  if (!t.start_at || !isOverdue(t.start_at)) return false;
+  return !t.end_at || isOverdue(t.end_at);
+};
+
 /**
  * Khoảng cách tới hiện tại dưới dạng câu ngắn: "Vừa xong", "5 phút trước".
  *

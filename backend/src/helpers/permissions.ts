@@ -15,6 +15,13 @@ export const ALL_PERMISSIONS = [
 
 export type PermissionKey = (typeof ALL_PERMISSIONS)[number];
 
+/**
+ * Quyền cơ bản cấp sẵn cho tài khoản vai trò `user` lúc tạo (tự đăng ký hoặc
+ * admin tạo): xem Truyền thông, làm việc cá nhân, xem & tạo tài nguyên. Các
+ * quyền "quản lý" (…manage, tasks.team, media.kpi, admin.*) vẫn do admin bật.
+ */
+export const DEFAULT_USER_PERMISSIONS: PermissionKey[] = ['media.view', 'tasks.view', 'resources.view'];
+
 export interface PermissionGroupDef {
   key: string;
   label: string;

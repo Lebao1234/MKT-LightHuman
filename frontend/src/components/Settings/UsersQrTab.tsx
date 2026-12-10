@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Download, ExternalLink, RefreshCw, Search } from 'lucide-react';
+import { Download, RefreshCw, Search } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import api from '../../services/api';
 import { UserQrDetail } from './UserQrDetail';
 import { roleLabel } from '../../constants/roles';
 import { Avatar, Modal } from '../Media/MediaUi';
 import { EmptyCell, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '../ui/table';
-import { primaryButton, toolbarButton } from '../../constants/ui';
+import { primaryButton } from '../../constants/ui';
 import { confirmDialog, notify } from '../../lib/notify';
 
 /* ==========================================================================
@@ -25,7 +25,6 @@ interface UserQrRow {
   role: string;
   approved: boolean;
   avatar_url: string | null;
-  url: string;
   qr: string;
 }
 
@@ -39,15 +38,6 @@ const downloadQr = (u: UserQrRow) => {
   a.href = u.qr;
   a.download = `qr-lich-tuan-${slug(u.name || u.email) || u.id}.png`;
   a.click();
-};
-
-const copyLink = async (u: UserQrRow) => {
-  try {
-    await navigator.clipboard.writeText(u.url);
-    notify.success('Đã sao chép đường dẫn.');
-  } catch {
-    notify.error('Trình duyệt không cho sao chép. Hãy mở QR lớn rồi chép thủ công.');
-  }
 };
 
 const actionBtn =
@@ -74,7 +64,7 @@ const UsersQrTable: React.FC = () => {
   });
 
   const rotate = useMutation({
-    mutationFn: async (id: number) => (await api.post(`/users/${id}/task-share`)).data as { url: string; qr: string },
+    mutationFn: async (id: number) => (await api.post(`/users/${id}/task-share`)).data as { qr: string },
     onSuccess: (d, id) => {
       qc.setQueryData<UserQrRow[]>(KEY, (old) => old?.map((u) => (u.id === id ? { ...u, ...d } : u)));
       setPreview((p) => (p && p.id === id ? { ...p, ...d } : p));
@@ -104,7 +94,7 @@ const UsersQrTable: React.FC = () => {
         <div className="min-w-0">
           <p className="text-sm font-semibold text-fg">Người dùng và mã QR lịch tuần</p>
           <p className="mt-0.5 max-w-[68ch] text-xs text-fg-subtle">
-            Bấm vào một người để xem chi tiết và việc trong tuần. Quét mã sẽ tải về file Word lịch tuần hiện tại của người đó; tài khoản chờ duyệt chưa mở được mã.
+            Bấm vào một người để xem chi tiết và việc trong tuần. Quét mã bằng điện thoại sẽ ra lịch công việc tuần hiện tại của người đó; tài khoản chờ duyệt chưa mở được mã.
           </p>
         </div>
         <div className="relative w-full sm:ml-auto sm:w-64">
@@ -192,9 +182,6 @@ const UsersQrTable: React.FC = () => {
                         <button type="button" className={actionBtn} onClick={() => downloadQr(u)} title="Tải ảnh QR" aria-label={`Tải ảnh QR của ${u.name || u.email}`}>
                           <Download className="h-4 w-4" />
                         </button>
-                        <button type="button" className={actionBtn} onClick={() => copyLink(u)} title="Sao chép link" aria-label={`Sao chép link của ${u.name || u.email}`}>
-                          <Copy className="h-4 w-4" />
-                        </button>
                         <button
                           type="button"
                           className={actionBtn}
@@ -221,18 +208,12 @@ const UsersQrTable: React.FC = () => {
             <img src={preview.qr} alt={`Mã QR lịch công việc tuần của ${preview.name || preview.email}`} className="h-64 w-64 rounded-control border border-line bg-white p-2" />
             <p className="text-sm text-fg-subtle">
               {preview.approved
-                ? 'Quét mã để tải file Word lịch công việc tuần hiện tại.'
+                ? 'Quét mã bằng điện thoại để xem lịch công việc tuần hiện tại.'
                 : 'Tài khoản đang chờ duyệt: mã chỉ mở được sau khi được duyệt.'}
             </p>
             <div className="flex flex-wrap justify-center gap-2">
               <button type="button" className={primaryButton} onClick={() => downloadQr(preview)}>
                 <Download className="h-3.5 w-3.5" /> Tải ảnh QR
-              </button>
-              <a href={preview.url} className={toolbarButton} target="_blank" rel="noopener noreferrer">
-                <ExternalLink className="h-3.5 w-3.5" /> Mở file DOCX
-              </a>
-              <button type="button" className={toolbarButton} onClick={() => copyLink(preview)}>
-                <Copy className="h-3.5 w-3.5" /> Sao chép link
               </button>
             </div>
           </div>

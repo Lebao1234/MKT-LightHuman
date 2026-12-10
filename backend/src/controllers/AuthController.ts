@@ -8,6 +8,7 @@ import type { LoginInput, RegisterInput } from '../schemas/auth';
 import { formatUserId } from '../helpers/parseId';
 import { endSession, rotateSession, startSession } from '../helpers/session';
 import { HttpError } from '../helpers/http';
+import { DEFAULT_USER_PERMISSIONS } from '../helpers/permissions';
 
 /** Thông tin người dùng trả về cho frontend sau đăng nhập / làm mới phiên. */
 const publicUserSelect = {
@@ -45,6 +46,8 @@ export const register = async (req: Request, res: Response) => {
           email,
           password: hashedPassword,
           role: 'user', // luôn là 'user' — admin phải do admin khác cấp
+          // Vẫn chờ admin duyệt mới đăng nhập được; duyệt xong là có sẵn quyền cơ bản
+          permissions: DEFAULT_USER_PERMISSIONS,
         },
       });
     }

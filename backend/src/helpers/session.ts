@@ -1,4 +1,4 @@
-import { createHash, createPublicKey, randomBytes, randomUUID, type JsonWebKey } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 import type { CookieOptions, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../config/db';
@@ -10,8 +10,7 @@ import { MSG } from '../constants/messages';
    --------------------------------------------------------------------------
    • Access token  — JWT 15 phút, chỉ chứa id người dùng. Frontend giữ trong
      bộ nhớ (không localStorage), gửi qua header Authorization.
-     Hỗ trợ ký/xác thực bằng JWT_SECRET, SUPABASE_JWT_SECRET hoặc
-     SUPABASE_SECRET_KEY, và xác thực token từ Supabase Auth qua SUPABASE_JWKS_URL.
+     Chỉ ký/xác thực bằng JWT_SECRET (không chấp nhận token Supabase Auth).
    • Refresh token — chuỗi ngẫu nhiên 384 bit trong cookie httpOnly (JS trên
      trang không đọc được), chỉ gửi tới /api/auth. Hạn 30 ngày, xoay vòng mỗi
      lần dùng, lưu băm ở PostgreSQL (bảng refresh_sessions) để thu hồi được.
@@ -23,11 +22,12 @@ const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const REFRESH_COOKIE = 'lh_rt';
 const COOKIE_PATH = '/api/auth';
 
+/**
+ * Chỉ dùng JWT_SECRET riêng. Không rơi về khoá Supabase: SUPABASE_SECRET_KEY là khoá
+ * service role (toàn quyền Storage/DB), dùng chung làm khoá ký JWT là trộn hai bí mật.
+ */
 export const getJwtSecret = (): string | undefined =>
-  process.env.JWT_SECRET?.trim() ||
-  process.env.SUPABASE_JWT_SECRET?.trim() ||
-  process.env.SUPABASE_SECRET_KEY?.trim() ||
-  undefined;
+  process.env.JWT_SECRET?.trim() || undefined;
 
 const jwtSecret = (): string => {
   const secret = getJwtSecret();
@@ -53,69 +53,6 @@ export const verifyAccessToken = (token: string): AccessClaims => {
   const id = Number(decoded.id);
   if (!Number.isInteger(id) || id <= 0) throw new Error('Token thiếu định danh.');
   return { id, iat: typeof decoded.iat === 'number' ? decoded.iat : undefined };
-};
-
-// ─── SUPABASE JWKS FALLBACK ───────────────────────────────────────────────────
-type CachedJwks = { fetchedAt: number; keys: Map<string, JsonWebKey> };
-let jwksCache: CachedJwks | null = null;
-const JWKS_TTL_MS = 10 * 60 * 1000;
-
-const fetchJwksKeys = async (jwksUrl: string, force = false): Promise<Map<string, JsonWebKey>> => {
-  if (!force && jwksCache && Date.now() - jwksCache.fetchedAt < JWKS_TTL_MS) {
-    return jwksCache.keys;
-  }
-  const res = await fetch(jwksUrl);
-  if (!res.ok) throw new Error(`Không tải được JWKS (${res.status})`);
-  const body = (await res.json()) as { keys?: Array<JsonWebKey & { kid?: string }> };
-  const keys = new Map<string, JsonWebKey>();
-  for (const k of body.keys ?? []) {
-    if (k.kid) keys.set(k.kid, k);
-  }
-  jwksCache = { fetchedAt: Date.now(), keys };
-  return keys;
-};
-
-/**
- * Xác thực JWT do Supabase Auth phát hành thông qua SUPABASE_JWKS_URL (RS256/ES256)
- * hoặc SUPABASE_JWT_SECRET (HS256), sau đó ánh xạ email về user trong bảng `users`.
- */
-export const verifyAccessOrSupabaseToken = async (token: string): Promise<AccessClaims> => {
-  try {
-    return verifyAccessToken(token);
-  } catch {
-    // Thử xác thực như Supabase Auth JWT nếu có cấu hình JWKS hoặc SUPABASE_JWT_SECRET
-  }
-
-  let payload: jwt.JwtPayload | null = null;
-  const header = jwt.decode(token, { complete: true })?.header;
-  const jwksUrl = process.env.SUPABASE_JWKS_URL?.trim();
-
-  if (jwksUrl && header?.kid) {
-    let keys = await fetchJwksKeys(jwksUrl);
-    let jwk = keys.get(header.kid);
-    if (!jwk) {
-      keys = await fetchJwksKeys(jwksUrl, true);
-      jwk = keys.get(header.kid);
-    }
-    if (jwk) {
-      const publicKey = createPublicKey({ key: jwk, format: 'jwk' });
-      payload = jwt.verify(token, publicKey) as jwt.JwtPayload;
-    }
-  } else if (process.env.SUPABASE_JWT_SECRET?.trim()) {
-    payload = jwt.verify(token, process.env.SUPABASE_JWT_SECRET.trim()) as jwt.JwtPayload;
-  }
-
-  if (!payload || typeof payload.email !== 'string') {
-    throw new Error('Token không hợp lệ hoặc đã hết hạn.');
-  }
-
-  const user = await prisma.user.findUnique({
-    where:  { email: payload.email.toLowerCase() },
-    select: { id: true },
-  });
-  if (!user) throw new Error('Tài khoản không tồn tại trong hệ thống.');
-
-  return { id: user.id, iat: typeof payload.iat === 'number' ? payload.iat : undefined };
 };
 
 // ─── COOKIE ───────────────────────────────────────────────────────────────────

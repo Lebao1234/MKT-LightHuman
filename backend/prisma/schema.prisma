@@ -55,6 +55,7 @@ model User {
   adminToolChecks    AdminTool[]
   refreshSessions    RefreshSession[]
   notifications      Notification[]
+  teamReportShares   TeamReportShare[]
 
   @@index([approved])
   @@map("users")
@@ -719,4 +720,30 @@ model Notification {
   @@index([user_id, is_read, created_at(sort: Desc)])
   @@index([ref_type, ref_id])
   @@map("notifications")
+}
+
+// ─── QR BÁO CÁO TEAM ──────────────────────────────────────────────────────────
+// Admin tạo một mã QR cho MỘT NGÀY hoặc MỘT TUẦN. Ai quét mã sẽ nhận file DOCX
+// tổng quan việc của cả team trong kỳ đó (dữ liệu tính lúc quét, luôn mới nhất).
+// Mã mở được không cần đăng nhập nên: ngẫu nhiên 128 bit, thu hồi được.
+model TeamReportShare {
+  id         Int              @id @default(autoincrement())
+  token      String           @unique
+  period     TeamReportPeriod
+  // 0h giờ VN của ngày (DAY) hoặc của thứ Hai đầu tuần (WEEK)
+  start_date DateTime
+  created_by Int?
+  created_at DateTime         @default(now())
+  // Đã thu hồi: link trong QR trả 404
+  revoked_at DateTime?
+
+  creator User? @relation(fields: [created_by], references: [id], onDelete: SetNull)
+
+  @@index([created_at])
+  @@map("team_report_shares")
+}
+
+enum TeamReportPeriod {
+  DAY
+  WEEK
 }
