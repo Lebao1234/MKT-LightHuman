@@ -7,7 +7,6 @@ import helmet from 'helmet';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { createHash } from 'crypto';
 import apiRoute  from './routes/api';
-import * as taskShareController from './controllers/TaskShareController';
 import * as teamReportController from './controllers/TeamReportController';
 import authRoute from './routes/authRoute';
 import { connectAllDatabases, prisma } from './config/db';
@@ -189,7 +188,6 @@ const start = async () => {
   app.use('/api/auth', authRoute);
   app.use(UPLOAD_PATHS, uploadLimiter);
   // Route công khai phải gắn TRƯỚC router /api (router đó bắt buộc đăng nhập)
-  app.get('/api/public/task-week/:token', publicQrLimiter, asyncHandler(taskShareController.publicWeek));
   app.get('/api/public/team-report/:token', publicQrLimiter, asyncHandler(teamReportController.publicReport));
   app.use('/api', apiLimiter, apiRoute);
 

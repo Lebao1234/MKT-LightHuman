@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { Plus, List, UserCheck, Columns3, CalendarDays, BarChart3, QrCode } from 'lucide-react';
+import { Plus, List, UserCheck, Columns3, CalendarDays, BarChart3 } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
-import { pageTitle, primaryButton, toolbarButton } from '../../constants/ui';
+import { pageTitle, primaryButton } from '../../constants/ui';
 import { useTaskMutations } from '../../hooks/useTasks';
 import { notify } from '../../lib/notify';
 import type { Task } from '../../types/task';
 import { TaskFormModal } from './TaskFormModal';
-import { TaskShareModal } from './TaskShareModal';
 
 /* ==========================================================================
    KHUNG CHUNG CHO MỌI TRANG CÔNG VIỆC
@@ -44,7 +43,6 @@ interface Props {
 export const TasksShell: React.FC<Props> = ({ title, description, actions, children }) => {
   const [editing, setEditing] = useState<Partial<Task> | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [sharing, setSharing] = useState(false);
   const { createTask, updateTask } = useTaskMutations();
 
   const editor: TaskEditor = {
@@ -77,9 +75,6 @@ export const TasksShell: React.FC<Props> = ({ title, description, actions, child
           </div>
           <div className="flex items-center gap-2">
             {actions}
-            <button type="button" className={toolbarButton} onClick={() => setSharing(true)} title="Mã QR để người khác xem lịch tuần của bạn">
-              <QrCode className="h-3.5 w-3.5" /> QR lịch tuần
-            </button>
             <button type="button" className={primaryButton} onClick={() => editor.openCreate()}>
               <Plus className="h-3.5 w-3.5" strokeWidth={2.1} /> Thêm công việc
             </button>
@@ -111,7 +106,6 @@ export const TasksShell: React.FC<Props> = ({ title, description, actions, child
         {children(editor)}
       </div>
 
-      {sharing && <TaskShareModal onClose={() => setSharing(false)} />}
       {isFormOpen && (
         <TaskFormModal
           task={editing as Task | null}

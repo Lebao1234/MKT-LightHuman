@@ -208,7 +208,7 @@ function App() {
             <Route path="/notifications" element={<Navigate to="/" replace />} />
 
             {/* Mỗi tab Cài đặt một đường dẫn; trang tự đọc tab từ URL */}
-            {['/settings', '/settings/security', '/settings/appearance', '/settings/notifications', '/settings/users', '/settings/users/:id', '/settings/team-reports'].map((path) => (
+            {['/settings', '/settings/security', '/settings/appearance', '/settings/notifications', '/settings/team-reports'].map((path) => (
               <Route key={path} path={path} element={
                 <PrivateRoute allowedRoles={ALL_ROLES}>
                   <SettingsPage />

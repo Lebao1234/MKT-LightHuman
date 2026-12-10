@@ -3,7 +3,6 @@ import * as notificationController from '../controllers/NotificationController';
 import * as noteImageController from '../controllers/NoteImageController';
 import * as userController from '../controllers/UserController';
 import * as taskController from '../controllers/TaskController';
-import * as taskShareController from '../controllers/TaskShareController';
 import * as teamReportController from '../controllers/TeamReportController';
 import { createTeamReportSchema, previewTeamReportQuerySchema } from '../schemas/teamReport';
 import * as assetController from '../controllers/AssetController';
@@ -23,7 +22,6 @@ import {
   createTaskSchema,
   updateTaskSchema,
   listTasksQuerySchema,
-  taskShareDocxQuerySchema,
 } from '../schemas/task';
 import { changeRoleSchema, createUserSchema, resetPasswordSchema, updatePermissionsSchema, updateUserSchema } from '../schemas/auth';
 import {
@@ -87,10 +85,6 @@ router.get('/team-reports', authorizeRoles(['admin']), h(teamReportController.li
 router.get('/team-reports/preview', authorizeRoles(['admin']), validate({ query: previewTeamReportQuerySchema }), h(teamReportController.preview));
 router.post('/team-reports', authorizeRoles(['admin']), validate({ body: createTeamReportSchema }), h(teamReportController.create));
 router.delete('/team-reports/:id', authorizeRoles(['admin']), h(teamReportController.revoke));
-// QR lịch công việc tuần của mọi tài khoản — đặt TRƯỚC /users/:id
-router.get('/users/task-share', authorizeRoles(['admin']), h(taskShareController.listAll));
-router.get('/users/:id/task-share', authorizeRoles(['admin']), validate({ query: taskShareDocxQuerySchema }), h(taskShareController.detailFor));
-router.post('/users/:id/task-share', authorizeRoles(['admin']), h(taskShareController.rotateFor));
 router.get('/users/:id', userController.getUserById);
 router.put('/users/:id', validate({ body: updateUserSchema }), userController.updateUser);
 router.post('/users/:id/avatar', upload.single('avatar'), userController.uploadAvatar);
@@ -178,9 +172,6 @@ router.delete('/support-requests/:id', requirePermission('media.manage'), h(supp
 // Quyền xem/sửa/xoá việc kiểm tra trong controller: người thường theo owner/assignee/cộng tác,
 // ai có quyền tasks.team (admin, leader) thì thao tác được việc của cả team.
 router.get('/tasks/summary', taskController.Summary);
-// QR "Lịch công việc tuần" — đăng ký TRƯỚC /tasks/:id để "share" không bị hiểu là id
-router.get('/tasks/share', requirePermission('tasks.view', 'tasks.team'), h(taskShareController.getMine));
-router.post('/tasks/share', requirePermission('tasks.view', 'tasks.team'), h(taskShareController.rotate));
 router.get('/tasks', requirePermission('tasks.view', 'tasks.team'), validate({ query: listTasksQuerySchema }), taskController.GetAll);
 router.post('/tasks', requirePermission('tasks.view', 'tasks.team'), validate({ body: createTaskSchema }), taskController.Create);
 router.put('/tasks/:id', requirePermission('tasks.view', 'tasks.team'), validate({ body: updateTaskSchema }), taskController.Update);

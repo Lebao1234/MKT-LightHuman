@@ -5,5 +5,4 @@ export * from './NotificationsTab';
 export * from './ProfileTab';
 export * from './SecurityTab';
 
-export * from './UsersQrTab';
 export * from './TeamReportsTab';

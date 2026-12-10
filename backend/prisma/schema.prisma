@@ -37,7 +37,6 @@ model User {
   // file DOCX việc trong tuần của người này mà không cần đăng nhập — nên mã
   // dài, ngẫu nhiên (uuid v4 bỏ gạch, 32 ký tự). DB tự sinh khi tạo user, nên
   // mọi tài khoản có QR ngay từ đầu; người dùng tạo lại được để QR cũ hết hiệu lực.
-  task_share_token String? @unique @default(dbgenerated("replace((gen_random_uuid())::text, '-'::text, ''::text)"))
 
   channels           Channel[]
   campaigns          Campaign[]

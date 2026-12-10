@@ -5,7 +5,7 @@ import { prisma } from '../config/db';
 import { AuthRequest } from '../middlewares/auth';
 import { badRequest, notFound } from '../helpers/http';
 import { DAY_MS, vnMidnight, vnParts, vnWeekStart } from '../helpers/vnTime';
-import { brandedQrDataUrl, brandedQrPng } from '../helpers/brandedQr';
+import { brandedQrDataUrl } from '../helpers/brandedQr';
 import { buildTeamReportDocx, type TeamMember, type TeamTask } from '../helpers/teamReportDoc';
 import type { CreateTeamReportInput } from '../schemas/teamReport';
 
@@ -225,7 +225,7 @@ export const publicReport = async (req: Request, res: Response) => {
   if (!share || share.revoked_at) return invalidPage(res);
 
   const data = await loadReport(share.period, share.start_date);
-  const buffer = await buildTeamReportDocx({ period: share.period, qrPng: await brandedQrPng(reportUrl(req, token)), ...data });
+  const buffer = await buildTeamReportDocx({ period: share.period, ...data });
 
   const ymd = new Date(share.start_date.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
   const label = share.period === 'DAY' ? `ngay-${ymd}` : `tuan-${ymd}`;

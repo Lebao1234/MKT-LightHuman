@@ -18,12 +18,11 @@ import {
   NotificationsTab,
   ProfileTab,
   SecurityTab,
-  UsersQrTab,
   TeamReportsTab,
 } from '../../components/Settings';
 import { isAdminRole } from '../../constants/roles';
 
-type TabKey = 'profile' | 'account' | 'appearance' | 'notifications' | 'users' | 'team-reports';
+type TabKey = 'profile' | 'account' | 'appearance' | 'notifications' | 'team-reports';
 
 // Mỗi tab có đường dẫn riêng để mục "Bảo mật & Tài khoản" ở sidebar (và link
 // chia sẻ) mở thẳng đúng tab, thay vì luôn rơi về tab Hồ sơ.
@@ -32,10 +31,8 @@ const TABS: { id: TabKey; label: string; path: string; adminOnly?: boolean }[] =
   { id: 'account', label: 'Bảo mật', path: '/settings/security' },
   { id: 'appearance', label: 'Giao diện', path: '/settings/appearance' },
   { id: 'notifications', label: 'Thông báo', path: '/settings/notifications' },
-  // Bảng người dùng + QR lịch tuần — chỉ admin
-  { id: 'users', label: 'Người dùng', path: '/settings/users', adminOnly: true },
   // Admin tạo QR báo cáo công việc cả team theo ngày / tuần
-  { id: 'team-reports', label: 'QR báo cáo team', path: '/settings/team-reports', adminOnly: true },
+  { id: 'team-reports', label: 'QR báo cáo', path: '/settings/team-reports', adminOnly: true },
 ];
 
 const tabFromPath = (pathname: string): TabKey =>
@@ -67,7 +64,7 @@ export const SettingsPage: React.FC = () => {
   const navigate = useNavigate();
   const isAdmin = isAdminRole(user?.role);
   const visibleTabs = TABS.filter((t) => !t.adminOnly || isAdmin);
-  // Người không phải admin gõ thẳng /settings/users thì về tab Hồ sơ
+  // Người không phải admin gõ thẳng /settings/team-reports thì về tab Hồ sơ
   const requested = tabFromPath(location.pathname);
   const activeTab: TabKey = visibleTabs.some((t) => t.id === requested) ? requested : 'profile';
   const setActiveTab = (id: TabKey) => navigate(TABS.find((t) => t.id === id)!.path);
@@ -147,9 +144,7 @@ export const SettingsPage: React.FC = () => {
           })}
         </div>
 
-        {activeTab === 'users' ? (
-          <div className="pt-1"><UsersQrTab /></div>
-        ) : activeTab === 'team-reports' ? (
+        {activeTab === 'team-reports' ? (
           <div className="pt-1"><TeamReportsTab /></div>
         ) : (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] gap-4 items-start pt-1">
