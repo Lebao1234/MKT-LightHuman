@@ -68,7 +68,21 @@ app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 // (nhiều instance không nhân hạn mức lên), không có thì đếm trong bộ nhớ.
 // Ai đang gọi: id người dùng đã xác minh chữ ký; chưa đăng nhập thì theo IP.
 
-const ipKey = (req: Request) => ipKeyGenerator(req.ip ?? '');
+/**
+ * IP người dùng cho rate limit. Các API phiên đăng nhập (/api/auth, đổi mật khẩu)
+ * được frontend gọi qua proxy của Vercel (frontend/vercel.json) để cookie là
+ * cookie cùng domain; khi đó req.ip là IP của Vercel — dùng chung cho mọi người,
+ * một kẻ dò mật khẩu sẽ khoá đăng nhập của cả team. Vercel ghi đè header
+ * x-vercel-forwarded-for bằng IP thật của người dùng nên lấy từ đó.
+ * Gọi thẳng backend thì header này giả được, nhưng chỉ né được giới hạn theo IP;
+ * giới hạn theo tài khoản (loginAccountLimiter) và việc admin duyệt tài khoản vẫn còn.
+ */
+const clientIp = (req: Request): string => {
+  const viaVercel = req.headers['x-vercel-forwarded-for'];
+  const first = (Array.isArray(viaVercel) ? viaVercel[0] : viaVercel)?.split(',')[0]?.trim();
+  return first && /^[0-9a-fA-F:.]{3,45}$/.test(first) ? first : req.ip ?? '';
+};
+const ipKey = (req: Request) => ipKeyGenerator(clientIp(req));
 
 /** Khoá theo người dùng thật. Bản cũ băm nguyên chuỗi token làm khoá, nên chỉ
  *  cần gửi token rác khác nhau là mỗi request một "người" mới — vượt giới hạn

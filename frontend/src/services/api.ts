@@ -21,6 +21,18 @@ const API_URL =
     : import.meta.env.VITE_DEV_API_URL || import.meta.env.VITE_API_URL) ||
   'http://localhost:5000/api';
 
+/**
+ * Các API đọc/ghi cookie phiên (đăng nhập, làm mới, đăng xuất, đổi mật khẩu) phải
+ * đi qua CÙNG domain với trang. Frontend (vercel.app) và API (onrender.com) khác
+ * domain thì cookie bị coi là cookie bên thứ ba — Safari/iPhone, Chrome ẩn danh…
+ * chặn, nên đóng trình duyệt mở lại là mất đăng nhập. Trên production chúng đi
+ * qua `/api` của chính trang, Vercel chuyển tiếp sang backend (vercel.json).
+ * Các API còn lại vẫn gọi thẳng backend bằng access token, không cần cookie.
+ */
+const AUTH_URL =
+  import.meta.env.VITE_AUTH_URL || (import.meta.env.PROD ? '/api' : API_URL);
+const usesSessionCookie = (url = '') => url.startsWith('/auth/') || /^\/users\/\d+\/reset-password/.test(url);
+
 // Header bắt buộc cho /auth/refresh và /auth/logout (chống CSRF, xem middlewares/csrf.ts)
 const COMMON_HEADERS = { 'X-Requested-With': 'XMLHttpRequest' };
 
@@ -66,7 +78,7 @@ const callRefresh = async (): Promise<SessionPayload | null> => {
   // Dùng axios thuần (không qua interceptor của `api`) để không tự gọi lại chính mình
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const res = await axios.post<SessionPayload>(`${API_URL}/auth/refresh`, null, {
+      const res = await axios.post<SessionPayload>(`${AUTH_URL}/auth/refresh`, null, {
         withCredentials: true,
         headers: COMMON_HEADERS,
       });
@@ -110,7 +122,7 @@ export const refreshSession = (): Promise<SessionPayload | null> => {
 export const logoutSession = async () => {
   setSessionHint(false);
   try {
-    await axios.post(`${API_URL}/auth/logout`, null, { withCredentials: true, headers: COMMON_HEADERS });
+    await axios.post(`${AUTH_URL}/auth/logout`, null, { withCredentials: true, headers: COMMON_HEADERS });
   } catch {
     /* vẫn xoá phiên phía trình duyệt */
   } finally {
@@ -122,6 +134,7 @@ export const logoutSession = async () => {
 
 api.interceptors.request.use((config) => {
   if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
+  if (usesSessionCookie(config.url)) config.baseURL = AUTH_URL;
   return config;
 });
 
