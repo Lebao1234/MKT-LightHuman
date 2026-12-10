@@ -37,3 +37,21 @@ export const formatDateTime = (dateString: string | undefined | null): string =>
   if (!dateString) return '-';
   return new Date(dateString).toLocaleString('vi-VN');
 };
+
+// ─── Định dạng số liệu ───────────────────────────────────────────────────────
+
+/** 12.345 · 1,2 Tr · 3,4 Tỷ — đủ ngắn để nằm trong ô bảng hẹp. */
+export const formatCompactNumber = (value: number | null | undefined): string => {
+  if (value === null || value === undefined) return '—';
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000_000) return `${(value / 1_000_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} Tỷ`;
+  if (abs >= 1_000_000) return `${(value / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} Tr`;
+  if (abs >= 10_000) return `${(value / 1_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} N`;
+  return value.toLocaleString('vi-VN');
+};
+
+export const formatNumber = (value: number | null | undefined): string =>
+  value === null || value === undefined ? '—' : value.toLocaleString('vi-VN');
+
+export const engagementOf = (m: { likes?: number | null; comments?: number | null; shares?: number | null } | null | undefined) =>
+  m ? (m.likes ?? 0) + (m.comments ?? 0) + (m.shares ?? 0) : null;

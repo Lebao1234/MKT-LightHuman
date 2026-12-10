@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, CalendarCheck, ExternalLink, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeft, CalendarCheck, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
 import { Panel } from '../../components/reports/Panel';
 import { PostFormModal } from '../../components/Media/PostFormModal';
@@ -9,18 +9,19 @@ import { AssigneesPanel, MetricEntryForm } from '../../components/Media/PostPane
 import { BarTrend } from '../../components/Media/BarTrend';
 import { EmptyState, engagementOf, formatNumber, Modal } from '../../components/Media/MediaUi';
 import { StatusBadge } from '../../components/common/StatusBadge';
-import { iconButton, primaryButton, toolbarButton } from '../../components/common/ui';
+import { iconButton, primaryButton, toolbarButton } from '../../constants/ui';
 import { confirmDialog, notify } from '../../lib/notify';
 import { useDeletePost, useDeletePostMetric, usePost, usePostMetrics } from '../../hooks/useMedia';
 import { useTasks } from '../../hooks/useTasks';
-import { formatDate, formatDateTime } from '../../utils/datetime';
+import { formatDateTime } from '../../utils/datetime';
 import { PLATFORM_LABEL, POST_STATUS_COLOR, POST_STATUS_LABEL, POST_TYPE_LABEL } from '../../types/media';
 import { TASK_STATUS_LABEL } from '../../types/task';
 
+/** Một dòng "nhãn — giá trị" trong khối Chi tiết ở cột phải. */
 const Info: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
-  <div className="flex flex-col gap-0.5">
-    <span className="text-xs text-fg-subtle">{label}</span>
-    <span className="text-sm text-fg">{children}</span>
+  <div className="flex items-baseline justify-between gap-4 py-2">
+    <dt className="shrink-0 text-xs text-fg-subtle">{label}</dt>
+    <dd className="min-w-0 truncate text-right text-sm text-fg">{children}</dd>
   </div>
 );
 
@@ -87,14 +88,15 @@ const PostDetailPage: React.FC = () => {
             <ArrowLeft className="h-4 w-4" />
           </button>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-fg-subtle">
-              <span>{POST_TYPE_LABEL[post.type]}</span>
+            <h1 className="text-title font-semibold leading-snug text-fg">{post.title}</h1>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-subtle">
               <StatusBadge label={POST_STATUS_LABEL[post.status]} color={POST_STATUS_COLOR[post.status]} />
+              <span>{POST_TYPE_LABEL[post.type]}</span>
+              {post.channel && <span>{post.channel.name} ({PLATFORM_LABEL[post.channel.platform]})</span>}
               {post.tags.map((t) => (
                 <Link key={t.id} to={`/media/posts?tag=${encodeURIComponent(t.name)}`} className="hover:text-fg">#{t.name}</Link>
               ))}
             </div>
-            <h1 className="mt-1.5 text-title font-semibold text-fg">{post.title}</h1>
           </div>
           <div className="flex gap-2">
             {post.url && (
@@ -115,14 +117,19 @@ const PostDetailPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
           <div className="flex min-w-0 flex-col gap-5">
             {/* Số liệu */}
             <Panel
               title="Hiệu quả"
-              subtitle={latest ? `Cập nhật ${formatDateTime(latest.captured_at)}` : 'Chưa có số liệu'}
-              actions={post.can_edit ? <button type="button" className={primaryButton} onClick={() => setAddingMetric(true)}>Nhập số liệu</button> : null}
+              subtitle={latest ? `Lần ghi gần nhất: ${formatDateTime(latest.captured_at)}` : undefined}
+              actions={post.can_edit ? <button type="button" className={primaryButton} onClick={() => setAddingMetric(true)}><Plus className="h-3.5 w-3.5" /> Nhập số liệu</button> : null}
             >
+              {!latest ? (
+                <p className="py-4 text-center text-sm text-fg-subtle">
+                  Chưa có số liệu.{post.can_edit && ' Bấm "Nhập số liệu" sau khi bài đã đăng.'}
+                </p>
+              ) : (
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                 {[
                   ['Lượt xem', latest?.views],
@@ -136,10 +143,11 @@ const PostDetailPage: React.FC = () => {
                   </div>
                 ))}
               </div>
+              )}
               {metrics.length > 1 && (
                 <div className="mt-5 border-t border-divider pt-4">
                   <p className="mb-2 text-xs font-medium text-fg-subtle">Lượt xem qua các lần ghi nhận</p>
-                  <BarTrend points={points} height={200} />
+                  <BarTrend points={points} height={160} />
                 </div>
               )}
               {metrics.length > 0 && (
@@ -193,42 +201,39 @@ const PostDetailPage: React.FC = () => {
               )}
             </Panel>
 
-            {/* Thông tin */}
-            <Panel title="Thông tin">
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-                <Info label="Kênh">{post.channel ? `${post.channel.name} · ${PLATFORM_LABEL[post.channel.platform]}` : '—'}</Info>
-                <Info label="Chiến dịch">
-                  {post.campaign ? <Link to={`/media/campaigns?id=${post.campaign.id}`} className="hover:text-brand-text">{post.campaign.name}</Link> : '—'}
-                </Info>
-                <Info label="Phụ trách">{post.owner?.name ?? '—'}</Info>
-                <Info label="Lịch đăng">{post.scheduled_at ? formatDateTime(post.scheduled_at) : '—'}</Info>
-                <Info label="Đã đăng">{post.published_at ? formatDateTime(post.published_at) : '—'}</Info>
-                <Info label="Tạo lúc">{formatDate(post.created_at)}</Info>
-              </div>
-              {post.content && (
-                <div className="mt-4 border-t border-divider pt-4">
-                  <span className="text-xs text-fg-subtle">Nội dung / kịch bản</span>
-                  <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-fg-body">{post.content}</p>
-                </div>
-              )}
-            </Panel>
+            {post.content && (
+              <Panel title="Nội dung / kịch bản">
+                <p className="max-w-[72ch] whitespace-pre-wrap text-sm leading-relaxed text-fg-body">{post.content}</p>
+              </Panel>
+            )}
 
             <NoteTimeline target={{ post_id: post.id }} />
           </div>
 
-          <div className="flex min-w-0 flex-col gap-5">
+          <aside className="flex min-w-0 flex-col gap-5 xl:sticky xl:top-0">
             {post.thumbnail_url && (
-              <img src={post.thumbnail_url} alt="" className="w-full rounded-card border border-line object-cover" />
+              <img src={post.thumbnail_url} alt="" className="aspect-video w-full rounded-card border border-line object-cover" />
             )}
+
+            <Panel title="Chi tiết" bodyClassName="px-4 py-1">
+              <dl className="flex flex-col divide-y divide-divider">
+                <Info label="Kênh">{post.channel ? post.channel.name : '—'}</Info>
+                <Info label="Chiến dịch">
+                  {post.campaign ? <Link to={`/media/campaigns?id=${post.campaign.id}`} className="hover:text-brand-text hover:underline">{post.campaign.name}</Link> : '—'}
+                </Info>
+                <Info label="Lịch đăng">{post.scheduled_at ? formatDateTime(post.scheduled_at) : '—'}</Info>
+                <Info label="Đã đăng">{post.published_at ? formatDateTime(post.published_at) : 'Chưa đăng'}</Info>
+              </dl>
+            </Panel>
+
             <AssigneesPanel post={post} />
-            <Panel
-              title="Việc của tôi với bài này"
-              subtitle="Công việc là danh sách cá nhân: mỗi người chỉ thấy việc của mình."
-              actions={<Link to="/tasks" className={toolbarButton}><CalendarCheck className="h-3.5 w-3.5" /> Mở công việc</Link>}
-            >
-              {myTasks.length === 0 ? (
-                <p className="text-xs text-fg-faint">Chưa có việc nào gắn với bài này.</p>
-              ) : (
+
+            {myTasks.length > 0 && (
+              <Panel
+                title="Việc của tôi với bài này"
+                actions={<Link to="/tasks" className="inline-flex items-center gap-1 text-xs text-fg-subtle hover:text-fg"><CalendarCheck className="h-3.5 w-3.5" /> Công việc</Link>}
+                bodyClassName="px-4 py-1"
+              >
                 <ul className="flex flex-col divide-y divide-divider">
                   {myTasks.map((t) => (
                     <li key={t.id} className="flex items-center justify-between gap-2 py-2 text-sm">
@@ -237,9 +242,9 @@ const PostDetailPage: React.FC = () => {
                     </li>
                   ))}
                 </ul>
-              )}
-            </Panel>
-          </div>
+              </Panel>
+            )}
+          </aside>
         </div>
       </div>
 

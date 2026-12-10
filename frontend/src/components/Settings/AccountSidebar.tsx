@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { roleLabel } from '../../constants/roles';
 import { Monitor } from 'lucide-react';
 import { Toggle } from '../common/Toggle';
@@ -6,7 +6,7 @@ import {
   NOTIFICATION_PREFERENCES,
   type NotificationPreferenceKey,
   type NotificationPreferences,
-} from './notificationPreferences';
+} from '../../lib/notificationPreferences';
 
 interface AccountSidebarProps {
   role?: string;

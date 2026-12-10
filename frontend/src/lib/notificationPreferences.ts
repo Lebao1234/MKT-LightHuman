@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-export type NotificationPreferenceKey = 'mention' | 'internalChat' | 'appointment';
+export type NotificationPreferenceKey = 'mention' | 'appointment';
 
 export type NotificationPreferences = Record<NotificationPreferenceKey, boolean>;
 
@@ -15,7 +15,7 @@ interface PreferenceDefinition {
 }
 
 /**
- * Ba tuỳ chọn thông báo, khai báo một lần.
+ * Các tuỳ chọn thông báo, khai báo một lần.
  *
  * Trước đây mỗi tuỳ chọn được vẽ tay hai lần — một lần trong tab, một lần trong
  * thẻ tóm tắt bên phải — nên nhãn và mô tả đã bắt đầu lệch nhau giữa hai chỗ.
@@ -30,13 +30,6 @@ export const NOTIFICATION_PREFERENCES: PreferenceDefinition[] = [
     shortDescription: 'Ai đó gõ @ tên bạn trong ghi chú',
   },
   {
-    key: 'internalChat',
-    label: 'Tin nhắn nội bộ & Diễn đàn',
-    description: 'Thông báo tin nhắn riêng và thảo luận nhóm',
-    shortLabel: 'Tin nhắn nội bộ',
-    shortDescription: 'Tin nhắn riêng và diễn đàn nhóm',
-  },
-  {
     key: 'appointment',
     label: 'Nhắc lịch & công việc',
     description: 'Thông báo trước giờ bắt đầu cuộc họp hoặc công việc đã hẹn',
@@ -47,12 +40,11 @@ export const NOTIFICATION_PREFERENCES: PreferenceDefinition[] = [
 
 const DEFAULT_PREFERENCES: NotificationPreferences = {
   mention: true,
-  internalChat: true,
   appointment: false,
 };
 
 /**
- * Trạng thái ba công tắc thông báo.
+ * Trạng thái các công tắc thông báo.
  *
  * LƯU Ý: hiện chỉ là trạng thái trong bộ nhớ của phiên làm việc. Backend chưa có
  * endpoint lưu tuỳ chọn thông báo, nên bật/tắt ở đây chưa tác động tới việc hệ

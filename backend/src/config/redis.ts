@@ -6,13 +6,14 @@ import { createClient, type RedisClientType } from 'redis';
  * Ba cơ chế trong hệ thống này đều giữ trạng thái trong bộ nhớ của một tiến
  * trình Node duy nhất:
  *
- *   1. `userSocketMap` trong socketManager — bản đồ ai đang mở socket nào.
+ *   1. Các room `user:{id}` của Socket.io trong socketManager — ai đang mở
+ *      kết nối nhận thông báo ở instance nào.
  *   2. Bộ đếm nhắc lịch trong jobs/taskReminder.
  *   3. Bộ đệm trạng thái tài khoản trong helpers/userStatusCache.
  *
  * Chừng nào còn chạy MỘT instance thì cả ba đều đúng. Nhưng khi nâng lên nhiều
  * instance — điều xảy ra ngay lần đầu bật tự động co giãn trên Render — chúng
- * hỏng theo ba kiểu khác nhau: tin nhắn riêng không tới được người đang kết nối
+ * hỏng theo ba kiểu khác nhau: thông báo realtime không tới được người đang kết nối
  * vào instance khác, mỗi cuộc họp bị nhắc nhiều lần, và mỗi instance giữ một
  * bản đệm quyền riêng.
  *

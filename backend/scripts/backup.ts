@@ -19,13 +19,11 @@ const getTimestamp = () => {
 async function runBackup() {
   const timestamp = getTimestamp();
   const rootDir = path.resolve(__dirname, '../../');
-  const backupBaseDir = path.join(rootDir, 'backups');
+  const backupBaseDir = path.join(rootDir, '.backups');
   const backupDir = path.join(backupBaseDir, `backup_${timestamp}`);
   const pgDir = path.join(backupDir, 'postgres');
-  const mongoDir = path.join(backupDir, 'mongodb');
 
   fs.mkdirSync(pgDir, { recursive: true });
-  fs.mkdirSync(mongoDir, { recursive: true });
 
   console.log('====================================================');
   console.log(`  BẮT ĐẦU BACKUP TOÀN BỘ DỮ LIỆU (${timestamp})`);
@@ -35,8 +33,8 @@ async function runBackup() {
   const summary: Record<string, any> = {
     createdAt: new Date().toISOString(),
     backupDir,
+    excludedTables: ['refresh_sessions'],
     postgres: {},
-    mongodb: {},
     totalRecords: 0,
   };
 
@@ -44,13 +42,13 @@ async function runBackup() {
     metadata: {
       createdAt: new Date().toISOString(),
       timestamp,
+      excludedTables: ['refresh_sessions'],
     },
     postgres: {},
-    mongodb: {},
   };
 
   // 1. BACKUP POSTGRESQL (Prisma)
-  console.log('\n[1/2] Đang sao lưu PostgreSQL (Prisma)...');
+  console.log('\n[1/1] Đang sao lưu PostgreSQL (Prisma)...');
   try {
     await prisma.$connect();
 
@@ -60,6 +58,7 @@ async function runBackup() {
       { name: 'channel_metrics', fetch: () => prisma.channelMetric.findMany() },
       { name: 'campaigns', fetch: () => prisma.campaign.findMany() },
       { name: 'posts', fetch: () => prisma.post.findMany() },
+      { name: 'post_channels', fetch: () => prisma.postChannel.findMany() },
       { name: 'post_assignees', fetch: () => prisma.postAssignee.findMany() },
       { name: 'post_metrics', fetch: () => prisma.postMetric.findMany() },
       { name: 'tags', fetch: () => prisma.tag.findMany() },
@@ -68,8 +67,13 @@ async function runBackup() {
       { name: 'exchanges', fetch: () => prisma.exchange.findMany() },
       { name: 'note_mentions', fetch: () => prisma.noteMention.findMany() },
       { name: 'tasks', fetch: () => prisma.task.findMany() },
+      { name: 'task_collaborators', fetch: () => prisma.taskCollaborator.findMany() },
       { name: 'assets', fetch: () => prisma.asset.findMany() },
       { name: 'asset_usages', fetch: () => prisma.assetUsage.findMany() },
+      { name: 'kpis', fetch: () => prisma.kpi.findMany() },
+      { name: 'admin_tools', fetch: () => prisma.adminTool.findMany() },
+      { name: 'support_requests', fetch: () => prisma.supportRequest.findMany() },
+      { name: 'notifications', fetch: () => prisma.notification.findMany() },
     ];
 
     for (const t of pgTasks) {
@@ -102,9 +106,6 @@ async function runBackup() {
     console.error('Lỗi kết nối PostgreSQL:', err);
     summary.postgres.connectionError = err.message;
   }
-
-  // MongoDB đã được loại bỏ khỏi hệ thống; chỉ sao lưu PostgreSQL.
-  summary.mongodb.status = 'REMOVED';
 
   // Lưu file tổng hợp
   fs.writeFileSync(path.join(backupDir, 'full_database_backup.json'), JSON.stringify(consolidated, jsonReplacer, 2), 'utf-8');

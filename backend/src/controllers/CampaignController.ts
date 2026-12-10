@@ -10,6 +10,8 @@ import { badRequest, forbidden, HttpError, notFound } from '../helpers/http';
 import { assertCanEditCampaign, isManager, isManagerOrOwner } from '../helpers/permissions';
 import { USER_SUMMARY_SELECT } from '../helpers/userSelect';
 import type { CreateCampaignInput, ListCampaignsQuery, UpdateCampaignInput } from '../schemas/media';
+import type { BulkIdsInput } from '../schemas/common';
+import { runBulkDelete } from '../helpers/bulk';
 
 const campaignInclude = {
   owner:  { select: USER_SUMMARY_SELECT },
@@ -184,8 +186,18 @@ export const update = async (req: AuthRequest, res: Response) => {
 // Xoá chiến dịch: bài đăng và việc giữ lại (campaign_id về null), ghi chú
 // timeline của chiến dịch xoá theo.
 export const remove = async (req: AuthRequest, res: Response) => {
-  const id = requireId(req.params.id);
-  await assertCanEditCampaign(req.user!, id);
+  await deleteCampaignById(req.user!, requireId(req.params.id));
+  res.status(204).send("Đã xóa chiến dịch");
+};
+
+// POST /campaigns/bulk-delete — từng chiến dịch vẫn đi qua kiểm tra quyền của xoá đơn.
+export const bulkRemove = async (req: AuthRequest, res: Response) => {
+  const { ids } = validBody<BulkIdsInput>(req);
+  res.json(await runBulkDelete(ids, (id) => deleteCampaignById(req.user!, id)));
+};
+
+const deleteCampaignById = async (user: NonNullable<AuthRequest['user']>, id: number) => {
+  await assertCanEditCampaign(user, id);
   await prisma.campaign.delete({ where: { id } });
 
   try {
@@ -193,6 +205,4 @@ export const remove = async (req: AuthRequest, res: Response) => {
   } catch (err) {
     console.error('Không dọn được thông báo của chiến dịch đã xoá:', err);
   }
-
-  res.json({ message: 'Đã xoá chiến dịch.' });
 };

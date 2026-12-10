@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { createHash } from 'crypto';
 import apiRoute  from './routes/api';
+import * as taskShareController from './controllers/TaskShareController';
 import authRoute from './routes/authRoute';
 import { connectAllDatabases, prisma } from './config/db';
 import { initSocket } from './sockets/socketManager';
@@ -14,9 +15,10 @@ import { startTaskReminderJob, stopTaskReminderJob } from './jobs/taskReminder';
 import { corsOriginHandler, allowedOrigins } from './config/cors';
 import { disconnectRedis } from './config/redis';
 import { uploadErrorResponse } from './middlewares/upload';
-import { HttpError, prismaErrorResponse } from './helpers/http';
+import { asyncHandler, HttpError, prismaErrorResponse } from './helpers/http';
 import { HybridRateLimitStore } from './helpers/rateLimitStore';
 import { getJwtSecret, verifyAccessToken } from './helpers/session';
+import { setupSwagger } from './config/swagger';
 
 dotenv.config();
 
@@ -152,6 +154,15 @@ const uploadLimiter = limiter('upload', {
   skip: (req) => req.method !== 'POST',
   message: { error: 'Bạn tải tệp lên quá nhiều trong thời gian ngắn. Vui lòng đợi vài phút.' },
 });
+// Link công khai trong QR "Lịch công việc tuần": không đăng nhập nên khoá theo
+// IP. 60 lần / 10 phút thừa cho người quét thật, đủ chặn dò mã hàng loạt.
+const publicQrLimiter = limiter('public-qr', {
+  windowMs: 10 * 60 * 1000,
+  limit: 60,
+  keyGenerator: ipKey,
+  message: { error: 'Quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.' },
+});
+
 const UPLOAD_PATHS = [
   '/api/assets/upload',
   '/api/note-images',
@@ -176,7 +187,12 @@ const start = async () => {
   app.use('/api/auth/register', registerLimiter);
   app.use('/api/auth', authRoute);
   app.use(UPLOAD_PATHS, uploadLimiter);
+  // Route công khai phải gắn TRƯỚC router /api (router đó bắt buộc đăng nhập)
+  app.get('/api/public/task-week/:token', publicQrLimiter, asyncHandler(taskShareController.publicWeek));
   app.use('/api', apiLimiter, apiRoute);
+
+  // Swagger API Documentation
+  setupSwagger(app);
 
   // Health check
   app.get('/', (req, res) => {

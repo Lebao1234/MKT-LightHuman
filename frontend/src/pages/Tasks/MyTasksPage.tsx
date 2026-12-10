@@ -4,7 +4,7 @@ import { useTasks } from '../../hooks/useTasks';
 import type { Task } from '../../types/task';
 import { addDays, endOfDay, isOverdue, startOfDay } from '../../utils/datetime';
 import { TasksShell } from './TasksShell';
-import { TaskRow } from './TaskRow';
+import { TaskTable } from './TaskRow';
 
 /* ==========================================================================
    VIỆC CỦA TÔI — /tasks/my-tasks
@@ -90,13 +90,11 @@ export const MyTasksPage: React.FC = () => {
                   <span className="tnum rounded-chip bg-raised px-1.5 text-2xs font-medium text-fg-subtle">{groups[key].length}</span>
                   <span className="hidden text-xs text-fg-faint sm:inline">· {hint}</span>
                 </header>
-                <div className="overflow-hidden rounded-card border border-line bg-surface">
-                  {groups[key].length === 0 ? (
-                    <div className="px-4 py-5 text-xs text-fg-faint">Không có việc nào cho hôm nay.</div>
-                  ) : (
-                    groups[key].map((t, i) => <TaskRow key={t.id} task={t} onOpen={openEdit} striped={i % 2 === 1} />)
-                  )}
-                </div>
+                {groups[key].length === 0 ? (
+                  <div className="rounded-card border border-line bg-surface px-4 py-5 text-xs text-fg-faint">Không có việc nào cho hôm nay.</div>
+                ) : (
+                  <TaskTable tasks={groups[key]} onOpen={openEdit} />
+                )}
               </section>
             ))}
             {loading && <div className="skeleton h-32" />}

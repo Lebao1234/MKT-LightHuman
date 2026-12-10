@@ -113,7 +113,7 @@ export const listTasksQuerySchema = z.object({
   from:        z.string().optional(),
   to:          z.string().optional(),
   // Lối tắt cho khối "Hôm nay" và danh sách việc quá hạn
-  scope:       z.enum(['today', 'upcoming', 'overdue', 'all']).default('all'),
+  scope:       z.enum(['today', 'upcoming', 'next_month', 'overdue', 'all']).default('all'),
   // Góc nhìn: việc tôi phải làm / việc tôi giao cho người khác / cả team (chỉ quản lý)
   view:        z.enum(['mine', 'assigned_by_me', 'team']).default('mine'),
   // Lọc theo người thực hiện — dùng với view=team
@@ -123,3 +123,8 @@ export const listTasksQuerySchema = z.object({
 export type CreateTaskInput   = z.infer<typeof createTaskSchema>;
 export type UpdateTaskInput   = z.infer<typeof updateTaskSchema>;
 export type ListTasksQuery    = z.infer<typeof listTasksQuerySchema>;
+
+/** Tải file DOCX lịch công việc tuần của chính mình */
+export const taskShareDocxQuerySchema = z.object({
+  week: z.enum(['current', 'next']).optional(),
+});

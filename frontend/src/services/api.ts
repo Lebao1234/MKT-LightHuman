@@ -14,8 +14,12 @@ import type { User } from '../types';
    Hết hạn access token -> interceptor tự làm mới một lần rồi gửi lại request.
    ========================================================================== */
 
-// Đọc API URL từ biến môi trường của Vite hoặc fallback về localhost:5000
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+// Đọc API URL theo môi trường (dev/prod) từ biến môi trường Vite hoặc fallback về localhost:5000
+const API_URL =
+  (import.meta.env.PROD
+    ? import.meta.env.VITE_PROD_API_URL || import.meta.env.VITE_API_URL
+    : import.meta.env.VITE_DEV_API_URL || import.meta.env.VITE_API_URL) ||
+  'http://localhost:5000/api';
 
 // Header bắt buộc cho /auth/refresh và /auth/logout (chống CSRF, xem middlewares/csrf.ts)
 const COMMON_HEADERS = { 'X-Requested-With': 'XMLHttpRequest' };

@@ -1,14 +1,14 @@
-import React, { useMemo, useState } from 'react';
+﻿import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Check, ChevronRight, Minus, Search, ShieldCheck, UserRound, UserRoundCog, Hourglass, Users } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AppLayout } from '../../components/Layout/AppLayout';
 import { Panel } from '../../components/reports/Panel';
 import { Modal } from '../../components/Media/MediaUi';
-import { pageTitle, primaryButton, toolbarButton, toolbarSearch, toolbarSelect } from '../../components/common/ui';
+import { pageTitle, primaryButton, toolbarButton, toolbarSearch, toolbarSelect } from '../../constants/ui';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '../../components/ui/table';
-import { ROLE, ROLE_LABEL, PERMISSION_GROUPS, hasPermission, type PermissionKey } from '../../constants/roles';
+import { ROLE, ROLE_LABEL, PERMISSION_GROUPS, type PermissionKey } from '../../constants/roles';
 import { Toggle } from '../../components/common/Toggle';
 import { useAuth } from '../../context/AuthContext';
 import { useUsers } from '../../hooks/useUsers';
@@ -25,7 +25,7 @@ import type { AdminUser } from '../../types';
    ========================================================================== */
 
 type RoleKey = `${ROLE}`;
-const ROLE_ORDER: RoleKey[] = ['user', 'leader', 'admin'];
+const ROLE_ORDER: RoleKey[] = ['user', 'admin'];
 
 type Cell = true | false | string;
 type MatrixRow = { label: string } & Record<RoleKey, Cell>;

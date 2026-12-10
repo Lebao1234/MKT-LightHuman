@@ -20,25 +20,12 @@ declare module 'socket.io' {
 
 const userRoom = (userId: number | string) => `user:${userId}`;
 
+/*
+ * Socket.io CHỈ dùng để đẩy thông báo realtime (mention, giao việc, nhắc lịch)
+ * tới đúng người nhận. Chat nội bộ và trạng thái online/offline đã bỏ hẳn;
+ * thông báo được lưu ở PostgreSQL (bảng notifications) trước khi đẩy qua đây.
+ */
 let io: Server;
-
-// ── Danh sách online ─────────────────────────────────────────────────────────
-const getOnlineUserIds = async (): Promise<string[]> => {
-  if (!io) return [];
-  const sockets = await io.fetchSockets();
-  const ids = new Set<string>();
-  for (const s of sockets) {
-    const id = (s.data as { userId?: number }).userId;
-    if (id) ids.add(String(id));
-  }
-  return [...ids];
-};
-
-const broadcastOnlineUsers = () => {
-  getOnlineUserIds()
-    .then((ids) => io.emit('online_users', ids))
-    .catch((err) => console.error('Không lấy được danh sách online:', err));
-};
 
 // Gửi một event tới mọi kết nối của user
 const emitToUser = (userId: number | string, event: string, payload: unknown) => {
@@ -119,19 +106,6 @@ export const initSocket = async (server: HttpServer) => {
     }
 
     socket.join(userRoom(authUser.id));
-    broadcastOnlineUsers();
-
-    socket.on('get_online_users', () => {
-      getOnlineUserIds()
-        .then((ids) => socket.emit('online_users', ids))
-        .catch((err) => console.error('Không lấy được danh sách online:', err));
-    });
-
-    socket.on('register', () => broadcastOnlineUsers());
-
-    socket.on('disconnect', () => {
-      broadcastOnlineUsers();
-    });
   });
 
   return io;
@@ -144,15 +118,7 @@ export const sendRealtimeNotification = (userId: string | number, notification: 
   return true;
 };
 
-export const emitEventToUser = (userId: string | number, event: string, payload: unknown): boolean => {
-  if (!io) return false;
-  emitToUser(userId, event, payload);
-  return true;
-};
-
 export const disconnectUserSockets = (userId: number) => {
   if (!io) return;
   io.in(userRoom(userId)).disconnectSockets(true);
 };
-
-export const getOnlineUsers = getOnlineUserIds;

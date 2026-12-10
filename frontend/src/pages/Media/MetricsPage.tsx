@@ -1,10 +1,9 @@
-import React, { useMemo, useState } from 'react';
+﻿import React, { useMemo, useState } from 'react';
 import { ExternalLink, Pencil } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
 import { Panel } from '../../components/reports/Panel';
-import { BarTrend } from '../../components/Media/BarTrend';
 import { Field, formatNumber, inputClass, SelectInput } from '../../components/Media/MediaUi';
-import { pageTitle, primaryButton, toolbarButton } from '../../components/common/ui';
+import { pageTitle, primaryButton, toolbarButton } from '../../constants/ui';
 import { notify } from '../../lib/notify';
 import {
   useChannelMetrics,
@@ -18,8 +17,9 @@ import { PLATFORM_LABEL, type Platform } from '../../types/media';
 /* ==========================================================================
    SỐ LIỆU
    --------------------------------------------------------------------------
-   Hỗ trợ nhập tay, dán chuỗi từ sheet ("3302 (Giảm 19.2%)", "1 giờ 12 phút"),
-   và xem bảng tổng hợp Tuần / Tháng theo tất cả kênh.
+   Việc chính của trang là NHẬP: chọn kênh, chọn ngày, điền 4 con số. Ô nhập
+   chấp nhận chuỗi dán từ sheet ("3302 (Giảm 19.2%)") và gợi ý số lần trước.
+   Bảng tổng hợp tuần / tháng nằm bên dưới; chi tiết theo kênh thu gọn.
    ========================================================================== */
 
 const todayValue = () => {
@@ -76,6 +76,20 @@ const INITIAL_CHANNEL_FORM = {
   engagement: '',
 };
 
+type NumberKey = Exclude<keyof typeof INITIAL_CHANNEL_FORM, 'date'>;
+
+const NUMBER_FIELDS: { key: NumberKey; label: string }[] = [
+  { key: 'followers', label: 'Người theo dõi' },
+  { key: 'views', label: 'Lượt xem' },
+  { key: 'reach', label: 'Tiếp cận' },
+  { key: 'engagement', label: 'Tương tác' },
+];
+
+const fmtYmd = (ymd: string) => {
+  const [y, m, d] = ymd.slice(0, 10).split('-');
+  return `${d}/${m}/${y}`;
+};
+
 const ChannelMetricPanel: React.FC = () => {
   const { data: channels = [] } = useChannels();
   const save = useSaveChannelMetric();
@@ -87,6 +101,8 @@ const ChannelMetricPanel: React.FC = () => {
   const effectiveId = channelId || channels[0]?.id || null;
   const selectedChannel = channels.find((c) => c.id === effectiveId) ?? null;
   const { data: history = [] } = useChannelMetrics(effectiveId);
+  // Lần nhập gần nhất — làm gợi ý để người nhập so nhanh, không phải mở sheet cũ
+  const last = history.length > 0 ? history[history.length - 1] : null;
 
   const openEditUrl = () => {
     setUrlDraft(selectedChannel?.url ?? '');
@@ -97,7 +113,7 @@ const ChannelMetricPanel: React.FC = () => {
     if (!selectedChannel) return;
     try {
       await saveChannel.mutateAsync({ id: selectedChannel.id, url: urlDraft.trim() || null });
-      notify.success('Đã cập nhật đường dẫn trang.');
+      notify.success('Đã lưu đường dẫn trang.');
       setEditingUrl(false);
     } catch (err) {
       notify.error(err, 'Không lưu được đường dẫn trang.');
@@ -106,7 +122,8 @@ const ChannelMetricPanel: React.FC = () => {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!effectiveId) return notify.error('Chưa có kênh nào để nhập.');
+    if (!effectiveId) return notify.error('Chưa có kênh nào. Thêm kênh ở trang Kênh truyền thông trước.');
+    if (NUMBER_FIELDS.every((f) => !form[f.key].trim())) return notify.error('Điền ít nhất một con số.');
 
     try {
       await save.mutateAsync({
@@ -124,121 +141,95 @@ const ChannelMetricPanel: React.FC = () => {
     }
   };
 
-  const points = history.map((m) => {
-    const [y, mo, d] = m.date.slice(0, 10).split('-');
-    return { key: m.date, label: `${d}/${mo}`, title: `${d}/${mo}/${y}`, value: m.followers ?? 0, detail: `${formatNumber(m.followers)} người theo dõi` };
-  });
-
-  const smartInput = (label: string, key: keyof typeof INITIAL_CHANNEL_FORM, placeholder = '0 hoặc dán "3302 (Giảm 19%)"') => (
-    <Field label={label}>
-      <input
-        className={`${inputClass} tnum`}
-        value={form[key]}
-        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-        placeholder={placeholder}
-      />
-    </Field>
-  );
-
   return (
-    <Panel title="Số liệu kênh theo ngày" subtitle="Hỗ trợ dán chuỗi từ sheet (VD: 3302 (Giảm 19.2%)) — tự lấy số đầu tiên.">
-      <form onSubmit={submit} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Field label="Kênh" className="col-span-2 sm:col-span-2">
-          <SelectInput
-            value={effectiveId ?? ''}
-            onChange={(e) => {
-              setChannelId(e.target.value ? Number(e.target.value) : '');
-              setEditingUrl(false);
-            }}
-          >
-            {channels.length === 0 && <option value="">Chưa có kênh</option>}
-            {channels.map((c) => <option key={c.id} value={c.id}>{c.name} · {PLATFORM_LABEL[c.platform]}</option>)}
-          </SelectInput>
-        </Field>
-        <Field label="Ngày" className="col-span-2 sm:col-span-2"><input type="date" className={inputClass} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
+    <Panel
+      title="Nhập số liệu kênh"
+      subtitle="Dán thẳng từ sheet cũng được, VD: 3302 (Giảm 19.2%) — hệ thống lấy số đầu tiên."
+    >
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <Field label="Kênh">
+            <SelectInput
+              value={effectiveId ?? ''}
+              onChange={(e) => {
+                setChannelId(e.target.value ? Number(e.target.value) : '');
+                setEditingUrl(false);
+              }}
+            >
+              {channels.length === 0 && <option value="">Chưa có kênh</option>}
+              {channels.map((c) => <option key={c.id} value={c.id}>{c.name} ({PLATFORM_LABEL[c.platform]})</option>)}
+            </SelectInput>
+          </Field>
+          <Field label="Ngày">
+            <input type="date" className={inputClass} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+          </Field>
+        </div>
 
+        {/* Đường dẫn trang thống kê của kênh: một dòng nhỏ, sửa tại chỗ */}
         {selectedChannel && (
-          <div className="col-span-2 sm:col-span-4">
-            {editingUrl ? (
-              <div className="flex flex-wrap items-center gap-2 rounded-control border border-line bg-surface-alt/60 p-2">
-                <input
-                  type="url"
-                  className={`${inputClass} min-w-0 flex-1`}
-                  value={urlDraft}
-                  onChange={(e) => setUrlDraft(e.target.value)}
-                  placeholder="https://business.facebook.com/latest/insights/overview?asset_id=..."
-                  autoFocus
-                />
-                <button
-                  type="button"
-                  onClick={saveUrl}
-                  disabled={saveChannel.isPending}
-                  className={primaryButton}
+          editingUrl ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="url"
+                className={`${inputClass} min-w-0 flex-1`}
+                value={urlDraft}
+                onChange={(e) => setUrlDraft(e.target.value)}
+                placeholder="https://business.facebook.com/latest/insights/..."
+                aria-label="Đường dẫn trang thống kê"
+                autoFocus
+              />
+              <button type="button" onClick={saveUrl} disabled={saveChannel.isPending} className={primaryButton}>
+                {saveChannel.isPending ? 'Đang lưu…' : 'Lưu đường dẫn'}
+              </button>
+              <button type="button" onClick={() => setEditingUrl(false)} className={toolbarButton}>Huỷ</button>
+            </div>
+          ) : (
+            <div className="-mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              {selectedChannel.url ? (
+                <a
+                  href={selectedChannel.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={selectedChannel.url}
+                  className="inline-flex items-center gap-1 font-medium text-brand-text hover:underline"
                 >
-                  {saveChannel.isPending ? 'Đang lưu…' : 'Lưu link'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditingUrl(false)}
-                  className={toolbarButton}
-                >
-                  Huỷ
-                </button>
-              </div>
-            ) : selectedChannel.url ? (
-              <div className="flex items-center justify-between gap-2 rounded-control border border-line bg-surface-alt/60 px-3 py-2 text-xs">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="shrink-0 text-fg-subtle">Đường dẫn trang:</span>
-                  <a
-                    href={selectedChannel.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={selectedChannel.url}
-                    className="inline-flex min-w-0 items-center gap-1 font-medium text-brand hover:underline"
-                  >
-                    <span className="truncate">{selectedChannel.url}</span>
-                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                  </a>
-                </div>
-                <button
-                  type="button"
-                  onClick={openEditUrl}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 text-fg-subtle hover:text-fg"
-                >
-                  <Pencil className="h-3 w-3" />
-                  Sửa
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between gap-2 rounded-control border border-dashed border-line px-3 py-1.5 text-xs text-fg-subtle">
-                <span>Chưa có đường dẫn trang để mở lấy số liệu.</span>
-                <button
-                  type="button"
-                  onClick={openEditUrl}
-                  className="shrink-0 cursor-pointer font-medium text-brand hover:underline"
-                >
-                  + Thêm đường dẫn
-                </button>
-              </div>
-            )}
-          </div>
+                  Mở trang thống kê của kênh <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              ) : (
+                <span className="text-fg-subtle">Kênh này chưa có đường dẫn trang thống kê.</span>
+              )}
+              <button type="button" onClick={openEditUrl} className="inline-flex cursor-pointer items-center gap-1 text-fg-subtle hover:text-fg">
+                <Pencil className="h-3 w-3" /> {selectedChannel.url ? 'Sửa đường dẫn' : 'Thêm đường dẫn'}
+              </button>
+            </div>
+          )
         )}
 
-        {smartInput('Người theo dõi', 'followers', '0')}
-        {smartInput('Lượt xem', 'views')}
-        {smartInput('Tiếp cận', 'reach')}
-        {smartInput('Tương tác', 'engagement')}
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {NUMBER_FIELDS.map((f) => {
+            const prev = last?.[f.key] ?? null;
+            return (
+              <Field key={f.key} label={f.label}>
+                <input
+                  className={`${inputClass} tnum`}
+                  value={form[f.key]}
+                  onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                  placeholder={prev !== null ? `Lần trước: ${formatNumber(prev)}` : '0'}
+                />
+              </Field>
+            );
+          })}
+        </div>
 
-        <div className="col-span-2 flex justify-end sm:col-span-4">
-          <button type="submit" className={primaryButton} disabled={save.isPending || !effectiveId}>{save.isPending ? 'Đang lưu…' : 'Lưu số liệu kênh'}</button>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-divider pt-3">
+          <p className="text-xs text-fg-subtle">
+            {last ? `Lần nhập gần nhất của kênh này: ${fmtYmd(last.date)}` : 'Kênh này chưa có số liệu nào.'}
+          </p>
+          <button type="submit" className={primaryButton} disabled={save.isPending || !effectiveId}>
+            {save.isPending ? 'Đang lưu…' : 'Lưu số liệu'}
+          </button>
         </div>
       </form>
-      {history.length > 0 && (
-        <div className="mt-5 border-t border-divider pt-4">
-          <p className="mb-2 text-xs font-medium text-fg-subtle">Người theo dõi qua các ngày</p>
-          <BarTrend points={points} height={200} />
-        </div>
-      )}
     </Panel>
   );
 };
@@ -261,119 +252,107 @@ const ChannelSummaryPanel: React.FC = () => {
 
   const fmtPeriod = (ymd: string) => {
     const [y, m, d] = ymd.split('-');
-    return period === 'month' ? `Tháng ${m}/${y}` : `Tuần từ ${d}/${m}/${y}`;
+    return period === 'month' ? `Tháng ${m}/${y}` : `Tuần từ ${d}/${m}`;
   };
+
+  const tab = (value: 'week' | 'month', label: string) => (
+    <button
+      type="button"
+      onClick={() => setPeriod(value)}
+      aria-pressed={period === value}
+      className={`cursor-pointer rounded-[6px] px-3 py-1.5 font-medium ${period === value ? 'bg-surface text-fg shadow-xs' : 'text-fg-subtle hover:text-fg'}`}
+    >
+      {label}
+    </button>
+  );
 
   return (
     <Panel
-      title="Tổng hợp số liệu Social (Mục E & F)"
-      subtitle="Cộng dồn lượt xem, tương tác, follower mới theo từng tuần / tháng; follower lấy số cuối kỳ."
-      actions={
-        <div className="inline-flex rounded-control border border-line bg-surface-alt p-0.5 text-xs">
-          <button
-            type="button"
-            onClick={() => setPeriod('week')}
-            className={`cursor-pointer rounded-[6px] px-3 py-1.5 font-medium ${period === 'week' ? 'bg-surface text-fg shadow-xs' : 'text-fg-subtle'}`}
-          >
-            Theo tuần
-          </button>
-          <button
-            type="button"
-            onClick={() => setPeriod('month')}
-            className={`cursor-pointer rounded-[6px] px-3 py-1.5 font-medium ${period === 'month' ? 'bg-surface text-fg shadow-xs' : 'text-fg-subtle'}`}
-          >
-            Theo tháng
-          </button>
-        </div>
-      }
+      title="Tổng hợp tất cả kênh"
+      actions={<div className="inline-flex rounded-control border border-line bg-surface-alt p-0.5 text-xs">{tab('week', 'Theo tuần')}{tab('month', 'Theo tháng')}</div>}
     >
       {isLoading ? (
-        <p className="py-6 text-center text-sm text-fg-subtle">Đang tổng hợp dữ liệu…</p>
+        <div className="skeleton h-32" />
       ) : rows.length === 0 ? (
-        <p className="py-6 text-center text-sm text-fg-faint">Chưa có số liệu kênh nào được ghi nhận.</p>
+        <p className="py-6 text-center text-sm text-fg-subtle">Chưa có số liệu. Nhập số liệu kênh ở khối phía trên để bắt đầu.</p>
       ) : (
-        <div className="flex flex-col gap-6">
-          <div>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-subtle">E. Tổng hợp tất cả kênh</h3>
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-divider text-xs font-medium text-fg-subtle">
-                    <th className="py-2 pr-3">Kỳ</th>
-                    <th className="py-2 px-3 text-right">Tổng lượt xem</th>
-                    <th className="py-2 px-3 text-right">Tổng tương tác</th>
-                    <th className="py-2 pl-3 text-right">Follower mới</th>
+        <div className="flex flex-col gap-4">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-divider text-xs font-medium text-fg-subtle">
+                  <th className="py-2 pr-3 font-medium">Kỳ</th>
+                  <th className="px-3 py-2 text-right font-medium">Lượt xem</th>
+                  <th className="px-3 py-2 text-right font-medium">Tương tác</th>
+                  <th className="py-2 pl-3 text-right font-medium">Người theo dõi mới</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-divider">
+                {totalsByPeriod.map((t) => (
+                  <tr key={t.period_start}>
+                    <td className="py-2.5 pr-3 font-medium text-fg">{fmtPeriod(t.period_start)}</td>
+                    <td className="tnum px-3 py-2.5 text-right text-fg">{formatNumber(t.views)}</td>
+                    <td className="tnum px-3 py-2.5 text-right text-fg">{formatNumber(t.engagement)}</td>
+                    <td className={`tnum py-2.5 pl-3 text-right ${t.new_followers > 0 ? 'text-ok' : 'text-fg-subtle'}`}>
+                      {t.new_followers > 0 ? '+' : ''}{formatNumber(t.new_followers)}
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-divider">
-                  {totalsByPeriod.map((t) => (
-                    <tr key={t.period_start} className="hover:bg-surface-alt/50">
-                      <td className="py-2.5 pr-3 font-medium text-fg">{fmtPeriod(t.period_start)}</td>
-                      <td className="py-2.5 px-3 text-right font-semibold tnum text-fg">{formatNumber(t.views)}</td>
-                      <td className="py-2.5 px-3 text-right font-semibold tnum text-fg">{formatNumber(t.engagement)}</td>
-                      <td className="py-2.5 pl-3 text-right tnum text-ok">+{formatNumber(t.new_followers)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           </div>
 
-          <div className="border-t border-divider pt-4">
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-subtle">F. Chi tiết theo từng kênh</h3>
-            <div className="overflow-x-auto">
+          <details className="group border-t border-divider pt-3">
+            <summary className="cursor-pointer text-sm text-fg-subtle hover:text-fg">Xem chi tiết theo từng kênh</summary>
+            <div className="mt-3 overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-divider text-xs font-medium text-fg-subtle">
-                    <th className="py-2 pr-3">Kỳ</th>
-                    <th className="py-2 px-3">Kênh</th>
-                    <th className="py-2 px-3 text-right">Lượt xem</th>
-                    <th className="py-2 px-3 text-right">Tương tác</th>
-                    <th className="py-2 px-3 text-right">Follower mới</th>
-                    <th className="py-2 px-3 text-right">Follower cuối kỳ</th>
-                    <th className="py-2 pl-3 text-right">Thời gian xem</th>
+                    <th className="py-2 pr-3 font-medium">Kỳ</th>
+                    <th className="px-3 py-2 font-medium">Kênh</th>
+                    <th className="px-3 py-2 text-right font-medium">Lượt xem</th>
+                    <th className="px-3 py-2 text-right font-medium">Tương tác</th>
+                    <th className="px-3 py-2 text-right font-medium">Theo dõi mới</th>
+                    <th className="px-3 py-2 text-right font-medium">Theo dõi cuối kỳ</th>
+                    <th className="py-2 pl-3 text-right font-medium">Thời gian xem</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-divider">
                   {rows.map((r) => (
-                    <tr key={`${r.period_start}-${r.channel_id}`} className="hover:bg-surface-alt/50">
-                      <td className="py-2.5 pr-3 text-xs text-fg-subtle">{fmtPeriod(r.period_start)}</td>
-                      <td className="py-2.5 px-3 font-medium text-fg">
-                        {r.channel_name}{' '}
-                        <span className="text-xs font-normal text-fg-faint">· {PLATFORM_LABEL[r.platform as Platform] ?? r.platform}</span>
+                    <tr key={`${r.period_start}-${r.channel_id}`}>
+                      <td className="whitespace-nowrap py-2.5 pr-3 text-xs text-fg-subtle">{fmtPeriod(r.period_start)}</td>
+                      <td className="px-3 py-2.5 text-fg">
+                        {r.channel_name} <span className="text-xs text-fg-faint">{PLATFORM_LABEL[r.platform as Platform] ?? r.platform}</span>
                       </td>
-                      <td className="py-2.5 px-3 text-right tnum">{formatNumber(r.views)}</td>
-                      <td className="py-2.5 px-3 text-right tnum">{formatNumber(r.engagement)}</td>
-                      <td className="py-2.5 px-3 text-right tnum">{formatNumber(r.new_followers)}</td>
-                      <td className="py-2.5 px-3 text-right tnum">{r.followers !== null ? formatNumber(r.followers) : '—'}</td>
-                      <td className="py-2.5 pl-3 text-right tnum text-fg-subtle">{formatDuration(Number(r.watch_time_seconds || 0))}</td>
+                      <td className="tnum px-3 py-2.5 text-right">{formatNumber(r.views)}</td>
+                      <td className="tnum px-3 py-2.5 text-right">{formatNumber(r.engagement)}</td>
+                      <td className="tnum px-3 py-2.5 text-right">{formatNumber(r.new_followers)}</td>
+                      <td className="tnum px-3 py-2.5 text-right">{r.followers !== null ? formatNumber(r.followers) : '—'}</td>
+                      <td className="tnum py-2.5 pl-3 text-right text-fg-subtle">{formatDuration(Number(r.watch_time_seconds || 0))}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </div>
+          </details>
         </div>
       )}
     </Panel>
   );
 };
 
-const MetricsPage: React.FC = () => {
-  return (
-    <AppLayout>
-      <div className="flex flex-col gap-5">
-        <div>
-          <h1 className={pageTitle}>Số liệu</h1>
-          <p className="mt-1 text-sm text-fg-subtle">Nhập số liệu kênh theo ngày (Facebook, LinkedIn, YouTube, TikTok).</p>
-        </div>
-
-        <ChannelSummaryPanel />
-
-        <ChannelMetricPanel />
+const MetricsPage: React.FC = () => (
+  <AppLayout>
+    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5">
+      <div>
+        <h1 className={pageTitle}>Số liệu</h1>
+        <p className="mt-1 text-sm text-fg-subtle">Nhập số liệu kênh mỗi tuần, xem tổng hợp ngay bên dưới.</p>
       </div>
-    </AppLayout>
-  );
-};
+
+      <ChannelMetricPanel />
+      <ChannelSummaryPanel />
+    </div>
+  </AppLayout>
+);
 
 export default MetricsPage;

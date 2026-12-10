@@ -25,6 +25,8 @@ import type {
   UpdatePostChannelInput,
   UpdatePostInput,
 } from '../schemas/media';
+import type { BulkIdsInput } from '../schemas/common';
+import { runBulkDelete } from '../helpers/bulk';
 
 const BUCKET = 'attachments';
 
@@ -370,13 +372,28 @@ export const updatePostChannel = async (req: AuthRequest, res: Response) => {
 // ─── DELETE ───────────────────────────────────────────────────────────────────
 
 const storagePathOf = (fileUrl: string): string | null => {
-  const parts = fileUrl.split(`/${BUCKET}/`);
-  return parts.length > 1 ? parts[1] : null;
+  const raw = fileUrl.split(`/${BUCKET}/`)[1]?.split('?')[0];
+  if (!raw) return null;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
 };
 
 export const remove = async (req: AuthRequest, res: Response) => {
-  const id = requireId(req.params.id);
-  await assertCanDeletePost(req.user!, id);
+  await deletePostById(req.user!, requireId(req.params.id));
+  res.json({ message: 'Đã xoá bài đăng.' });
+};
+
+// POST /posts/bulk-delete — từng bài vẫn đi qua đúng kiểm tra quyền của xoá đơn.
+export const bulkRemove = async (req: AuthRequest, res: Response) => {
+  const { ids } = validBody<BulkIdsInput>(req);
+  res.json(await runBulkDelete(ids, (id) => deletePostById(req.user!, id)));
+};
+
+const deletePostById = async (user: NonNullable<AuthRequest['user']>, id: number) => {
+  await assertCanDeletePost(user, id);
 
   const documents = await prisma.postDocument.findMany({ where: { post_id: id }, select: { file_url: true } });
   await prisma.post.delete({ where: { id } });
@@ -393,8 +410,6 @@ export const remove = async (req: AuthRequest, res: Response) => {
   } catch (err) {
     console.error('Không dọn được thông báo của bài đăng đã xoá:', err);
   }
-
-  res.json({ message: 'Đã xoá bài đăng.' });
 };
 
 // ─── NGƯỜI THỰC HIỆN ──────────────────────────────────────────────────────────
@@ -492,10 +507,18 @@ export const uploadDocument = async (req: AuthRequest, res: Response) => {
 
   const { data: { publicUrl } } = supabase.storage.from(BUCKET).getPublicUrl(filePath);
 
-  const document = await prisma.postDocument.create({
-    data:    { post_id: id, file_name: decodedFileName, file_url: publicUrl, uploaded_by: user.id },
-    include: { uploader: { select: USER_MINIMAL_SELECT } },
-  });
+  let document;
+  try {
+    document = await prisma.postDocument.create({
+      data:    { post_id: id, file_name: decodedFileName, file_url: publicUrl, uploaded_by: user.id },
+      include: { uploader: { select: USER_MINIMAL_SELECT } },
+    });
+  } catch (dbErr) {
+    await supabase.storage.from(BUCKET).remove([filePath]).catch((cleanErr) => {
+      console.warn('Không dọn được tệp tạm trên Supabase:', cleanErr);
+    });
+    throw dbErr;
+  }
 
   res.status(201).json(document);
 };
@@ -510,12 +533,13 @@ export const deleteDocument = async (req: AuthRequest, res: Response) => {
   // Quyền xoá bám theo bài đăng, không theo người đã tải lên
   await assertCanEditPost(req.user!, document.post_id);
 
+  // Xóa bản ghi DB trước để tránh mất file vĩnh viễn nếu DB rollback/lỗi
+  await prisma.postDocument.delete({ where: { id: docId } });
+
   const path = storagePathOf(document.file_url);
   if (path) {
     const { error } = await supabase.storage.from(BUCKET).remove([path]);
     if (error) console.warn('Không xoá được tệp trên Supabase:', error.message);
   }
-
-  await prisma.postDocument.delete({ where: { id: docId } });
   res.json({ message: 'Đã xoá tệp đính kèm.' });
 };

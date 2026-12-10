@@ -3,6 +3,7 @@ import * as notificationController from '../controllers/NotificationController';
 import * as noteImageController from '../controllers/NoteImageController';
 import * as userController from '../controllers/UserController';
 import * as taskController from '../controllers/TaskController';
+import * as taskShareController from '../controllers/TaskShareController';
 import * as assetController from '../controllers/AssetController';
 import * as channelController from '../controllers/ChannelController';
 import * as campaignController from '../controllers/CampaignController';
@@ -20,6 +21,7 @@ import {
   createTaskSchema,
   updateTaskSchema,
   listTasksQuerySchema,
+  taskShareDocxQuerySchema,
 } from '../schemas/task';
 import { changeRoleSchema, createUserSchema, resetPasswordSchema, updatePermissionsSchema, updateUserSchema } from '../schemas/auth';
 import {
@@ -46,6 +48,7 @@ import {
   updatePostSchema,
 } from '../schemas/media';
 import {
+  cloneKpiSchema,
   createKpiSchema,
   createSupportRequestSchema,
   leaderWeeklyQuerySchema,
@@ -62,6 +65,7 @@ import {
   recordUsageSchema,
   updateAssetSchema,
 } from '../schemas/asset';
+import { bulkIdsSchema } from '../schemas/common';
 
 const router = Router();
 
@@ -76,6 +80,10 @@ router.use(authenticateToken, approvedUser);
 router.get('/users', userController.getUsers);
 router.get('/users/pending', authorizeRoles(['admin']), userController.getPendingUsers);
 router.post('/users', authorizeRoles(['admin']), validate({ body: createUserSchema }), userController.createUser);
+// QR lịch công việc tuần của mọi tài khoản — đặt TRƯỚC /users/:id
+router.get('/users/task-share', authorizeRoles(['admin']), h(taskShareController.listAll));
+router.get('/users/:id/task-share', authorizeRoles(['admin']), validate({ query: taskShareDocxQuerySchema }), h(taskShareController.detailFor));
+router.post('/users/:id/task-share', authorizeRoles(['admin']), h(taskShareController.rotateFor));
 router.get('/users/:id', userController.getUserById);
 router.put('/users/:id', validate({ body: updateUserSchema }), userController.updateUser);
 router.post('/users/:id/avatar', upload.single('avatar'), userController.uploadAvatar);
@@ -108,6 +116,7 @@ router.post('/campaigns', requirePermission('media.view', 'media.manage'), valid
 router.get('/campaigns/:id', requirePermission('media.view', 'media.manage'), h(campaignController.getById));
 router.put('/campaigns/:id', requirePermission('media.view', 'media.manage'), validate({ body: updateCampaignSchema }), h(campaignController.update));
 router.delete('/campaigns/:id', requirePermission('media.view', 'media.manage'), h(campaignController.remove));
+router.post('/campaigns/bulk-delete', requirePermission('media.view', 'media.manage'), validate({ body: bulkIdsSchema }), h(campaignController.bulkRemove));
 
 // Bài đăng (bài viết, video, reel, ảnh — phân biệt bằng `type`)
 router.get('/posts', requirePermission('media.view', 'media.manage'), validate({ query: listPostsQuerySchema }), h(postController.list));
@@ -115,6 +124,7 @@ router.post('/posts', requirePermission('media.view', 'media.manage'), validate(
 router.get('/posts/:id', requirePermission('media.view', 'media.manage'), h(postController.getById));
 router.put('/posts/:id', requirePermission('media.view', 'media.manage'), validate({ body: updatePostSchema }), h(postController.update));
 router.delete('/posts/:id', requirePermission('media.view', 'media.manage'), h(postController.remove));
+router.post('/posts/bulk-delete', requirePermission('media.view', 'media.manage'), validate({ body: bulkIdsSchema }), h(postController.bulkRemove));
 router.put('/posts/:id/assignees', requirePermission('media.view', 'media.manage'), validate({ body: setAssigneesSchema }), h(postController.setAssignees));
 router.put('/posts/:id/channels/:channelId', requirePermission('media.view', 'media.manage'), validate({ body: updatePostChannelSchema }), h(postController.updatePostChannel));
 router.patch('/posts/:id/channels/:channelId', requirePermission('media.view', 'media.manage'), validate({ body: updatePostChannelSchema }), h(postController.updatePostChannel));
@@ -144,11 +154,13 @@ router.get('/reports/tasks-by-due', requirePermission('tasks.view', 'tasks.team'
 router.get('/reports/leader-weekly', requirePermission('tasks.team'), validate({ query: leaderWeeklyQuerySchema }), h(reportController.leaderWeekly));
 router.get('/reports/monthly-overview', requirePermission('media.view', 'media.manage'), validate({ query: monthlyOverviewQuerySchema }), h(reportController.monthlyOverview));
 
-// ─── KPI THÁNG, TRANG QUẢN TRỊ, CẦN HỖ TRỢ ───────────────────────────────────
+// ─── KPI TUẦN / THÁNG, TRANG QUẢN TRỊ, CẦN HỖ TRỢ ──────────────────────────
 router.get('/kpis', requirePermission('media.view', 'media.manage', 'media.kpi'), validate({ query: listKpisQuerySchema }), h(kpiController.list));
-router.post('/kpis', requirePermission('media.kpi'), validate({ body: createKpiSchema }), h(kpiController.create));
-router.put('/kpis/:id', requirePermission('media.kpi'), validate({ body: updateKpiSchema }), h(kpiController.update));
-router.delete('/kpis/:id', requirePermission('media.kpi'), h(kpiController.remove));
+router.post('/kpis', requirePermission('media.view', 'media.manage', 'media.kpi'), validate({ body: createKpiSchema }), h(kpiController.create));
+router.post('/kpis/clone', requirePermission('media.view', 'media.manage', 'media.kpi'), validate({ body: cloneKpiSchema }), h(kpiController.cloneFromPrevious));
+router.put('/kpis/:id', requirePermission('media.view', 'media.manage', 'media.kpi'), validate({ body: updateKpiSchema }), h(kpiController.update));
+router.delete('/kpis/:id', requirePermission('media.view', 'media.manage', 'media.kpi'), h(kpiController.remove));
+router.post('/kpis/bulk-delete', requirePermission('media.view', 'media.manage', 'media.kpi'), validate({ body: bulkIdsSchema }), h(kpiController.bulkRemove));
 
 router.get('/support-requests', requirePermission('media.view', 'media.manage'), h(supportRequestController.list));
 router.post('/support-requests', requirePermission('media.manage'), validate({ body: createSupportRequestSchema }), h(supportRequestController.create));
@@ -158,10 +170,15 @@ router.delete('/support-requests/:id', requirePermission('media.manage'), h(supp
 // --- CÔNG VIỆC & LỊCH HẸN ---
 // Việc là dữ liệu cá nhân: controller khoá cứng theo owner, kể cả với admin.
 router.get('/tasks/summary', taskController.Summary);
+// QR "Lịch công việc tuần" — đăng ký TRƯỚC /tasks/:id để "share" không bị hiểu là id
+router.get('/tasks/share', requirePermission('tasks.view', 'tasks.team'), h(taskShareController.getMine));
+router.post('/tasks/share', requirePermission('tasks.view', 'tasks.team'), h(taskShareController.rotate));
+router.get('/tasks/share/docx', requirePermission('tasks.view', 'tasks.team'), validate({ query: taskShareDocxQuerySchema }), h(taskShareController.downloadMine));
 router.get('/tasks', requirePermission('tasks.view', 'tasks.team'), validate({ query: listTasksQuerySchema }), taskController.GetAll);
 router.post('/tasks', requirePermission('tasks.view', 'tasks.team'), validate({ body: createTaskSchema }), taskController.Create);
 router.put('/tasks/:id', requirePermission('tasks.view', 'tasks.team'), validate({ body: updateTaskSchema }), taskController.Update);
 router.delete('/tasks/:id', requirePermission('tasks.view', 'tasks.team'), taskController.Delete);
+router.post('/tasks/bulk-delete', requirePermission('tasks.view', 'tasks.team'), validate({ body: bulkIdsSchema }), taskController.BulkDelete);
 
 // Ảnh minh hoạ của ghi chú cá nhân (trang Ghi chú) — lưu riêng dưới notes/{userId}/
 // để dọn được khi thay/xoá ảnh. Không đặt dưới /notes/... vì DELETE /notes/:id sẽ nuốt mất.

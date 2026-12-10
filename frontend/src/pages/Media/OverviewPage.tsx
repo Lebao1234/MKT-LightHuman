@@ -4,11 +4,11 @@ import { CalendarRange, ExternalLink, Megaphone, RefreshCw, Trophy } from 'lucid
 import { AppLayout } from '../../components/Layout/AppLayout';
 import { ChartCard } from '../../components/reports/ChartCard';
 import { EngagementAreaChart } from '../../components/Media/EngagementAreaChart';
-import { AlertStrip, CampaignProgressPanel, PipelineCard } from '../../components/Media/OverviewExtras';
+import { CampaignProgressPanel, PipelineCard } from '../../components/Media/OverviewExtras';
 import { ChangeBadge, formatCompactNumber } from '../../components/Media/MediaUi';
 import { AnimatedCounter } from '../../components/common/AnimatedCounter';
 import { StatusBadge } from '../../components/common/StatusBadge';
-import { iconButton, toolbarSelect } from '../../components/common/ui';
+import { iconButton, toolbarSelect } from '../../constants/ui';
 import { EmptyCell, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import { useCampaigns, useChannels, useMediaOverview } from '../../hooks/useMedia';
 import { formatDate } from '../../utils/datetime';
@@ -136,9 +136,6 @@ const OverviewPage: React.FC = () => {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-32" />)}</div>
         ) : data ? (
           <>
-            {/* Cần chú ý: bài đến hạn, chiến dịch quá hạn, mục chờ duyệt (chỉ truyền thông) */}
-            <AlertStrip data={data} />
-
             {/* 4 ô KPI truyền thông */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <KpiCard idx={0} title="Số lượt xem" value={data.kpis.views.value} change={data.kpis.views.change_pct} />

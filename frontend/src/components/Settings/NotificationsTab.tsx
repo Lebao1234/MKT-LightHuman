@@ -1,11 +1,11 @@
-import React from 'react';
+﻿import React from 'react';
 import { Bell } from 'lucide-react';
 import { Toggle } from '../common/Toggle';
 import {
   NOTIFICATION_PREFERENCES,
   type NotificationPreferenceKey,
   type NotificationPreferences,
-} from './notificationPreferences';
+} from '../../lib/notificationPreferences';
 
 interface NotificationsTabProps {
   preferences: NotificationPreferences;

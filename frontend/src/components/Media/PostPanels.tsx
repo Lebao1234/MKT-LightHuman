@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { Plus, UserPlus, X } from 'lucide-react';
 import { Panel } from '../reports/Panel';
 import { Avatar, Field, inputClass, SelectInput } from './MediaUi';
-import { primaryButton, toolbarButton } from '../common/ui';
+import { primaryButton, toolbarButton } from '../../constants/ui';
 import {notify}  from '../../lib/notify';
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from '../../utils/datetime';
 import {
@@ -41,7 +41,6 @@ export const AssigneesPanel: React.FC<{ post: Post }> = ({ post }) => {
   return (
     <Panel
       title="Người thực hiện"
-      subtitle="Người được giao sửa được bài, nhưng không xoá được."
       actions={
         post.can_edit && !adding ? (
           <button type="button" className={toolbarButton} onClick={() => setAdding(true)}>
@@ -134,7 +133,9 @@ export const MetricEntryForm: React.FC<{ postId: number; onDone?: () => void; co
     () => Object.fromEntries(METRIC_FIELDS.map((f) => [f.key, ''])) as Record<MetricKey, string>
   );
 
-  const fields = compact ? METRIC_FIELDS.slice(0, 4) : METRIC_FIELDS;
+  // 4 chỉ số chính luôn hiện; các chỉ số phụ mở khi cần để form không quá dài
+  const [showMore, setShowMore] = useState(false);
+  const fields = compact || !showMore ? METRIC_FIELDS.slice(0, 4) : METRIC_FIELDS;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -171,7 +172,12 @@ export const MetricEntryForm: React.FC<{ postId: number; onDone?: () => void; co
           </Field>
         ))}
       </div>
-      <div className="flex justify-end">
+      <div className="flex items-center justify-between gap-2">
+        {!compact ? (
+          <button type="button" className="cursor-pointer text-xs text-fg-subtle hover:text-fg" onClick={() => setShowMore((v) => !v)}>
+            {showMore ? 'Ẩn chỉ số phụ' : '+ Tiếp cận, hiển thị, click, thời gian xem'}
+          </button>
+        ) : <span />}
         <button type="submit" className={primaryButton} disabled={save.isPending}>
           <Plus className="h-3.5 w-3.5" />
           {save.isPending ? 'Đang lưu…' : 'Lưu số liệu'}

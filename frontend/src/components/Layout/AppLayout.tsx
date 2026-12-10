@@ -1,6 +1,7 @@
 import React from 'react';
 import { Sidebar } from './Sidebar';
 import { NotificationBell } from '../NotificationBell';
+import { TaskDock } from './TaskDock';
 import { useTheme } from '../ThemeProvider';
 import { useSidebar } from '../../context/SidebarContext';
 import { Sun, Moon, Search, PanelLeftClose, PanelLeftOpen, Menu } from 'lucide-react';
@@ -11,30 +12,31 @@ interface AppLayoutProps {
 }
 
 // Tên trang hiển thị bên trái thanh trên cùng, thay cho việc lặp lại
-// tên tài khoản (đã có ở đáy sidebar).
-const pageTitle = (pathname: string): string => {
-  if (pathname.startsWith('/media/posts')) return 'Bài đăng';
-  if (pathname.startsWith('/media/videos')) return 'Video';
-  if (pathname.startsWith('/media/metrics')) return 'Số liệu';
-  if (pathname.startsWith('/media/campaigns')) return 'Chiến dịch';
-  if (pathname.startsWith('/media/channels')) return 'Kênh truyền thông';
-  if (pathname.startsWith('/media/kpis')) return 'KPI tháng';
-  if (pathname.startsWith('/media')) return 'Truyền thông';
-  if (pathname.startsWith('/admin/dashboard')) return 'Quản trị người dùng';
-  if (pathname.startsWith('/admin/roles')) return 'Phân quyền & Vai trò';
-  if (pathname.startsWith('/tasks/by-due')) return 'Task theo hạn';
-  if (pathname.startsWith('/tasks/my-tasks')) return 'Việc của tôi';
-  if (pathname.startsWith('/tasks/board')) return 'Bảng Kanban';
-  if (pathname.startsWith('/tasks/calendar')) return 'Lịch công việc';
-  if (pathname.startsWith('/tasks/reports')) return 'Báo cáo tiến độ';
-  if (pathname.startsWith('/tasks')) return 'Công việc';
-  if (pathname.startsWith('/resources/files')) return 'Kho tệp tin';
-  if (pathname.startsWith('/resources')) return 'Tài nguyên thương hiệu';
-  if (pathname.startsWith('/notes')) return 'Ghi chú';
-  if (pathname.startsWith('/settings')) return 'Cài đặt';
-  if (pathname.includes('profile')) return 'Hồ sơ cá nhân';
-  return 'Trang chủ';
-};
+// tên tài khoản (đã có ở đáy sidebar). Sắp xếp từ cụ thể → tổng quát.
+const ROUTE_TITLES: readonly [string, string][] = [
+  ['/kpis',            'Kế hoạch KPI'],
+  ['/media/posts',     'Bài đăng'],
+  ['/media/videos',    'Video'],
+  ['/media/metrics',   'Số liệu'],
+  ['/media/campaigns', 'Chiến dịch'],
+  ['/media/channels',  'Kênh truyền thông'],
+  ['/media/kpis',      'Kế hoạch KPI'],
+  ['/media',           'Truyền thông'],
+  ['/admin/dashboard', 'Quản trị người dùng'],
+  ['/admin/roles',     'Phân quyền & Vai trò'],
+  ['/tasks/by-due',    'Task theo hạn'],
+  ['/tasks/my-tasks',  'Việc của tôi'],
+  ['/tasks/board',     'Bảng Kanban'],
+  ['/tasks/calendar',  'Lịch công việc'],
+  ['/tasks/reports',   'Báo cáo tiến độ'],
+  ['/tasks',           'Công việc'],
+  ['/resources',       'Tài nguyên thương hiệu'],
+  ['/settings',        'Cài đặt'],
+];
+
+const pageTitle = (pathname: string): string =>
+  ROUTE_TITLES.find(([prefix]) => pathname.startsWith(prefix))?.[1] ??
+  (pathname.includes('profile') ? 'Hồ sơ cá nhân' : 'Trang chủ');
 
 export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const { theme, toggleTheme } = useTheme();
@@ -118,12 +120,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             </div>
           </header>
 
-          <main id="main-content" tabIndex={-1} className="custom-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pt-5 pb-10 sm:px-5 sm:pt-6 lg:px-7 focus:outline-none">
+          <main id="main-content" tabIndex={-1} className="custom-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pt-5 pb-24 sm:px-5 sm:pt-6 lg:px-7 focus:outline-none">
             {/* Giới hạn bề rộng để màn hình rất rộng không kéo bảng và biểu đồ ra quá mức đọc được */}
             <div className="mx-auto w-full max-w-[1560px]">{children}</div>
           </main>
         </div>
       </div>
+
+      <TaskDock />
     </div>
   );
 };

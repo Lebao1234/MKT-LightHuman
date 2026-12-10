@@ -6,7 +6,7 @@ import { acquireJobLock } from '../config/redis';
 /**
  * Nhắc trước giờ bắt đầu công việc (buổi quay, giờ đăng bài...).
  *
- * Tái dùng nguyên hạ tầng thông báo đã có: ghi vào MongoDB rồi đẩy realtime qua
+ * Tái dùng nguyên hạ tầng thông báo đã có: ghi vào PostgreSQL rồi đẩy realtime qua
  * Socket.io, nên chuông thông báo ở frontend nhận được mà không phải sửa gì.
  *
  * CHẠY NHIỀU INSTANCE: bộ đếm nằm trong tiến trình nên mọi instance đều đánh

@@ -127,7 +127,7 @@ export const getProfile = async (req: AuthRequest, res: Response) => {
   if (!user) return res.status(401).json({ error: MSG.UNAUTHORIZED });
 
   try {
-    // ✅ Lấy đúng profile của người đang đăng nhập, không phải tất cả users
+    // Lấy đúng profile của người đang đăng nhập, không phải tất cả users
     const profile = await prisma.user.findUnique({
       where:  { id: user.id },
       select: { id: true, name: true, email: true, role: true, permissions: true, avatar_url: true }

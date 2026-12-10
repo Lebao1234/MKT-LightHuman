@@ -332,6 +332,7 @@ export const VIDEO_TYPES: PostType[] = ['VIDEO', 'REEL'];
 // ─── KPI, Trang quản trị, Cần hỗ trợ ──────────────────────────────────────────
 
 export type KpiSource = 'MANUAL' | 'AUTO';
+export type KpiPeriod = 'MONTH' | 'WEEK';
 export type CheckFrequency = 'DAILY' | 'WEEKLY' | 'MONTHLY';
 export type AdminToolStatus = 'UNCHECKED' | 'OK' | 'NEEDS_ACTION' | 'NO_ACCESS';
 
@@ -355,8 +356,44 @@ export const CHECK_FREQUENCY_LABEL: Record<CheckFrequency, string> = {
   MONTHLY: 'Hàng tháng',
 };
 
+/** Trang chủ (dashboard tổng): công việc + cảnh báo + KPI tháng. Chỉ admin / trưởng nhóm nhận được. */
+export interface MonthlyOverview {
+  month: string;
+  kpis: KpiItem[];
+  tasks: {
+    total: number;
+    done: number;
+    in_progress: number;
+    todo: number;
+    review: number;
+    /** Việc còn mở mà hạn đã qua (mọi tháng). */
+    overdue: number;
+    completion_rate: number | null;
+  };
+  alerts: {
+    tasks_overdue: number;
+    tasks_review: number;
+    posts_due: number;
+    posts_review: number;
+    campaigns_overdue: number;
+    campaigns_review: number;
+  };
+  member_progress: {
+    user: UserSummary;
+    total_tasks: number;
+    done_tasks: number;
+    review_tasks: number;
+    in_progress_tasks: number;
+    overdue_tasks: number;
+    completion_rate: number | null;
+    posts_published: number;
+  }[];
+  due_unpublished_posts: Pick<Post, 'id' | 'title' | 'type' | 'status' | 'scheduled_at' | 'channel' | 'owner' | 'campaign'>[];
+}
+
 export interface KpiItem {
   id: number;
+  period_type?: KpiPeriod;
   month: string;
   name: string;
   owner_id: number | null;

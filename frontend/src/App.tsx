@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, matchPath, useLocation } from 'react-router-dom';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
 import { SidebarProvider } from './context/SidebarContext';
@@ -8,13 +9,13 @@ import { GlobalToast } from './components/GlobalToast';
 import { FeedbackHost } from './components/common/FeedbackHost';
 import { RouteFallback } from './components/RouteFallback';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { ROLE, ALL_ROLES, hasAnyPermission, isAdminRole, type PermissionKey } from './constants/roles';
+import { ROLE, ALL_ROLES, hasAnyPermission, isManagerRole, type PermissionKey } from './constants/roles';
 
 /*
  * Mỗi màn hình là một chunk riêng, tải khi người dùng thực sự đi tới đó.
  *
  * Trước đây cả 15 trang đều import tĩnh ở đây, nên chỉ để hiện ô đăng nhập
- * trình duyệt đã phải tải xong mã của Chat, Lịch, Email, Báo cáo, cộng toàn bộ
+ * trình duyệt đã phải tải xong mã của Lịch, Báo cáo, Tài nguyên, cộng toàn bộ
  * thư viện mà những trang đó kéo theo. Gói JavaScript đầu tiên vì thế là
  * khoảng 2.1MB cho một màn hình chỉ có hai ô nhập liệu.
  *
@@ -34,16 +35,17 @@ const TasksByDuePage     = lazy(() => import('./pages/Tasks/TasksByDuePage'));
 const UserProfilePage    = lazy(() => import('./pages/User/Profile'));
 const AdminProfilePage   = lazy(() => import('./pages/Admin/Profile'));
 const MediaOverview      = lazy(() => import('./pages/Media/OverviewPage'));
+const HomeDashboard      = lazy(() => import('./pages/Dashboard/HomeDashboardPage'));
 const PostsPage          = lazy(() => import('./pages/Media/PostsPage'));
 const PostDetailPage     = lazy(() => import('./pages/Media/PostDetailPage'));
 const MetricsPage        = lazy(() => import('./pages/Media/MetricsPage'));
 const CampaignsPage      = lazy(() => import('./pages/Media/CampaignsPage'));
+const CampaignDocPage    = lazy(() => import('./pages/Media/CampaignDocPage'));
 const ChannelsPage       = lazy(() => import('./pages/Media/ChannelsPage'));
 const KpisPage           = lazy(() => import('./pages/Media/KpisPage'));
+const KpiPlanDocPage     = lazy(() => import('./pages/Media/KpiPlanDocPage'));
 const SettingsPage       = lazy(() => import('./pages/Settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
 const ResourceHubPage    = lazy(() => import('./pages/Resources/ResourceHubPage').then(m => ({ default: m.ResourceHubPage })));
-const NotesPage          = lazy(() => import('./pages/Notes/NotesPage'));
-const FileLibraryPage    = lazy(() => import('./pages/Resources/FileLibraryPage'));
 const RolesPage          = lazy(() => import('./pages/Admin/RolesPage'));
 const NoAccessPage       = lazy(() => import('./pages/NoAccessPage'));
 
@@ -51,7 +53,9 @@ const NoAccessPage       = lazy(() => import('./pages/NoAccessPage'));
 const HomeRoute = () => {
   const { user } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
-  if (isAdminRole(user.role)) return <MediaOverview />;
+  // Admin / trưởng nhóm: dashboard tổng (truyền thông + công việc + kế hoạch).
+  // Số liệu truyền thông chi tiết nằm ở Truyền thông → Tổng quan (/media).
+  if (isManagerRole(user.role)) return <HomeDashboard />;
   if (hasAnyPermission(user, ['media.view', 'media.manage'])) return <Navigate to="/media/posts" replace />;
   if (hasAnyPermission(user, ['tasks.view', 'tasks.team'])) return <Navigate to="/tasks/my-tasks" replace />;
   if (hasAnyPermission(user, ['resources.view', 'resources.manage'])) return <Navigate to="/resources" replace />;
@@ -74,6 +78,22 @@ const PrivateRoute = ({ children, allowedRoles, requiredPermissions }: {
     return <NoAccessPage required={requiredPermissions} />;
   }
   return <>{children}</>;
+};
+
+// Chuẩn hoá các route động để Speed Insights gom nhóm chỉ số theo mẫu route
+// thay vì tách lẻ theo từng ID bài đăng / chiến dịch / nhân sự.
+const PARAMETERIZED_ROUTES = [
+  '/media/posts/:id',
+  '/media/campaigns/:id/doc',
+  '/kpis/plan/:userId',
+] as const;
+
+const SpeedInsightsTracker = () => {
+  const { pathname } = useLocation();
+  const routePattern =
+    PARAMETERIZED_ROUTES.find((pattern) => matchPath(pattern, pathname)) ?? pathname;
+
+  return <SpeedInsights route={routePattern} />;
 };
 
 function App() {
@@ -125,9 +145,24 @@ function App() {
                 <CampaignsPage />
               </PrivateRoute>
             }/>
+            <Route path="/media/campaigns/:id/doc" element={
+              <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['media.view', 'media.manage']}>
+                <CampaignDocPage />
+              </PrivateRoute>
+            }/>
             <Route path="/media/channels" element={
               <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['media.view', 'media.manage']}>
                 <ChannelsPage />
+              </PrivateRoute>
+            }/>
+            <Route path="/kpis" element={
+              <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['media.view', 'media.manage', 'media.kpi']}>
+                <KpisPage />
+              </PrivateRoute>
+            }/>
+            <Route path="/kpis/plan/:userId" element={
+              <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['media.view', 'media.manage', 'media.kpi']}>
+                <KpiPlanDocPage />
               </PrivateRoute>
             }/>
             <Route path="/media/kpis" element={
@@ -166,25 +201,14 @@ function App() {
                 <ResourceHubPage />
               </PrivateRoute>
             }/>
-            <Route path="/resources/files" element={
-              <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['resources.view', 'resources.manage']}>
-                <FileLibraryPage />
-              </PrivateRoute>
-            }/>
 
             {/* Trang Lịch cũ đã gộp vào Công việc → Lịch */}
             <Route path="/calendar" element={<Navigate to="/tasks/calendar" replace />} />
 
-            <Route path="/notes" element={
-              <PrivateRoute allowedRoles={ALL_ROLES}>
-                <NotesPage />
-              </PrivateRoute>
-            }/>
-
             <Route path="/notifications" element={<Navigate to="/" replace />} />
 
             {/* Mỗi tab Cài đặt một đường dẫn; trang tự đọc tab từ URL */}
-            {['/settings', '/settings/security', '/settings/appearance', '/settings/notifications'].map((path) => (
+            {['/settings', '/settings/security', '/settings/appearance', '/settings/notifications', '/settings/users', '/settings/users/:id'].map((path) => (
               <Route key={path} path={path} element={
                 <PrivateRoute allowedRoles={ALL_ROLES}>
                   <SettingsPage />
@@ -212,6 +236,7 @@ function App() {
           {/* Global toast hiện trên mọi trang */}
           <GlobalToast />
           <FeedbackHost />
+          <SpeedInsightsTracker />
           </SidebarProvider>
         </SocketProvider>
       </AuthProvider>

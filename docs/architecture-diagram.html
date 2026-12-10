@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LightHuman — Kiến trúc hệ thống</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      /* LightHuman Brand Tokens (từ frontend/src/index.css) */
+      --color-paper:   #fbfaf6;   /* Canvas Ivory */
+      --color-paper-2: #f5f2e7;   /* Surface Alt */
+      --color-ink:     #202020;   /* Charcoal Black */
+      --color-muted:   #545454;   /* Muted Ink */
+      --color-accent:  #8a690f;   /* Luxury Gold (WCAG AA trên #fbfaf6) */
+      --color-link:    #000040;   /* Midnight Navy */
+      --font-sans:     'Geist', 'Inter', system-ui, -apple-system, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', Georgia, serif;
+      --font-mono:     'Geist Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: #000000;
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 960px; display: block; }
+
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture · LightHuman Media Workspace</p>
+    <h1>Kiến trúc hệ thống MKT-LightHuman</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 540" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="lighthuman-arch-title lighthuman-arch-desc">
+        <title id="lighthuman-arch-title">LightHuman — Kiến trúc hệ thống</title>
+        <desc id="lighthuman-arch-desc">Sơ đồ kiến trúc tổng quan của hệ thống quản lý truyền thông LightHuman gồm React 19 SPA, Express 4 API, Socket.io đẩy thông báo realtime và lưu trữ PostgreSQL, Supabase Storage, Redis.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#545454"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#8a690f"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#000040"/>
+          </marker>
+        </defs>
+
+        <!-- Nền giấy Ivory của LightHuman -->
+        <rect width="100%" height="100%" fill="#fbfaf6"/>
+
+        <!-- ═══ 1. ZONES (vẽ trước mũi tên và node) ═══ -->
+        <!-- Zone 1: Client -->
+        <rect x="36" y="40" width="216" height="408" rx="8"
+              fill="rgba(32,32,32,0.02)" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <rect x="92" y="44" width="104" height="12" rx="2" fill="#fbfaf6"/>
+        <text x="144" y="53" fill="#636363" font-size="7"
+              font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">CLIENT · VERCEL</text>
+
+        <!-- Zone 2: Core API -->
+        <rect x="308" y="40" width="304" height="408" rx="8"
+              fill="rgba(32,32,32,0.02)" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <rect x="396" y="44" width="128" height="12" rx="2" fill="#fbfaf6"/>
+        <text x="460" y="53" fill="#636363" font-size="7"
+              font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">CORE API · EXPRESS 4</text>
+
+        <!-- Zone 3: Data & Storage -->
+        <rect x="676" y="40" width="248" height="408" rx="8"
+              fill="rgba(32,32,32,0.02)" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <rect x="728" y="44" width="144" height="12" rx="2" fill="#fbfaf6"/>
+        <text x="800" y="53" fill="#636363" font-size="7"
+              font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">DATA &amp; INFRA</text>
+
+        <!-- ═══ 2. CONNECTORS (vẽ trước node) ═══ -->
+        <!-- 1. React 19 SPA -> Axios + Auth Mem -->
+        <line x1="144" y1="180" x2="144" y2="224"
+              stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- 2. Axios + Auth Mem -> API Gateway & Guards (HTTPS / JWT) -->
+        <path d="M 232,256 H 264 Q 272,256 272,248 V 132 Q 272,124 280,124 H 328"
+              fill="none" stroke="#000040" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <rect x="280" y="184" width="40" height="12" rx="2" fill="#fbfaf6"/>
+        <text x="300" y="193" fill="#636363" font-size="8"
+              font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">HTTPS</text>
+
+        <!-- 3. Socket Client -> Socket.io + Cron (WS / JWT) -->
+        <line x1="232" y1="386" x2="328" y2="386"
+              stroke="#000040" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow-link)"/>
+        <rect x="252" y="366" width="56" height="12" rx="2" fill="#fbfaf6"/>
+        <text x="280" y="375" fill="#636363" font-size="8"
+              font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">WS / JWT</text>
+
+        <!-- 4. API Gateway & Guards -> Domain Controllers -->
+        <line x1="460" y1="168" x2="460" y2="212"
+              stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- 5. Domain Controllers -> Socket.io + Cron -->
+        <line x1="460" y1="308" x2="460" y2="344"
+              stroke="#545454" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="468" y="320" width="48" height="12" rx="2" fill="#fbfaf6"/>
+        <text x="492" y="329" fill="#636363" font-size="8"
+              font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">EVENTS</text>
+
+        <!-- 6. API Gateway & Guards -> PostgreSQL (User Status Cache check) -->
+        <line x1="592" y1="124" x2="696" y2="124"
+              stroke="#545454" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="616" y="104" width="56" height="12" rx="2" fill="#fbfaf6"/>
+        <text x="644" y="113" fill="#636363" font-size="8"
+              font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">STATUS</text>
+
+        <!-- 7. Domain Controllers -> PostgreSQL (Prisma) -->
+        <line x1="592" y1="256" x2="696" y2="256"
+              fill="none" stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="624" y="236" width="40" height="12" rx="2" fill="#fbfaf6"/>
+        <text x="644" y="245" fill="#636363" font-size="8"
+              font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PRISMA</text>
+
+        <!-- 9. Domain Controllers -> Supabase + Redis (Upload & RateLimit) -->
+        <path d="M 592,288 H 636 Q 644,288 644,296 V 336 Q 644,344 652,344 H 696"
+              fill="none" stroke="#000040" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <rect x="652" y="308" width="40" height="12" rx="2" fill="#fbfaf6"/>
+        <text x="672" y="317" fill="#636363" font-size="8"
+              font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">UPLOAD</text>
+
+        <!-- 10. Socket.io + Cron -> Supabase + Redis (Redis PubSub / Lock) -->
+        <line x1="592" y1="386" x2="696" y2="386"
+              stroke="#545454" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="612" y="366" width="64" height="12" rx="2" fill="#fbfaf6"/>
+        <text x="644" y="375" fill="#636363" font-size="8"
+              font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">REDIS LOCK</text>
+
+        <!-- ═══ 3. NODES (vẽ sau mũi tên) ═══ -->
+
+        <!-- Node 1: React 19 SPA -->
+        <rect x="56" y="96" width="176" height="84" rx="6" fill="#fbfaf6"/>
+        <rect x="56" y="96" width="176" height="84" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <rect x="64" y="102" width="44" height="12" rx="2" fill="transparent" stroke="rgba(32,32,32,0.35)" stroke-width="0.8"/>
+        <text x="86" y="111" fill="#545454" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CLIENT</text>
+        <text x="144" y="140" fill="#202020" font-size="12" font-weight="600" font-family="'Geist', 'Inter', sans-serif" text-anchor="middle">React 19 SPA</text>
+        <text x="144" y="158" fill="#545454" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Vite · Tailwind 4 · Query</text>
+
+        <!-- Node 2: Axios + Auth Mem -->
+        <rect x="56" y="224" width="176" height="84" rx="6" fill="#fbfaf6"/>
+        <rect x="56" y="224" width="176" height="84" rx="6" fill="#ffffff" stroke="#000040" stroke-width="1"/>
+        <rect x="64" y="230" width="36" height="12" rx="2" fill="transparent" stroke="rgba(0,0,64,0.40)" stroke-width="0.8"/>
+        <text x="82" y="239" fill="#000040" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">AUTH</text>
+        <text x="144" y="268" fill="#202020" font-size="12" font-weight="600" font-family="'Geist', 'Inter', sans-serif" text-anchor="middle">Axios + Auth Mem</text>
+        <text x="144" y="286" fill="#545454" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">JWT 15m · Web Locks</text>
+
+        <!-- Node 3: Socket Client -->
+        <rect x="56" y="344" width="176" height="84" rx="6" fill="#fbfaf6"/>
+        <rect x="56" y="344" width="176" height="84" rx="6" fill="#ffffff" stroke="#545454" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="64" y="350" width="28" height="12" rx="2" fill="transparent" stroke="rgba(84,84,84,0.40)" stroke-width="0.8"/>
+        <text x="78" y="359" fill="#545454" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">WS</text>
+        <text x="144" y="388" fill="#202020" font-size="12" font-weight="600" font-family="'Geist', 'Inter', sans-serif" text-anchor="middle">Socket Client (Notify)</text>
+        <text x="144" y="406" fill="#545454" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Notify · Toast</text>
+
+        <!-- Node 4 (FOCAL #1 - Accent): API Gateway & Guards -->
+        <rect x="328" y="80" width="264" height="88" rx="6" fill="#fbfaf6"/>
+        <rect x="328" y="80" width="264" height="88" rx="6" fill="rgba(150,116,20,0.08)" stroke="#8a690f" stroke-width="1.2"/>
+        <rect x="336" y="86" width="36" height="12" rx="2" fill="transparent" stroke="rgba(138,105,15,0.50)" stroke-width="0.8"/>
+        <text x="354" y="95" fill="#8a690f" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">GATE</text>
+        <text x="460" y="126" fill="#000000" font-size="12" font-weight="600" font-family="'Geist', 'Inter', sans-serif" text-anchor="middle">API Gateway &amp; Guards</text>
+        <text x="460" y="144" fill="#545454" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">RateLimit · CSRF · JWT · Zod 4</text>
+
+        <!-- Node 5: Domain Controllers -->
+        <rect x="328" y="212" width="264" height="96" rx="6" fill="#fbfaf6"/>
+        <rect x="328" y="212" width="264" height="96" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <rect x="336" y="218" width="36" height="12" rx="2" fill="transparent" stroke="rgba(32,32,32,0.35)" stroke-width="0.8"/>
+        <text x="354" y="227" fill="#545454" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CORE</text>
+        <text x="460" y="260" fill="#202020" font-size="12" font-weight="600" font-family="'Geist', 'Inter', sans-serif" text-anchor="middle">Domain Controllers</text>
+        <text x="460" y="278" fill="#545454" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Media · Tasks · KPI · Assets · RBAC</text>
+
+        <!-- Node 6: Socket.io + Cron -->
+        <rect x="328" y="344" width="264" height="84" rx="6" fill="#fbfaf6"/>
+        <rect x="328" y="344" width="264" height="84" rx="6" fill="#ffffff" stroke="#545454" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="336" y="350" width="36" height="12" rx="2" fill="transparent" stroke="rgba(84,84,84,0.40)" stroke-width="0.8"/>
+        <text x="354" y="359" fill="#545454" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SYNC</text>
+        <text x="460" y="388" fill="#202020" font-size="12" font-weight="600" font-family="'Geist', 'Inter', sans-serif" text-anchor="middle">Socket.io + Cron</text>
+        <text x="460" y="406" fill="#545454" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Notify · JWT room · Reminder 60s</text>
+
+        <!-- Node 7 (FOCAL #2 - Accent): PostgreSQL (Prisma) -->
+        <rect x="696" y="80" width="208" height="200" rx="6" fill="#fbfaf6"/>
+        <rect x="696" y="80" width="208" height="200" rx="6" fill="rgba(150,116,20,0.08)" stroke="#8a690f" stroke-width="1.2"/>
+        <rect x="704" y="86" width="32" height="12" rx="2" fill="transparent" stroke="rgba(138,105,15,0.50)" stroke-width="0.8"/>
+        <text x="720" y="95" fill="#8a690f" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SQL</text>
+        <text x="800" y="166" fill="#000000" font-size="12" font-weight="600" font-family="'Geist', 'Inter', sans-serif" text-anchor="middle">PostgreSQL (Prisma)</text>
+        <text x="800" y="184" fill="#545454" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Media · Tasks · BigInt</text>
+        <text x="800" y="200" fill="#545454" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Sessions · Notify</text>
+
+        <!-- Node 9: Supabase + Redis -->
+        <rect x="696" y="312" width="208" height="116" rx="6" fill="#fbfaf6"/>
+        <rect x="696" y="312" width="208" height="116" rx="6" fill="#f5f2e7" stroke="#000040" stroke-width="1"/>
+        <rect x="704" y="318" width="40" height="12" rx="2" fill="transparent" stroke="rgba(0,0,64,0.40)" stroke-width="0.8"/>
+        <text x="724" y="327" fill="#000040" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">INFRA</text>
+        <text x="800" y="366" fill="#202020" font-size="12" font-weight="600" font-family="'Geist', 'Inter', sans-serif" text-anchor="middle">Supabase + Redis</text>
+        <text x="800" y="384" fill="#545454" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Storage 10MB · PubSub/Lock</text>
+
+        <!-- ═══ 4. LEGEND (horizontal strip at bottom) ═══ -->
+        <line x1="36" y1="476" x2="924" y2="476" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="36" y="498" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <!-- Item 1: Focal -->
+        <rect x="124" y="489" width="14" height="12" rx="2" fill="rgba(150,116,20,0.08)" stroke="#8a690f" stroke-width="1.2"/>
+        <text x="146" y="498" fill="#202020" font-size="9" font-family="'Geist', 'Inter', sans-serif">Trọng tâm (Gateway / DB chính)</text>
+
+        <!-- Item 2: Core / Store -->
+        <rect x="348" y="489" width="14" height="12" rx="2" fill="#f5f2e7" stroke="#202020" stroke-width="1"/>
+        <text x="370" y="498" fill="#202020" font-size="9" font-family="'Geist', 'Inter', sans-serif">Lưu trữ phụ trợ</text>
+
+        <!-- Item 3: Network / Auth -->
+        <line x1="488" y1="495" x2="516" y2="495" stroke="#000040" stroke-width="1.4"/>
+        <text x="524" y="498" fill="#202020" font-size="9" font-family="'Geist', 'Inter', sans-serif">HTTPS / Upload</text>
+
+        <!-- Item 4: Async / Realtime -->
+        <line x1="644" y1="495" x2="672" y2="495" stroke="#545454" stroke-width="1.2" stroke-dasharray="5,4"/>
+        <text x="680" y="498" fill="#202020" font-size="9" font-family="'Geist', 'Inter', sans-serif">Realtime / Cache / Lock</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

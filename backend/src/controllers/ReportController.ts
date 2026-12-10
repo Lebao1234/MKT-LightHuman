@@ -4,7 +4,8 @@ import { AuthRequest } from '../middlewares/auth';
 import { validQuery } from '../middlewares/validate';
 import { prisma } from '../config/db';
 import { SimpleCache } from '../helpers/memoryCache';
-import { hasPermission } from '../helpers/permissions';
+import { forbidden } from '../helpers/http';
+import { hasPermission, isManager } from '../helpers/permissions';
 import { USER_SUMMARY_SELECT } from '../helpers/userSelect';
 import { bucketKeys, DAY_MS, rangeWindow, VN_OFFSET_MS, vnMidnight, vnParts, vnToday, vnWeekStart, type Unit } from '../helpers/vnTime';
 import { parseMonthDate, resolveAutoKpisForMonth } from './KpiController';
@@ -96,9 +97,14 @@ const CHANNEL_ENGAGEMENT = Prisma.sql`COALESCE(cm.engagement, COALESCE(cm.likes,
 const channelScope = (q: OverviewQuery) =>
   q.channel_id ? Prisma.sql`AND cm.channel_id = ${q.channel_id}` : Prisma.empty;
 
+// Chuyển mốc UTC (đại diện 00:00 giờ VN) về YYYY-MM-DD lịch VN để so sánh đúng với cột DATE
+const vnYmd = (d: Date) => new Date(d.getTime() + VN_OFFSET_MS).toISOString().slice(0, 10);
+
 /** null = kỳ này không có dòng số liệu kênh nào (hoặc đang lọc theo chiến dịch). */
 const loadChannelTotals = async (q: OverviewQuery, start: Date, end: Date): Promise<ChannelTotals | null> => {
   if (q.campaign_id) return null;
+  const startYmd = vnYmd(start);
+  const endYmd = vnYmd(end);
   const [row] = await prisma.$queryRaw<Array<Record<string, unknown>>>`
     SELECT
       COUNT(*)::int                                          AS n,
@@ -107,12 +113,14 @@ const loadChannelTotals = async (q: OverviewQuery, start: Date, end: Date): Prom
       COALESCE(SUM(cm.reach), 0)::bigint                     AS reach
     FROM channel_metrics cm
     JOIN channels c ON c.id = cm.channel_id AND c.is_active
-    WHERE cm.date >= ${start}::date AND cm.date < ${end}::date + 1 ${channelScope(q)}`;
+    WHERE cm.date >= ${startYmd}::date AND cm.date < ${endYmd}::date ${channelScope(q)}`;
   if (!row || toNum(row.n) === 0) return null;
   return { views: toNum(row.views), engagement: toNum(row.engagement), reach: toNum(row.reach) };
 };
 
 const loadChannelTrend = async (q: OverviewQuery, start: Date, end: Date, truncUnit: string) => {
+  const startYmd = vnYmd(start);
+  const endYmd = vnYmd(end);
   const rows = await prisma.$queryRaw<Array<{ bucket: string; views: bigint; engagement: bigint }>>`
     SELECT
       to_char(date_trunc(${truncUnit}, cm.date::timestamp), 'YYYY-MM-DD') AS bucket,
@@ -120,7 +128,7 @@ const loadChannelTrend = async (q: OverviewQuery, start: Date, end: Date, truncU
       COALESCE(SUM(${CHANNEL_ENGAGEMENT}), 0)::bigint                     AS engagement
     FROM channel_metrics cm
     JOIN channels c ON c.id = cm.channel_id AND c.is_active
-    WHERE cm.date >= ${start}::date AND cm.date < ${end}::date + 1 ${channelScope(q)}
+    WHERE cm.date >= ${startYmd}::date AND cm.date < ${endYmd}::date ${channelScope(q)}
     GROUP BY 1`;
   return new Map(rows.map((r) => [r.bucket, r]));
 };
@@ -203,6 +211,8 @@ const computeOverview = async (q: OverviewQuery) => {
     GROUP BY p.status`;
 
   // ── Theo kênh (lượt xem & tương tác cộng từ channel_metrics như sheet "Số liệu tuần") ──
+  const endYmd = vnYmd(end);
+  const startYmd = start ? vnYmd(start) : null;
   const byChannel = await prisma.$queryRaw<Array<Record<string, unknown>>>`
     WITH cm_period AS (
       SELECT
@@ -211,17 +221,17 @@ const computeOverview = async (q: OverviewQuery) => {
         COALESCE(SUM(COALESCE(engagement, COALESCE(likes, 0) + COALESCE(comments, 0) + COALESCE(shares, 0))), 0)::bigint AS engagement,
         COALESCE(SUM(reach), 0)::bigint AS reach
       FROM channel_metrics
-      WHERE date >= ${start}::date AND date < ${end}::date + 1
+      WHERE date < ${endYmd}::date ${startYmd ? Prisma.sql`AND date >= ${startYmd}::date` : Prisma.empty}
       GROUP BY channel_id
     ),
     followers_end AS (
       SELECT DISTINCT ON (channel_id) channel_id, followers
-      FROM channel_metrics WHERE date < ${end}::date + 1
+      FROM channel_metrics WHERE date < ${endYmd}::date
       ORDER BY channel_id, date DESC
     ),
     followers_start AS (
       SELECT DISTINCT ON (channel_id) channel_id, followers
-      FROM channel_metrics WHERE date < ${start}::date + 1
+      FROM channel_metrics WHERE ${startYmd ? Prisma.sql`date < ${startYmd}::date` : Prisma.sql`FALSE`}
       ORDER BY channel_id, date DESC
     )
     SELECT
@@ -590,12 +600,18 @@ export const leaderWeekly = async (req: AuthRequest, res: Response) => {
 // ─── GIAI ĐOẠN 4: TỔNG QUAN THÁNG ──────────────────────────────────────────────
 
 export const monthlyOverview = async (req: AuthRequest, res: Response) => {
+  // Có tổng hợp việc làm theo từng người (dữ liệu cá nhân) → chỉ admin / trưởng nhóm.
+  if (!req.user || !isManager(req.user)) throw forbidden();
+
   const q = validQuery<MonthlyOverviewQuery>(req);
   const { start, end, label } = parseMonthDate(q.month);
   const now = new Date();
   const dueCutoff = end.getTime() < now.getTime() ? end : now;
 
-  const [kpiResult, users, monthTasks, monthPosts, dueUnpublished] = await Promise.all([
+  const todayStart = vnToday(now).start;
+  const endOfToday = vnToday(now).end;
+
+  const [kpiResult, users, monthTasks, monthPosts, dueUnpublished, overdueOpenTasks, postsDueCount, postsReview, campaignsOverdue, campaignsReview] = await Promise.all([
     resolveAutoKpisForMonth(label),
     prisma.user.findMany({
       where:   { approved: true },
@@ -629,29 +645,81 @@ export const monthlyOverview = async (req: AuthRequest, res: Response) => {
       orderBy: { scheduled_at: 'asc' },
       take: 100,
     }),
+    // Việc còn mở mà hạn đã qua (trước 0h hôm nay), mọi tháng: việc trễ từ tháng trước vẫn cần thấy.
+    prisma.task.findMany({
+      where:  { status: { in: ['TODO', 'IN_PROGRESS', 'REVIEW'] }, due_at: { lt: todayStart } },
+      select: { owner_id: true, assignee_id: true },
+    }),
+    // "Bài đến hạn" = ngày đăng dự kiến ≤ hôm nay mà chưa đăng / huỷ (không giới hạn 100 như danh sách)
+    prisma.post.count({
+      where: { status: { notIn: ['PUBLISHED', 'ARCHIVED', 'CANCELLED'] }, scheduled_at: { lt: endOfToday } },
+    }),
+    prisma.post.count({ where: { status: 'REVIEW' } }),
+    prisma.campaign.count({
+      where: { status: { in: ['PLANNED', 'ACTIVE', 'PAUSED', 'PENDING_REVIEW'] }, end_date: { lt: todayStart } },
+    }),
+    prisma.campaign.count({ where: { status: 'PENDING_REVIEW' } }),
   ]);
 
-  const member_progress = users.map((u) => {
-    const uTasks = monthTasks.filter((t) => (t.assignee_id ?? t.owner_id) === u.id);
-    const doneTasks = uTasks.filter((t) => t.status === 'DONE').length;
-    const reviewTasks = uTasks.filter((t) => t.status === 'REVIEW').length;
-    const postsPublished = monthPosts.filter(
-      (p) => p.owner_id === u.id || p.assignees.some((a) => a.user_id === u.id)
-    ).length;
+  // Việc đã Hủy không tính vào tổng — khớp cách bảng tính tổng quan đếm (Hùng 16/19)
+  const counted = monthTasks.filter((t) => t.status !== 'CANCELLED');
+  const nTasks = (st: TaskStatus) => counted.filter((t) => t.status === st).length;
+  const tasks = {
+    total:           counted.length,
+    done:            nTasks('DONE'),
+    in_progress:     nTasks('IN_PROGRESS'),
+    todo:            nTasks('TODO'),
+    review:          nTasks('REVIEW'),
+    overdue:         overdueOpenTasks.length,
+    completion_rate: counted.length > 0 ? Math.round((nTasks('DONE') / counted.length) * 1000) / 10 : null,
+  };
 
-    return {
-      user:            u,
-      total_tasks:     uTasks.length,
-      done_tasks:      doneTasks,
-      review_tasks:    reviewTasks,
-      completion_rate: uTasks.length > 0 ? Math.round((doneTasks / uTasks.length) * 1000) / 10 : null,
-      posts_published: postsPublished,
-    };
-  });
+  // Người có việc nhưng tài khoản chưa được duyệt vẫn phải hiện ra: việc của họ đã nằm
+  // trong tổng ở trên, bỏ họ khỏi bảng thì tổng từng người không cộng ra tổng.
+  const knownIds = new Set(users.map((u) => u.id));
+  const extraIds = [...new Set([...monthTasks, ...overdueOpenTasks].map((t) => t.assignee_id ?? t.owner_id))]
+    .filter((id) => !knownIds.has(id));
+  const extraUsers = extraIds.length
+    ? await prisma.user.findMany({
+        where:  { id: { in: extraIds } },
+        select: { id: true, name: true, email: true, role: true, avatar_url: true },
+      })
+    : [];
+  const progressUsers = [...users, ...extraUsers].sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'vi'));
+
+  const member_progress = progressUsers
+    .map((u) => {
+      const uTasks = counted.filter((t) => (t.assignee_id ?? t.owner_id) === u.id);
+      const doneTasks = uTasks.filter((t) => t.status === 'DONE').length;
+      const postsPublished = monthPosts.filter(
+        (p) => p.owner_id === u.id || p.assignees.some((a) => a.user_id === u.id)
+      ).length;
+
+      return {
+        user:              u,
+        total_tasks:       uTasks.length,
+        done_tasks:        doneTasks,
+        review_tasks:      uTasks.filter((t) => t.status === 'REVIEW').length,
+        in_progress_tasks: uTasks.filter((t) => t.status === 'IN_PROGRESS').length,
+        overdue_tasks:     overdueOpenTasks.filter((t) => (t.assignee_id ?? t.owner_id) === u.id).length,
+        completion_rate:   uTasks.length > 0 ? Math.round((doneTasks / uTasks.length) * 1000) / 10 : null,
+        posts_published:   postsPublished,
+      };
+    })
+    .filter((m) => m.total_tasks > 0 || m.posts_published > 0 || m.overdue_tasks > 0);
 
   res.json({
     month:                 label,
     kpis:                  kpiResult.items,
+    tasks,
+    alerts: {
+      tasks_overdue:     tasks.overdue,
+      tasks_review:      tasks.review,
+      posts_due:         postsDueCount,
+      posts_review:      postsReview,
+      campaigns_overdue: campaignsOverdue,
+      campaigns_review:  campaignsReview,
+    },
     member_progress,
     due_unpublished_posts: dueUnpublished,
   });

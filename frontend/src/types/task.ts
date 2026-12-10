@@ -77,6 +77,17 @@ export interface TaskSummary {
 /** Loại mặc định khi tạo việc mới. */
 export const DEFAULT_TASK_TYPE: TaskType = 'CONTENT';
 
+export const TASK_TYPE_LABEL: Record<TaskType, string> = {
+  IDEA:       'Lên ý tưởng',
+  CONTENT:    'Viết nội dung',
+  DESIGN:     'Thiết kế',
+  SHOOTING:   'Quay chụp',
+  EDITING:    'Dựng / hậu kỳ',
+  PUBLISHING: 'Đăng bài',
+  REPORTING:  'Đo lường số liệu',
+  OTHER:      'Khác',
+};
+
 /** Màu nhận diện từng công đoạn — dùng cho chấm màu trên lịch và biểu đồ báo cáo. */
 export const TASK_TYPE_COLOR: Record<TaskType, string> = {
   IDEA:       '#d97706',

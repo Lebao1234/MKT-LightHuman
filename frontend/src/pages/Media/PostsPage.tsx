@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+﻿import React, { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Columns3, ExternalLink, List, Plus, Search } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
@@ -6,10 +6,13 @@ import { PostFormModal } from '../../components/Media/PostFormModal';
 import { PostKanban } from '../../components/Media/PostKanban';
 import { Avatar, EmptyState, engagementOf, formatCompactNumber } from '../../components/Media/MediaUi';
 import { StatusBadge } from '../../components/common/StatusBadge';
-import { pageTitle, primaryButton, toolbarButton, toolbarSearch, toolbarSelect } from '../../components/common/ui';
+import { pageTitle, primaryButton, toolbarButton, toolbarSearch, toolbarSelect } from '../../constants/ui';
 import { Pagination } from '../../components/ui/pagination';
 import { EmptyCell, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import { useCampaigns, useChannels, usePosts, useTags, type PostFilters } from '../../hooks/useMedia';
+import { useBulkDelete } from '../../hooks/useBulkDelete';
+import { BulkActionBar, SelectAllCheckbox, SelectCheckbox } from '../../components/Table/BulkSelect';
+import { useRowSelection } from '../../hooks/useRowSelection';
 import { formatDate } from '../../utils/datetime';
 import {
   PLATFORM_LABEL,
@@ -72,6 +75,16 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
 
   const { data, isLoading, isPlaceholderData } = usePosts(filters);
   const posts = useMemo(() => data?.data ?? [], [data]);
+
+  // Chỉ những bài mình được xoá mới chọn được — backend vẫn kiểm tra lại từng bài.
+  const deletableIds = useMemo(() => posts.filter((p) => p.can_delete).map((p) => p.id), [posts]);
+  const selection = useRowSelection(deletableIds);
+  const bulkDelete = useBulkDelete({
+    path: '/posts/bulk-delete',
+    noun: 'bài đăng',
+    invalidate: ['posts', 'campaigns'],
+    confirmMessage: 'Tệp đính kèm, số liệu và ghi chú của các bài này cũng bị xoá. Thao tác này không thể hoàn tác.',
+  });
 
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -189,26 +202,47 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
           </div>
         ) : (
           <div className={`flex flex-col gap-3 ${isPlaceholderData ? 'opacity-60' : ''}`}>
+            <BulkActionBar
+              count={selection.selectedIds.length}
+              noun="bài đăng"
+              busy={bulkDelete.isPending}
+              onClear={selection.clear}
+              onDelete={async () => { if (await bulkDelete.run(selection.selectedIds)) selection.clear(); }}
+            />
             <TableContainer>
-              <Table>
+              {/* Bảng gọn: ô thấp hơn, chữ 13px, không còn cột Chiến dịch riêng (đưa xuống dòng phụ) */}
+              <Table className="[--table-edge:14px] [&_td]:py-2 [&_td]:text-[13px] [&_th]:h-9">
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-10 pr-0"><SelectAllCheckbox selection={selection} disabled={deletableIds.length === 0} /></TableHead>
                     <TableHead>Nội dung</TableHead>
                     <TableHead>Trạng thái</TableHead>
                     <TableHead>Ngày đăng</TableHead>
                     <TableHead>Kênh</TableHead>
                     <TableHead>Người làm</TableHead>
-                    <TableHead className="text-right">Lượt xem · Tương tác</TableHead>
-                    <TableHead className="hidden 2xl:table-cell">Chiến dịch</TableHead>
+                    <TableHead className="text-right" title="Lượt xem · Tương tác">Xem · T.tác</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {posts.map((p) => (
-                    <TableRow key={p.id}>
-                      <TableCell className="max-w-[340px]">
+                    <TableRow key={p.id} data-state={selection.isSelected(p.id) ? 'selected' : undefined}>
+                      <TableCell className="w-10 pr-0">
+                        <SelectCheckbox
+                          checked={selection.isSelected(p.id)}
+                          onChange={() => selection.toggle(p.id)}
+                          disabled={!p.can_delete}
+                          label={`Chọn "${p.title}"`}
+                        />
+                      </TableCell>
+                      <TableCell className="max-w-[360px]">
                         <Link to={`/media/posts/${p.id}`} className="block truncate font-medium text-fg hover:text-brand-text">{p.title}</Link>
-                        <div className="mt-0.5 flex items-center gap-1.5 text-xs text-fg-subtle">
-                          {POST_TYPE_LABEL[p.type]}
+                        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-fg-subtle">
+                          <span className="shrink-0">{POST_TYPE_LABEL[p.type]}</span>
+                          {p.campaign && (
+                            <Link to={`/media/campaigns?id=${p.campaign.id}`} className="min-w-0 truncate hover:text-brand-text" title={`Chiến dịch: ${p.campaign.name}`}>
+                              · {p.campaign.name}
+                            </Link>
+                          )}
                           {p.tags.slice(0, 2).map((t) => <span key={t.id}>#{t.name}</span>)}
                           {p.url && (
                             <a href={p.url} target="_blank" rel="noopener noreferrer" aria-label="Mở bài trên nền tảng" title="Mở bài trên nền tảng" className="-m-2 inline-flex p-2 text-fg-faint transition hover:text-fg">
@@ -221,7 +255,14 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
                       <TableCell className="tnum whitespace-nowrap">
                         {p.published_at ? formatDate(p.published_at) : p.scheduled_at ? <span className="text-fg-subtle">Lịch {formatDate(p.scheduled_at)}</span> : <EmptyCell />}
                       </TableCell>
-                      <TableCell>{p.channel ? <span className="whitespace-nowrap">{p.channel.name}<span className="ml-1 text-xs text-fg-faint">{PLATFORM_LABEL[p.channel.platform]}</span></span> : <EmptyCell />}</TableCell>
+                      <TableCell className="max-w-[200px]">
+                        {p.channel ? (
+                          <div className="min-w-0 leading-tight" title={`${p.channel.name} (${PLATFORM_LABEL[p.channel.platform]})`}>
+                            <div className="truncate">{p.channel.name}</div>
+                            <div className="text-xs text-fg-faint">{PLATFORM_LABEL[p.channel.platform]}</div>
+                          </div>
+                        ) : <EmptyCell />}
+                      </TableCell>
                       <TableCell>
                         <div className="flex -space-x-1.5">
                           {p.owner && <Avatar name={p.owner.name} src={p.owner.avatar_url} />}
@@ -237,7 +278,6 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
                           </>
                         ) : <EmptyCell />}
                       </TableCell>
-                      <TableCell className="hidden max-w-[180px] truncate 2xl:table-cell">{p.campaign ? <Link to={`/media/campaigns?id=${p.campaign.id}`} className="hover:text-brand-text">{p.campaign.name}</Link> : <EmptyCell />}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

@@ -4,11 +4,14 @@ import { AuthRequest } from '../middlewares/auth';
 import { validBody, validQuery } from '../middlewares/validate';
 import { prisma } from '../config/db';
 import { parseId } from '../helpers/parseId';
-import { vnToday } from '../helpers/vnTime';
+import { vnMidnight, vnParts, vnToday } from '../helpers/vnTime';
 import { hasPermission } from '../helpers/permissions';
 import { getUserStatus } from '../helpers/userStatusCache';
 import { sendRealtimeNotification } from '../sockets/socketManager';
 import type { CreateTaskInput, UpdateTaskInput, ListTasksQuery } from '../schemas/task';
+import type { BulkIdsInput } from '../schemas/common';
+import { forbidden, HttpError, notFound } from '../helpers/http';
+import { runBulkDelete } from '../helpers/bulk';
 
 /* ==========================================================================
    CÔNG VIỆC — QUYỀN
@@ -196,6 +199,12 @@ const buildScopeFilter = (scope: ListTasksQuery['scope']): Prisma.TaskWhereInput
           { AND: [{ start_at: null }, { due_at: null }] },
         ],
       };
+    }
+    case 'next_month': {
+      const { y, m } = vnParts(now);
+      const from = vnMidnight(y, m + 1, 1);
+      const to = new Date(vnMidnight(y, m + 2, 1).getTime() - 1);
+      return { AND: [{ status: { in: OPEN_STATUSES } }, withinRange(from, to)] };
     }
     case 'overdue':
       return {
@@ -435,21 +444,39 @@ export const Delete = async (req: AuthRequest, res: Response) => {
   if (id === null) return res.status(400).json({ error: 'ID công việc không hợp lệ.' });
 
   try {
-    const existing = await prisma.task.findUnique({
-      where:   { id },
-      include: { collaborators: { select: { user_id: true } } },
-    });
-    if (!existing || !canView(user, existing)) return res.status(404).json({ error: 'Không tìm thấy công việc.' });
-    if (!canManage(user, existing)) {
-      return res.status(403).json({ error: 'Chỉ người giao việc hoặc quản lý được xoá công việc này.' });
-    }
-
-    await prisma.task.delete({ where: { id } });
+    await deleteTaskById(user, id);
     return res.json({ message: 'Đã xoá công việc.' });
   } catch (err) {
+    if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
     console.error('Lỗi xoá công việc:', err);
     return res.status(500).json({ error: 'Lỗi hệ thống khi xoá công việc.' });
   }
+};
+
+// POST /tasks/bulk-delete — từng việc vẫn đi qua đúng kiểm tra quyền của xoá đơn
+// (việc là dữ liệu cá nhân: việc người khác không thấy được thì báo "không tìm thấy").
+export const BulkDelete = async (req: AuthRequest, res: Response) => {
+  const user = req.user;
+  if (!user) return res.status(401).json({ error: 'Chưa xác thực.' });
+
+  const { ids } = validBody<BulkIdsInput>(req);
+  try {
+    return res.json(await runBulkDelete(ids, (id) => deleteTaskById(user, id)));
+  } catch (err) {
+    console.error('Lỗi xoá hàng loạt công việc:', err);
+    return res.status(500).json({ error: 'Lỗi hệ thống khi xoá công việc.' });
+  }
+};
+
+const deleteTaskById = async (user: Actor, id: number) => {
+  const existing = await prisma.task.findUnique({
+    where:   { id },
+    include: { collaborators: { select: { user_id: true } } },
+  });
+  if (!existing || !canView(user, existing)) throw notFound('Không tìm thấy công việc.');
+  if (!canManage(user, existing)) throw forbidden('Chỉ người giao việc hoặc quản lý được xoá công việc này.');
+
+  await prisma.task.delete({ where: { id } });
 };
 
 // ─── TỔNG QUAN CHO TRANG CHỦ ─────────────────────────────────────────────────

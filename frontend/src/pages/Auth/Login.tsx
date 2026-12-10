@@ -43,7 +43,7 @@ export const Login: React.FC = () => {
   return (
     <AuthShell
       title="Đăng nhập"
-      subtitle="Dùng email công việc để vào hệ thống."
+      subtitle="Email và mật khẩu của bạn"
       footer={
         <p>
           Chưa có tài khoản?{' '}
@@ -67,7 +67,7 @@ export const Login: React.FC = () => {
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor="login-email" className={authLabelClass}>
-            Email hoặc tên đăng nhập
+            Email
           </label>
           <input
             id="login-email"
@@ -77,7 +77,7 @@ export const Login: React.FC = () => {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             className={authInputClass}
-            placeholder="ten@congty.vn"
+            placeholder="Nhập email của bạn"
           />
         </div>
 

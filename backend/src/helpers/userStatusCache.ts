@@ -15,7 +15,7 @@ import { prisma } from '../config/db';
  * tế thay đổi có hiệu lực ngay; TTL chỉ là lưới an toàn cho những đường ghi
  * chưa được gắn (ví dụ sửa trực tiếp trong cơ sở dữ liệu).
  *
- * GIỚI HẠN ĐÃ BIẾT: bộ đệm nằm trong tiến trình, giống `userSocketMap` và bộ
+ * GIỚI HẠN ĐÃ BIẾT: bộ đệm nằm trong tiến trình, giống room Socket.io và bộ
  * đếm nhắc lịch. Chạy nhiều instance thì mỗi instance giữ bản sao riêng, và
  * `invalidateUserStatus` chỉ xoá được bản sao của instance nhận request. Khi
  * nào cần scale ngang thì chuyển cả ba sang Redis cùng một lúc.

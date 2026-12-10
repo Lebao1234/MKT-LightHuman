@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient, queryOptions }
 import api from '../services/api';
 import { Task, TaskSummary, TaskStatus, TaskType, TaskView } from '../types/task';
 
-export type TaskScope = 'today' | 'upcoming' | 'overdue' | 'all';
+export type TaskScope = 'today' | 'upcoming' | 'next_month' | 'overdue' | 'all';
 
 interface TaskFilters {
   scope: TaskScope;

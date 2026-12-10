@@ -1,16 +1,17 @@
-import React, { useMemo } from 'react';
+﻿import React, { useMemo } from 'react';
 import { TaskViewControl } from './TaskViewControl';
 import { useTasks, TaskScope } from '../../hooks/useTasks';
 import { TaskStatus, TASK_STATUS_LABEL } from '../../types/task';
-import { toolbarSelect } from '../../components/common/ui';
+import { toolbarSelect } from '../../constants/ui';
 import { TasksShell } from './TasksShell';
 import { TaskListBox } from './TaskRow';
 
 const SCOPES: { value: TaskScope; label: string }[] = [
-  { value: 'all',      label: 'Tất cả' },
-  { value: 'today',    label: 'Hôm nay' },
-  { value: 'upcoming', label: '7 ngày tới' },
-  { value: 'overdue',  label: 'Quá hạn' },
+  { value: 'all',        label: 'Tất cả' },
+  { value: 'today',      label: 'Hôm nay' },
+  { value: 'upcoming',   label: '7 ngày tới' },
+  { value: 'next_month', label: 'Tháng tới' },
+  { value: 'overdue',    label: 'Quá hạn' },
 ];
 
 /** /tasks — toàn bộ công việc, lọc theo khoảng thời gian, loại và trạng thái. */

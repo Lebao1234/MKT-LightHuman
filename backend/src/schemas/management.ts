@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { optionalHttpUrl, optionalId, optionalText, requiredText } from './common';
 
 export const KPI_SOURCES = ['MANUAL', 'AUTO'] as const;
+export const KPI_PERIODS = ['MONTH', 'WEEK'] as const;
 export const CHECK_FREQUENCIES = ['DAILY', 'WEEKLY', 'MONTHLY'] as const;
 export const ADMIN_TOOL_STATUSES = ['UNCHECKED', 'OK', 'NEEDS_ACTION', 'NO_ACCESS'] as const;
 
@@ -21,27 +22,49 @@ const optionalNumber = z
   })
   .refine((v) => v == null || Number.isFinite(v), { message: 'Giá trị phải là số hợp lệ.' });
 
-// ─── KPI THÁNG ────────────────────────────────────────────────────────────────
+// ─── KPI TUẦN / THÁNG ────────────────────────────────────────────────────────
+
+const periodParam = z
+  .string()
+  .regex(/^\d{4}-\d{2}(-\d{2})?$/, 'Kỳ phải có định dạng YYYY-MM hoặc YYYY-MM-DD.');
 
 export const listKpisQuerySchema = z.object({
-  month: monthParam,
+  period_type: z.enum(KPI_PERIODS).default('MONTH'),
+  month:       periodParam.optional(),
+  owner_id:    z.coerce.number().int().positive().optional(),
 });
 
-const kpiFields = {
-  month:      z.string().regex(/^\d{4}-\d{2}(-\d{2})?$/, 'Tháng phải có định dạng YYYY-MM.'),
-  name:       requiredText(200, 'Tên hạng mục KPI là bắt buộc.'),
-  owner_id:   optionalId,
-  target:     optionalNumber,
-  actual:     optionalNumber,
-  unit:       optionalText(50),
-  source:     z.enum(KPI_SOURCES).default('MANUAL'),
-  auto_key:   optionalText(100),
-  note:       optionalText(2000),
-  sort_order: z.coerce.number().int().min(0).max(9999).default(0),
+// Tách base fields (không .default) để updateKpiSchema không âm thầm ghi đè khi PUT partial
+const kpiBaseFields = {
+  period_type: z.enum(KPI_PERIODS),
+  month:       periodParam,
+  name:        requiredText(200, 'Tên hạng mục KPI là bắt buộc.'),
+  owner_id:    optionalId,
+  target:      optionalNumber,
+  actual:      optionalNumber,
+  unit:        optionalText(50),
+  source:      z.enum(KPI_SOURCES),
+  auto_key:    optionalText(100),
+  note:        optionalText(2000),
+  sort_order:  z.coerce.number().int().min(0).max(9999),
 };
 
-export const createKpiSchema = z.object(kpiFields).strict();
-export const updateKpiSchema = z.object(kpiFields).partial().strict();
+export const createKpiSchema = z
+  .object({
+    ...kpiBaseFields,
+    period_type: kpiBaseFields.period_type.default('MONTH'),
+    source:      kpiBaseFields.source.default('MANUAL'),
+    sort_order:  kpiBaseFields.sort_order.default(0),
+  })
+  .strict();
+export const updateKpiSchema = z.object(kpiBaseFields).partial().strict();
+
+export const cloneKpiSchema = z.object({
+  period_type:   z.enum(KPI_PERIODS).default('MONTH'),
+  target_period: periodParam,
+  source_period: periodParam.optional(),
+  owner_id:      optionalId,
+}).strict();
 
 // ─── TRANG QUẢN TRỊ ───────────────────────────────────────────────────────────
 
@@ -51,7 +74,8 @@ export const listAdminToolsQuerySchema = z.object({
   checker_id: z.coerce.number().int().positive().optional(),
 });
 
-const adminToolFields = {
+// Tách base fields (không .default) để updateAdminToolSchema không âm thầm ghi đè khi PUT partial
+const adminToolBaseFields = {
   platform:        requiredText(50, 'Nền tảng là bắt buộc.'),
   name:            requiredText(200, 'Tên trang/công cụ là bắt buộc.'),
   purpose:         optionalText(500),
@@ -60,16 +84,23 @@ const adminToolFields = {
   primary_admin:   optionalText(200),
   secondary_admin: optionalText(200),
   checklist:       optionalText(2000),
-  frequency:       z.enum(CHECK_FREQUENCIES).default('WEEKLY'),
+  frequency:       z.enum(CHECK_FREQUENCIES),
   checker_id:      optionalId,
-  status:          z.enum(ADMIN_TOOL_STATUSES).default('UNCHECKED'),
+  status:          z.enum(ADMIN_TOOL_STATUSES),
   note:            optionalText(2000),
   channel_id:      optionalId,
-  sort_order:      z.coerce.number().int().min(0).max(9999).default(0),
+  sort_order:      z.coerce.number().int().min(0).max(9999),
 };
 
-export const createAdminToolSchema = z.object(adminToolFields).strict();
-export const updateAdminToolSchema = z.object(adminToolFields).partial().strict();
+export const createAdminToolSchema = z
+  .object({
+    ...adminToolBaseFields,
+    frequency:  adminToolBaseFields.frequency.default('WEEKLY'),
+    status:     adminToolBaseFields.status.default('UNCHECKED'),
+    sort_order: adminToolBaseFields.sort_order.default(0),
+  })
+  .strict();
+export const updateAdminToolSchema = z.object(adminToolBaseFields).partial().strict();
 
 export const checkAdminToolSchema = z
   .object({
@@ -106,6 +137,7 @@ export const monthlyOverviewQuerySchema = z.object({
 export type ListKpisQuery             = z.infer<typeof listKpisQuerySchema>;
 export type CreateKpiInput            = z.infer<typeof createKpiSchema>;
 export type UpdateKpiInput            = z.infer<typeof updateKpiSchema>;
+export type CloneKpiInput             = z.infer<typeof cloneKpiSchema>;
 export type ListAdminToolsQuery       = z.infer<typeof listAdminToolsQuerySchema>;
 export type CreateAdminToolInput      = z.infer<typeof createAdminToolSchema>;
 export type UpdateAdminToolInput      = z.infer<typeof updateAdminToolSchema>;

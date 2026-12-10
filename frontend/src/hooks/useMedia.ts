@@ -9,7 +9,9 @@ import type {
   Channel,
   ChannelMetric,
   KpiItem,
+  KpiPeriod,
   MediaOverview,
+  MonthlyOverview,
   OverviewRange,
   Paginated,
   Post,
@@ -457,6 +459,19 @@ export const useMediaOverview = (params: { range: OverviewRange; channel_id?: nu
       ),
   });
 
+/** Dashboard tổng của trang chủ (công việc + KPI tháng + cảnh báo). Chỉ gọi khi là quản lý. */
+export const useMonthlyOverview = (enabled = true) =>
+  useQuery({
+    queryKey: ['monthlyOverview'],
+    enabled,
+    staleTime: 30_000,
+    queryFn: () =>
+      withErrorMessage(
+        async () => (await api.get<MonthlyOverview>('/reports/monthly-overview')).data,
+        'Không tải được số liệu tổng quan hoạt động.'
+      ),
+  });
+
 // ─── LỰA CHỌN ĐỂ GẮN (task, ghi chú cá nhân, tài nguyên) ──────────────────────
 
 export interface MediaOptions {
@@ -489,14 +504,14 @@ export const useMediaOptions = () => {
   });
 };
 
-// ─── KPI THÁNG ────────────────────────────────────────────────────────────────
+// ─── KPI TUẦN / THÁNG ────────────────────────────────────────────────────────
 
-export const useKpis = (month?: string) =>
+export const useKpis = (params: { period_type?: KpiPeriod; month?: string; owner_id?: number } = {}) =>
   useQuery({
-    queryKey: ['kpis', month ?? ''],
+    queryKey: ['kpis', params.period_type ?? 'MONTH', params.month ?? '', params.owner_id ?? ''],
     queryFn: () =>
       withErrorMessage(
-        async () => (await api.get<{ month: string; items: KpiItem[] }>(`/kpis${qs({ month })}`)).data,
+        async () => (await api.get<{ period_type: KpiPeriod; month: string; items: KpiItem[] }>(`/kpis${qs(params)}`)).data,
         'Không tải được danh sách KPI.'
       ),
   });
@@ -504,10 +519,23 @@ export const useKpis = (month?: string) =>
 export const useSaveKpi = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: Partial<KpiItem> & { id?: number; month?: string }) =>
+    mutationFn: ({ id, ...data }: Partial<KpiItem> & { id?: number; month?: string; period_type?: KpiPeriod }) =>
       withErrorMessage(
         async () => (id ? await api.put<KpiItem>(`/kpis/${id}`, data) : await api.post<KpiItem>('/kpis', data)).data,
         'Không lưu được KPI.'
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['kpis'] }),
+  });
+};
+
+export const useCloneKpis = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { period_type: KpiPeriod; target_period: string; source_period?: string; owner_id?: number }) =>
+      withErrorMessage(
+        async () =>
+          (await api.post<{ created_count: number; skipped_count: number; source_period: string; target_period: string }>('/kpis/clone', payload)).data,
+        'Không sao chép được KPI từ kỳ trước.'
       ),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['kpis'] }),
   });

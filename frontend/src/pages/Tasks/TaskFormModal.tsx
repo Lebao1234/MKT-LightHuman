@@ -1,31 +1,37 @@
 import React, { useState } from 'react';
-import {
-  X,
-  UserCheck,
-  Clock,
-  MapPin,
-  Link2,
-  Bell,
-  AlertCircle,
-  Timer,
-  ChevronDown,
-  CalendarPlus,
-  FileText,
-  Flame,
-} from 'lucide-react';
+import { AlertCircle, Bell, ChevronDown, Timer } from 'lucide-react';
 import {
   Task,
   TaskStatus,
   TaskPriority,
+  TASK_STATUSES,
+  TASK_PRIORITIES,
   TASK_STATUS_LABEL,
+  TASK_STATUS_COLOR,
   TASK_PRIORITY_LABEL,
   REMIND_OPTIONS,
 } from '../../types/task';
 import { TargetOptions } from '../../components/common/TargetOptions';
+import { Field, Modal, SelectInput, inputClass, textareaClass } from '../../components/Media/MediaUi';
 import { encodeTarget, decodeTarget } from '../../lib/target';
+import { cn } from '../../lib/cn';
 import { useUsers } from '../../hooks/useUsers';
 import { useAuth } from '../../context/AuthContext';
-import { toDateTimeLocalValue, fromDateTimeLocalValue } from '../../utils/datetime';
+import { toDateTimeLocalValue, fromDateTimeLocalValue, addDays, endOfDay } from '../../utils/datetime';
+
+/* ==========================================================================
+   FORM THÊM / SỬA CÔNG VIỆC
+   --------------------------------------------------------------------------
+   Trước đây 12 ô xếp một cột, ba ô ngày giờ luôn mở và không có ranh giới giữa
+   "việc gì", "ai làm", "khi nào". Giờ chia bốn nhóm theo đúng thứ tự người ta
+   nghĩ về một việc:
+     1. Nội dung  — tiêu đề, mô tả
+     2. Tiến độ   — trạng thái, ưu tiên (chọn một chạm, không mở danh sách)
+     3. Ai làm    — người thực hiện, người phối hợp
+     4. Hạn       — hạn chót + nút chọn nhanh; giờ làm việc & nhắc việc, địa điểm,
+                    gắn với bài đăng, ghi chú chỉ mở ra khi cần
+   Dùng Modal chung nên có Esc để đóng và hiện thành bảng trượt trên điện thoại.
+   ========================================================================== */
 
 interface Props {
   task: Task | null;
@@ -40,7 +46,7 @@ const getDurationInfo = (startStr: string, endStr: string): { text: string; isIn
   const end = new Date(endStr).getTime();
   if (Number.isNaN(start) || Number.isNaN(end)) return null;
   const diffMs = end - start;
-  if (diffMs <= 0) return { text: 'Thời điểm kết thúc phải sau bắt đầu', isInvalid: true };
+  if (diffMs <= 0) return { text: 'Kết thúc phải sau bắt đầu', isInvalid: true };
   const totalMinutes = Math.floor(diffMs / 60000);
   const hours = Math.floor(totalMinutes / 60);
   const mins = totalMinutes % 60;
@@ -49,7 +55,7 @@ const getDurationInfo = (startStr: string, endStr: string): { text: string; isIn
   return { text: `${mins} phút`, isInvalid: false };
 };
 
-// Helper tính mốc thời gian nhắc nhở cụ thể để người dùng xem trước
+// Mốc nhắc cụ thể để người dùng xem trước
 const getReminderInfo = (startStr: string, remindMinutesStr: string): string | null => {
   if (!startStr || !remindMinutesStr) return null;
   const mins = Number(remindMinutesStr);
@@ -61,6 +67,74 @@ const getReminderInfo = (startStr: string, remindMinutesStr: string): string | n
   const dateStr = remindDate.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
   return `Chuông báo sẽ gửi lúc ${timeStr} ngày ${dateStr}`;
 };
+
+/** Nhóm trong form: tiêu đề nhỏ + nội dung, ngăn cách nhau bằng một đường kẻ mảnh. */
+const Section: React.FC<{ title: string; hint?: string; first?: boolean; children: React.ReactNode }> = ({ title, hint, first, children }) => (
+  <section className={cn('flex flex-col gap-3', !first && 'border-t border-divider pt-5')}>
+    <div>
+      <h3 className="text-[13px] font-semibold text-fg">{title}</h3>
+      {hint && <p className="mt-0.5 text-xs text-fg-subtle">{hint}</p>}
+    </div>
+    {children}
+  </section>
+);
+
+/** Chọn một trong vài giá trị bằng một chạm (thay cho ô xổ xuống). */
+function Segmented<T extends string>({
+  label, value, options, onChange,
+}: {
+  label: string;
+  value: T;
+  options: { value: T; label: string; color?: string }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-xs font-medium text-fg-body">{label}</span>
+      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1">
+        {options.map((o) => {
+          const active = o.value === value;
+          return (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onChange(o.value)}
+              className={cn(
+                'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border px-2.5 text-[13px] transition',
+                active
+                  ? 'border-line-strong bg-raised font-medium text-fg'
+                  : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
+              )}
+            >
+              {o.color && <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: o.color }} />}
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Nút mở / đóng một nhóm tuỳ chọn. */
+const Disclosure: React.FC<{ open: boolean; onToggle: () => void; label: string; summary?: string }> = ({ open, onToggle, label, summary }) => (
+  <button
+    type="button"
+    onClick={onToggle}
+    aria-expanded={open}
+    className="flex w-full cursor-pointer items-center gap-2 rounded-control border border-dashed border-line px-3 py-2 text-left text-[13px] text-fg-muted transition hover:border-line-strong hover:text-fg"
+  >
+    <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', !open && '-rotate-90')} aria-hidden />
+    <span className="font-medium">{label}</span>
+    {!open && summary && <span className="min-w-0 flex-1 truncate text-xs text-fg-subtle">· {summary}</span>}
+  </button>
+);
+
+const chip =
+  'inline-flex h-7 cursor-pointer items-center rounded-chip border border-line bg-surface px-2.5 text-xs text-fg-muted transition ' +
+  'hover:border-line-strong hover:text-fg active:scale-95';
 
 export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
   const isEdit = Boolean(task?.id);
@@ -86,6 +160,9 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
     task?.collaborators?.map((c) => c.user_id) ?? []
   );
   const [error, setError] = useState('');
+  // Nhóm tuỳ chọn chỉ mở sẵn khi việc này đã có dữ liệu trong đó
+  const [showSchedule, setShowSchedule] = useState(Boolean(task?.start_at || task?.end_at || task?.remind_before_minutes));
+  const [showExtra, setShowExtra] = useState(Boolean(task?.post_id || task?.campaign_id || task?.location || task?.note));
 
   const set = (k: keyof typeof form, v: string) => setForm((p) => ({ ...p, [k]: v }));
   const toggleCollaborator = (uid: number) =>
@@ -97,36 +174,38 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
   const canReassign = !isEdit || task?.can_reassign !== false;
   const ownerId = task?.owner_id ?? user?.id;
   const assignable = users.filter((u) => u.approved && u.id !== ownerId);
+  const collaboratorChoices = users.filter((u) => u.approved && u.id !== ownerId && String(u.id) !== form.assignee);
 
-  // Tự động gợi ý kết thúc khi người dùng chọn giờ bắt đầu (nếu chưa có kết thúc)
+  // Chọn giờ bắt đầu mà chưa có kết thúc thì gợi ý kết thúc sau 1 giờ
   const handleStartAtChange = (val: string) => {
     setForm((p) => {
       const updated = { ...p, start_at: val };
       if (val && !p.end_at) {
         const start = new Date(val);
-        if (!Number.isNaN(start.getTime())) {
-          const defaultEnd = new Date(start.getTime() + 60 * 60_000); // Mặc định 1 giờ
-          updated.end_at = toDateTimeLocalValue(defaultEnd);
-        }
+        if (!Number.isNaN(start.getTime())) updated.end_at = toDateTimeLocalValue(new Date(start.getTime() + 60 * 60_000));
       }
       return updated;
     });
   };
 
-  // Nút áp dụng thời lượng nhanh (+30p, +45p, +1h, +2h)
   const applyDuration = (minutes: number) => {
     if (!form.start_at) return;
     const startDate = new Date(form.start_at);
     if (Number.isNaN(startDate.getTime())) return;
-    const endDate = new Date(startDate.getTime() + minutes * 60_000);
-    set('end_at', toDateTimeLocalValue(endDate));
+    set('end_at', toDateTimeLocalValue(new Date(startDate.getTime() + minutes * 60_000)));
   };
 
-  // Tính toán thời lượng hiển thị trực quan
-  const durationInfo = getDurationInfo(form.start_at, form.end_at);
+  // Hạn chót chọn nhanh: luôn chốt cuối ngày (23:59)
+  const setDueIn = (days: number | 'sunday' | null) => {
+    if (days === null) return set('due_at', '');
+    const base = new Date();
+    const offset = days === 'sunday' ? (7 - base.getDay()) % 7 : days;
+    set('due_at', toDateTimeLocalValue(endOfDay(addDays(base, offset))));
+  };
 
-  // Tính mốc giờ nhắc nhở cụ thể để người dùng biết chính xác lúc nào chuông reo
+  const durationInfo = getDurationInfo(form.start_at, form.end_at);
   const reminderPreview = getReminderInfo(form.start_at, form.remind_before_minutes);
+  const hasStartTime = Boolean(form.start_at);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -134,9 +213,11 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
 
     if (!form.title.trim()) return setError('Vui lòng nhập tiêu đề công việc.');
     if (form.start_at && form.end_at && form.end_at < form.start_at) {
+      setShowSchedule(true);
       return setError('Thời điểm kết thúc phải sau thời điểm bắt đầu.');
     }
     if (form.remind_before_minutes && !form.start_at) {
+      setShowSchedule(true);
       return setError('Cần đặt thời điểm bắt đầu để hệ thống có thể tính giờ gửi thông báo nhắc trước.');
     }
 
@@ -158,366 +239,209 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
     } as Partial<Task>);
   };
 
-  const hasStartTime = Boolean(form.start_at);
+  const scheduleSummary = form.start_at ? 'Có giờ làm việc' : 'Chưa đặt';
+  const extraSummary = [form.target && 'Gắn bài đăng / chiến dịch', form.location && 'Địa điểm', form.note && 'Ghi chú'].filter(Boolean).join(', ') || 'Chưa có';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 animate-fade-in">
-      {/* Nền mờ hiện đại */}
-      <div
-        className="fixed inset-0 bg-[#0c0d10]/45 transition-opacity"
-        onClick={onClose}
-      />
-
-      <form
-        onSubmit={handleSubmit}
-        className="animate-modal-pop relative z-10 flex max-h-[92vh] w-full max-w-[580px] flex-col
-          overflow-hidden rounded-2xl border border-line/80 bg-surface shadow-2xl transition-all
-          dark:border-line-strong dark:bg-panel"
-      >
-        {/* Header với Icon và Tiêu đề sang trọng */}
-        <div className="flex shrink-0 items-center justify-between border-b border-divider px-5 py-3.5 dark:border-divider">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand/10 text-brand dark:bg-brand/20">
-              <CalendarPlus className="h-5 w-5 stroke-[1.8]" />
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-fg dark:text-fg">
-                {isEdit ? 'Chỉnh sửa công việc' : 'Thêm công việc mới'}
-              </h3>
-              <p className="text-xs text-fg-subtle dark:text-fg-muted">
-                {isEdit
-                  ? 'Cập nhật tiến độ, thời gian và chi tiết công việc'
-                  : 'Lên lịch trình, phân loại và đặt nhắc nhở tự động'}
-              </p>
-            </div>
-          </div>
-
+    <Modal
+      title={isEdit ? 'Chỉnh sửa công việc' : 'Thêm công việc mới'}
+      onClose={onClose}
+      footer={
+        <>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-xl text-fg-faint transition hover:bg-raised hover:text-fg-muted dark:hover:bg-raised dark:hover:text-fg"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Nội dung form */}
-        <div className="flex flex-col gap-4 overflow-y-auto p-5 text-[13px]">
-          {error && (
-            <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50/80 px-3.5 py-2.5 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300 animate-shake">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {/* Ô nhập tiêu đề chính */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-fg-body dark:text-fg-body">
-              Tiêu đề công việc <span className="text-rose-500">*</span>
-            </label>
-            <input
-              className="h-10 w-full rounded-xl border border-line bg-surface-alt/40 px-3.5 text-sm font-medium text-fg placeholder:text-fg-faint transition focus:border-brand focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand/15 dark:border-line-strong dark:bg-surface-alt/60 dark:text-fg dark:focus:bg-surface"
-              value={form.title}
-              onChange={(e) => set('title', e.target.value)}
-              placeholder="VD: Dựng video teaser, Quay hậu trường buổi sự kiện..."
-              autoFocus
-            />
-          </div>
-
-          {/* Trạng thái & Mức độ ưu tiên */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-fg-body dark:text-fg-body">
-                Trạng thái
-              </label>
-              <div className="relative">
-                <select
-                  className="h-9 w-full appearance-none rounded-xl border border-line bg-surface px-3 pr-8 text-xs font-medium text-fg transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 dark:border-line-strong dark:bg-surface dark:text-fg cursor-pointer"
-                  value={form.status}
-                  onChange={(e) => set('status', e.target.value)}
-                >
-                  {(Object.keys(TASK_STATUS_LABEL) as TaskStatus[]).map((t) => (
-                    <option key={t} value={t}>{TASK_STATUS_LABEL[t]}</option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-faint" />
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-fg-body dark:text-fg-body">
-                  Mức độ ưu tiên
-                </label>
-                {form.priority === 'HIGH' && (
-                  <span className="flex items-center gap-1 text-xs font-semibold text-rose-600 dark:text-rose-400">
-                    <Flame className="h-3 w-3" /> Khẩn cấp
-                  </span>
-                )}
-              </div>
-              <div className="relative">
-                <select
-                  className="h-9 w-full appearance-none rounded-xl border border-line bg-surface px-3 pr-8 text-xs font-medium text-fg transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 dark:border-line-strong dark:bg-surface dark:text-fg cursor-pointer"
-                  value={form.priority}
-                  onChange={(e) => set('priority', e.target.value)}
-                >
-                  {(Object.keys(TASK_PRIORITY_LABEL) as TaskPriority[]).map((t) => (
-                    <option key={t} value={t}>{TASK_PRIORITY_LABEL[t]}</option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-faint" />
-              </div>
-            </div>
-          </div>
-
-          {/* Group Card: Thời gian & Lịch trình */}
-          <div className="rounded-2xl border border-line/70 bg-surface-alt/70 p-3.5 space-y-3 dark:border-line dark:bg-canvas/70">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-fg dark:text-fg">
-                <Clock className="h-3.5 w-3.5 text-brand" />
-                <span>Thời gian & Lịch trình</span>
-              </div>
-              {durationInfo && (
-                <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium transition-all ${
-                    durationInfo.isInvalid
-                      ? 'border border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300'
-                      : 'border border-emerald-200/70 bg-emerald-50 text-emerald-700 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-300'
-                  }`}
-                >
-                  <Timer className="h-3 w-3" />
-                  {durationInfo.text}
-                </span>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-medium text-fg-muted dark:text-fg-muted">
-                  Bắt đầu
-                </label>
-                <input
-                  type="datetime-local"
-                  className="h-9 w-full rounded-xl border border-line bg-surface px-2.5 text-xs font-medium text-fg transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 dark:border-line-strong dark:bg-surface dark:text-fg cursor-pointer"
-                  value={form.start_at}
-                  onChange={(e) => handleStartAtChange(e.target.value)}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-medium text-fg-muted dark:text-fg-muted">
-                  Kết thúc
-                </label>
-                <input
-                  type="datetime-local"
-                  className="h-9 w-full rounded-xl border border-line bg-surface px-2.5 text-xs font-medium text-fg transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 dark:border-line-strong dark:bg-surface dark:text-fg cursor-pointer"
-                  value={form.end_at}
-                  onChange={(e) => set('end_at', e.target.value)}
-                />
-              </div>
-            </div>
-
-            {/* Nút cộng nhanh thời lượng */}
-            {form.start_at && (
-              <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                <span className="text-xs text-fg-subtle dark:text-fg-muted">Thời lượng nhanh:</span>
-                {[
-                  { label: '+30p', mins: 30 },
-                  { label: '+45p', mins: 45 },
-                  { label: '+1h', mins: 60 },
-                  { label: '+1.5h', mins: 90 },
-                  { label: '+2h', mins: 120 },
-                ].map((p) => (
-                  <button
-                    key={p.mins}
-                    type="button"
-                    onClick={() => applyDuration(p.mins)}
-                    className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-medium text-fg-muted shadow-2xs transition hover:border-brand hover:bg-brand/5 hover:text-brand dark:border-line-strong dark:bg-surface-alt dark:text-fg-body cursor-pointer active:scale-95"
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-line/60 dark:border-line">
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-medium text-fg-muted dark:text-fg-muted">
-                  Hạn chót (Deadline)
-                </label>
-                <input
-                  type="datetime-local"
-                  className="h-9 w-full rounded-xl border border-line bg-surface px-2.5 text-xs font-medium text-fg transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 dark:border-line-strong dark:bg-surface dark:text-fg cursor-pointer"
-                  value={form.due_at}
-                  onChange={(e) => set('due_at', e.target.value)}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-medium text-fg-muted dark:text-fg-muted">
-                  Nhắc trước giờ bắt đầu
-                </label>
-                <div className="relative">
-                  <select
-                    className="h-9 w-full appearance-none rounded-xl border border-line bg-surface px-3 pr-8 text-xs font-medium text-fg transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 dark:border-line-strong dark:bg-surface dark:text-fg disabled:opacity-50 cursor-pointer"
-                    value={form.remind_before_minutes}
-                    onChange={(e) => set('remind_before_minutes', e.target.value)}
-                    disabled={!hasStartTime}
-                    title={hasStartTime ? undefined : 'Cần đặt thời điểm bắt đầu để hệ thống tính giờ nhắc'}
-                  >
-                    {REMIND_OPTIONS.map((o) => (
-                      <option key={String(o.value)} value={String(o.value)}>{o.label}</option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-faint" />
-                </div>
-              </div>
-            </div>
-
-            {/* Dòng hiển thị giải thích tính toán nhắc việc hoặc hướng dẫn */}
-            {hasStartTime && form.remind_before_minutes && reminderPreview ? (
-              <div className="flex items-center gap-2 rounded-xl border border-blue-200/70 bg-blue-50/80 px-3 py-2 text-xs text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/30 dark:text-blue-300">
-                <Bell className="h-3.5 w-3.5 shrink-0 text-blue-500" />
-                <span className="font-medium">{reminderPreview}</span>
-              </div>
-            ) : !hasStartTime ? (
-              <p className="text-xs text-fg-subtle dark:text-fg-muted">
-                💡 Đặt mốc <span className="font-semibold text-fg-body dark:text-fg-body">Bắt đầu</span> để kích hoạt chuông báo nhắc trước.
-              </p>
-            ) : null}
-          </div>
-
-          {/* Địa điểm & Đối tượng gắn */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
-              <label className="flex items-center gap-1.5 text-xs font-medium text-fg-body dark:text-fg-body">
-                <MapPin className="h-3.5 w-3.5 text-fg-faint" />
-                <span>Địa điểm</span>
-              </label>
-              <input
-                className="h-9 w-full rounded-xl border border-line bg-surface px-3 text-xs font-medium text-fg placeholder:text-fg-faint transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 dark:border-line-strong dark:bg-surface dark:text-fg"
-                value={form.location}
-                onChange={(e) => set('location', e.target.value)}
-                placeholder="VD: Studio tầng 3, hoặc địa điểm quay ngoại cảnh"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label className="flex items-center gap-1.5 text-xs font-medium text-fg-body dark:text-fg-body">
-                <Link2 className="h-3.5 w-3.5 text-fg-faint" />
-                <span>Gắn với bài đăng / chiến dịch</span>
-              </label>
-              <div className="relative">
-                <select
-                  className="h-9 w-full appearance-none rounded-xl border border-line bg-surface px-3 pr-8 text-xs font-medium text-fg transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 dark:border-line-strong dark:bg-surface dark:text-fg cursor-pointer"
-                  value={form.target}
-                  onChange={(e) => set('target', e.target.value)}
-                >
-                  <TargetOptions emptyLabel="Không gắn (Cá nhân)" />
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-faint" />
-              </div>
-            </div>
-          </div>
-
-          {/* Người thực hiện */}
-          <div className="flex flex-col gap-1.5">
-            <label className="flex items-center gap-1.5 text-xs font-medium text-fg-body dark:text-fg-body">
-              <UserCheck className="h-3.5 w-3.5 text-fg-faint" />
-              <span>Người thực hiện</span>
-              {!canReassign && <span className="font-normal text-fg-faint">· chỉ người giao việc được đổi</span>}
-            </label>
-            <div className="relative">
-              <select
-                className="h-9 w-full appearance-none rounded-xl border border-line bg-surface px-3 pr-8 text-xs font-medium text-fg transition hover:border-line-strong focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:opacity-60 dark:border-line-strong dark:bg-surface dark:text-fg cursor-pointer"
-                value={form.assignee}
-                onChange={(e) => set('assignee', e.target.value)}
-                disabled={!canReassign}
-              >
-                <option value="">{isEdit && task?.owner && task.owner.id !== user?.id ? `${task.owner.name} tự làm` : 'Tôi tự làm'}</option>
-                {assignable.map((u) => (
-                  <option key={u.id} value={u.id}>{u.name}</option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-faint" />
-            </div>
-            {form.assignee && canReassign && (
-              <p className="text-xs text-fg-subtle">Người được giao sẽ nhận thông báo và lời nhắc trước giờ bắt đầu.</p>
-            )}
-          </div>
-
-          {/* Người phối hợp */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-fg-body dark:text-fg-body">
-              Người phối hợp
-            </label>
-            <div className="flex flex-wrap gap-1.5 rounded-xl border border-line bg-surface p-2 dark:border-line-strong">
-              {users.filter((u) => u.approved).map((u) => {
-                const selected = collaboratorIds.includes(u.id);
-                return (
-                  <button
-                    key={u.id}
-                    type="button"
-                    onClick={() => toggleCollaborator(u.id)}
-                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
-                      selected
-                        ? 'border-brand bg-brand/10 text-brand'
-                        : 'border-line bg-surface-alt text-fg-subtle hover:border-line-strong hover:text-fg'
-                    }`}
-                  >
-                    {u.name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Ghi chú / vướng mắc */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-fg-body dark:text-fg-body">
-              Ghi chú / vướng mắc
-            </label>
-            <input
-              className="h-9 w-full rounded-xl border border-line bg-surface px-3 text-xs text-fg placeholder:text-fg-faint transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 dark:border-line-strong dark:bg-surface dark:text-fg"
-              value={form.note}
-              onChange={(e) => set('note', e.target.value)}
-              placeholder="VD: Chờ duyệt kịch bản, thiếu tư liệu..."
-            />
-          </div>
-
-          {/* Ghi chú chi tiết */}
-          <div className="flex flex-col gap-1.5">
-            <label className="flex items-center gap-1.5 text-xs font-medium text-fg-body dark:text-fg-body">
-              <FileText className="h-3.5 w-3.5 text-fg-faint" />
-              <span>Ghi chú bổ sung</span>
-            </label>
-            <textarea
-              rows={3}
-              className="w-full resize-y rounded-xl border border-line bg-surface p-3 text-xs text-fg placeholder:text-fg-faint transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 dark:border-line-strong dark:bg-surface dark:text-fg"
-              value={form.description}
-              onChange={(e) => set('description', e.target.value)}
-              placeholder="Brief, kịch bản, tư liệu cần chuẩn bị hoặc yêu cầu cụ thể..."
-            />
-          </div>
-        </div>
-
-        {/* Footer Actions */}
-        <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-divider bg-surface-alt/40 px-5 py-3.5 dark:border-divider dark:bg-canvas/50">
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-9 rounded-xl border border-line bg-surface px-4 text-xs font-medium text-fg-muted transition hover:bg-surface-alt hover:text-fg dark:border-line-strong dark:bg-surface dark:text-fg-body dark:hover:bg-divider cursor-pointer"
+            className="h-9 cursor-pointer rounded-control border border-line bg-surface px-4 text-[13px] font-medium text-fg-muted transition hover:border-line-strong hover:bg-surface-alt hover:text-fg"
           >
             Hủy
           </button>
           <button
             type="submit"
-            className="h-9 rounded-xl bg-brand hover:bg-brand-hover px-5 text-xs font-semibold text-white shadow-sm transition hover:shadow active:scale-[0.98] cursor-pointer"
+            form="task-form"
+            className="h-9 cursor-pointer rounded-control bg-brand px-5 text-[13px] font-semibold text-white transition hover:bg-brand-hover active:scale-[0.98]"
           >
             {isEdit ? 'Lưu thay đổi' : 'Tạo công việc'}
           </button>
-        </div>
+        </>
+      }
+    >
+      <form id="task-form" onSubmit={handleSubmit} noValidate className="flex flex-col gap-5 text-[13px]">
+        {error && (
+          <div role="alert" className="flex items-center gap-2 rounded-control border border-danger/30 bg-danger/5 px-3 py-2.5 text-xs text-danger">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {/* 1 · Nội dung */}
+        <Section title="Nội dung" first>
+          <Field label="Tiêu đề công việc" required>
+            <input
+              className={cn(inputClass, 'h-10 font-medium')}
+              value={form.title}
+              onChange={(e) => set('title', e.target.value)}
+              placeholder="VD: Dựng video teaser, Chốt kế hoạch tháng 12…"
+              autoFocus
+            />
+          </Field>
+          <Field label="Mô tả chi tiết">
+            <textarea
+              rows={3}
+              className={textareaClass}
+              value={form.description}
+              onChange={(e) => set('description', e.target.value)}
+              placeholder="Brief, kịch bản, tư liệu cần chuẩn bị hoặc yêu cầu cụ thể…"
+            />
+          </Field>
+        </Section>
+
+        {/* 2 · Tiến độ */}
+        <Section title="Tiến độ">
+          <Segmented
+            label="Trạng thái"
+            value={form.status}
+            onChange={(v) => set('status', v)}
+            options={TASK_STATUSES.map((s) => ({ value: s, label: TASK_STATUS_LABEL[s], color: TASK_STATUS_COLOR[s] }))}
+          />
+          <Segmented
+            label="Mức ưu tiên"
+            value={form.priority}
+            onChange={(v) => set('priority', v)}
+            options={TASK_PRIORITIES.map((p) => ({ value: p, label: TASK_PRIORITY_LABEL[p], color: p === 'HIGH' ? '#d13b3b' : undefined }))}
+          />
+        </Section>
+
+        {/* 3 · Ai làm */}
+        <Section title="Ai làm">
+          <Field
+            label="Người thực hiện"
+            hint={!canReassign ? 'Chỉ người giao việc hoặc quản lý được đổi.' : form.assignee ? 'Người được giao sẽ nhận thông báo và lời nhắc trước giờ bắt đầu.' : undefined}
+          >
+            <SelectInput
+              value={form.assignee}
+              onChange={(e) => {
+                set('assignee', e.target.value);
+                // Người thực hiện không đồng thời là người phối hợp
+                setCollaboratorIds((prev) => prev.filter((id) => String(id) !== e.target.value));
+              }}
+              disabled={!canReassign}
+            >
+              <option value="">{isEdit && task?.owner && task.owner.id !== user?.id ? `${task.owner.name} tự làm` : 'Tôi tự làm'}</option>
+              {assignable.map((u) => (
+                <option key={u.id} value={u.id}>{u.name}</option>
+              ))}
+            </SelectInput>
+          </Field>
+
+          {collaboratorChoices.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-fg-body" id="collab-label">Người phối hợp <span className="font-normal text-fg-subtle">(bấm để chọn)</span></span>
+              <div role="group" aria-labelledby="collab-label" className="flex flex-wrap gap-1.5">
+                {collaboratorChoices.map((u) => {
+                  const selected = collaboratorIds.includes(u.id);
+                  return (
+                    <button
+                      key={u.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => toggleCollaborator(u.id)}
+                      className={cn(
+                        'h-8 cursor-pointer rounded-control border px-3 text-[13px] transition',
+                        selected
+                          ? 'border-brand bg-brand/10 font-medium text-brand-text'
+                          : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
+                      )}
+                    >
+                      {u.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </Section>
+
+        {/* 4 · Hạn */}
+        <Section title="Hạn" hint="Hạn chót hiện ở cột “Hạn / lịch” và tính “Trễ N ngày” trong danh sách.">
+          <Field label="Hạn chót">
+            <input
+              type="datetime-local"
+              className={cn(inputClass, 'cursor-pointer')}
+              value={form.due_at}
+              onChange={(e) => set('due_at', e.target.value)}
+            />
+          </Field>
+          <div className="flex flex-wrap items-center gap-1.5" aria-label="Chọn nhanh hạn chót">
+            <button type="button" className={chip} onClick={() => setDueIn(0)}>Hôm nay</button>
+            <button type="button" className={chip} onClick={() => setDueIn(1)}>Ngày mai</button>
+            <button type="button" className={chip} onClick={() => setDueIn('sunday')}>Cuối tuần</button>
+            <button type="button" className={chip} onClick={() => setDueIn(7)}>Tuần sau</button>
+            {form.due_at && <button type="button" className={cn(chip, 'hover:border-danger/40 hover:text-danger')} onClick={() => setDueIn(null)}>Xoá hạn</button>}
+          </div>
+
+          <Disclosure open={showSchedule} onToggle={() => setShowSchedule((v) => !v)} label="Giờ làm việc & nhắc việc" summary={scheduleSummary} />
+          {showSchedule && (
+            <div className="flex flex-col gap-3 rounded-control border border-line bg-surface-alt/50 p-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="Bắt đầu">
+                  <input type="datetime-local" className={cn(inputClass, 'cursor-pointer')} value={form.start_at} onChange={(e) => handleStartAtChange(e.target.value)} />
+                </Field>
+                <Field label="Kết thúc">
+                  <input type="datetime-local" className={cn(inputClass, 'cursor-pointer')} value={form.end_at} onChange={(e) => set('end_at', e.target.value)} />
+                </Field>
+              </div>
+
+              {form.start_at && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs text-fg-subtle">Thời lượng nhanh:</span>
+                  {[{ label: '+30p', mins: 30 }, { label: '+1h', mins: 60 }, { label: '+1,5h', mins: 90 }, { label: '+2h', mins: 120 }].map((p) => (
+                    <button key={p.mins} type="button" className={chip} onClick={() => applyDuration(p.mins)}>{p.label}</button>
+                  ))}
+                  {durationInfo && (
+                    <span className={cn('ml-auto inline-flex items-center gap-1 text-xs font-medium', durationInfo.isInvalid ? 'text-danger' : 'text-ok')}>
+                      <Timer className="h-3.5 w-3.5" aria-hidden /> {durationInfo.text}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <Field label="Nhắc trước giờ bắt đầu" hint={!hasStartTime ? 'Đặt giờ “Bắt đầu” để bật nhắc việc.' : undefined}>
+                <SelectInput value={form.remind_before_minutes} onChange={(e) => set('remind_before_minutes', e.target.value)} disabled={!hasStartTime}>
+                  {REMIND_OPTIONS.map((o) => (
+                    <option key={String(o.value)} value={String(o.value)}>{o.label}</option>
+                  ))}
+                </SelectInput>
+              </Field>
+              {hasStartTime && form.remind_before_minutes && reminderPreview && (
+                <div className="flex items-center gap-2 text-xs text-info">
+                  <Bell className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  <span className="font-medium">{reminderPreview}</span>
+                </div>
+              )}
+            </div>
+          )}
+        </Section>
+
+        {/* Thông tin thêm */}
+        <section className="flex flex-col gap-3 border-t border-divider pt-5">
+          <Disclosure open={showExtra} onToggle={() => setShowExtra((v) => !v)} label="Thông tin thêm" summary={extraSummary} />
+          {showExtra && (
+            <div className="flex flex-col gap-3">
+              <Field label="Gắn với bài đăng / chiến dịch">
+                <SelectInput value={form.target} onChange={(e) => set('target', e.target.value)}>
+                  <TargetOptions emptyLabel="Không gắn (việc cá nhân)" />
+                </SelectInput>
+              </Field>
+              <Field label="Địa điểm">
+                <input className={inputClass} value={form.location} onChange={(e) => set('location', e.target.value)} placeholder="VD: Studio tầng 3, địa điểm quay ngoại cảnh" />
+              </Field>
+              <Field label="Ghi chú / vướng mắc" hint="Hiện ngay dưới tiêu đề trong danh sách.">
+                <input className={inputClass} value={form.note} onChange={(e) => set('note', e.target.value)} placeholder="VD: Chờ duyệt kịch bản, thiếu tư liệu…" />
+              </Field>
+            </div>
+          )}
+        </section>
       </form>
-    </div>
+    </Modal>
   );
 };

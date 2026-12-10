@@ -1,17 +1,21 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowLeft, Pencil, Plus, QrCode, Search, Trash2 } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
 import { Panel } from '../../components/reports/Panel';
 import { CampaignFormModal } from '../../components/Media/CampaignFormModal';
 import { NoteTimeline } from '../../components/Media/NoteTimeline';
 import { PostFormModal } from '../../components/Media/PostFormModal';
 import { EmptyState, formatCompactNumber } from '../../components/Media/MediaUi';
+import { QrCodeModal } from '../../components/common/QrCodeModal';
 import { StatusBadge } from '../../components/common/StatusBadge';
-import { iconButton, pageTitle, primaryButton, toolbarButton, toolbarSearch, toolbarSelect } from '../../components/common/ui';
+import { iconButton, pageTitle, primaryButton, toolbarButton, toolbarSearch, toolbarSelect } from '../../constants/ui';
 import { EmptyCell, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import { confirmDialog, notify } from '../../lib/notify';
 import { useCampaign, useCampaigns, useDeleteCampaign, usePosts } from '../../hooks/useMedia';
+import { useBulkDelete } from '../../hooks/useBulkDelete';
+import { BulkActionBar, SelectAllCheckbox, SelectCheckbox } from '../../components/Table/BulkSelect';
+import { useRowSelection } from '../../hooks/useRowSelection';
 import { formatDate } from '../../utils/datetime';
 import { formatVndCompact } from '../../utils/formatters';
 import {
@@ -48,6 +52,7 @@ const CampaignDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
   const remove = useDeleteCampaign();
   const [editing, setEditing] = useState(false);
   const [addingPost, setAddingPost] = useState(false);
+  const [showQr, setShowQr] = useState(false);
 
   if (isLoading) return <div className="skeleton h-40 w-full" />;
   if (!campaign) return <EmptyState title="Không tìm thấy chiến dịch" action={<button className={toolbarButton} onClick={onBack}>Quay lại</button>} />;
@@ -64,27 +69,30 @@ const CampaignDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
             {campaign.owner && ` · phụ trách: ${campaign.owner.name}`}
           </p>
         </div>
-        {campaign.can_edit && (
-          <div className="flex gap-2">
-            <button type="button" className={toolbarButton} onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" /> Sửa</button>
-            <button
-              type="button"
-              className={`${toolbarButton} hover:text-danger`}
-              onClick={async () => {
-                if (!(await confirmDialog({ title: 'Xoá chiến dịch?', message: 'Các bài đăng vẫn được giữ lại, chỉ bỏ liên kết với chiến dịch.', danger: true, confirmLabel: 'Xoá' }))) return;
-                try {
-                  await remove.mutateAsync(campaign.id);
-                  notify.success('Đã xoá chiến dịch.');
-                  onBack();
-                } catch (err) {
-                  notify.error(err, 'Không xoá được chiến dịch.');
-                }
-              }}
-            >
-              <Trash2 className="h-3.5 w-3.5" /> Xoá
-            </button>
-          </div>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={toolbarButton} onClick={() => setShowQr(true)}><QrCode className="h-3.5 w-3.5" /> Mã QR</button>
+          {campaign.can_edit && (
+            <>
+              <button type="button" className={toolbarButton} onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" /> Sửa</button>
+              <button
+                type="button"
+                className={`${toolbarButton} hover:text-danger`}
+                onClick={async () => {
+                  if (!(await confirmDialog({ title: 'Xoá chiến dịch?', message: 'Các bài đăng vẫn được giữ lại, chỉ bỏ liên kết với chiến dịch.', danger: true, confirmLabel: 'Xoá' }))) return;
+                  try {
+                    await remove.mutateAsync(campaign.id);
+                    notify.success('Đã xoá chiến dịch.');
+                    onBack();
+                  } catch (err) {
+                    notify.error(err, 'Không xoá được chiến dịch.');
+                  }
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Xoá
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -135,6 +143,17 @@ const CampaignDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
 
       {editing && <CampaignFormModal campaign={campaign} onClose={() => setEditing(false)} />}
       {addingPost && <PostFormModal defaults={{ campaign_id: campaign.id }} onClose={() => setAddingPost(false)} />}
+      {showQr && (
+        <QrCodeModal
+          title={`Mã QR chiến dịch — ${campaign.name}`}
+          heading={campaign.name}
+          subtitle={CAMPAIGN_STATUS_LABEL[campaign.status]}
+          url={`${window.location.origin}/media/campaigns/${campaign.id}/doc`}
+          filename={`qr-campaign-${campaign.id}.svg`}
+          description="Quét mã để mở nhanh trang chi tiết, bài đăng & ngân sách của chiến dịch này."
+          onClose={() => setShowQr(false)}
+        />
+      )}
     </div>
   );
 };
@@ -147,9 +166,21 @@ const CampaignsPage: React.FC = () => {
   const [status, setStatus] = useState<CampaignStatus | ''>('');
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
+  const [editingCampaign, setEditingCampaign] = useState<Campaign | null>(null);
+  const [qrCampaign, setQrCampaign] = useState<Campaign | null>(null);
+  const remove = useDeleteCampaign();
 
   const { data, isLoading } = useCampaigns({ status, search: search.trim() || undefined, limit: 100 });
-  const campaigns = data?.data ?? [];
+  const campaigns = useMemo(() => data?.data ?? [], [data]);
+
+  const deletableIds = useMemo(() => campaigns.filter((c) => c.can_edit !== false).map((c) => c.id), [campaigns]);
+  const selection = useRowSelection(deletableIds);
+  const bulkDelete = useBulkDelete({
+    path: '/campaigns/bulk-delete',
+    noun: 'chiến dịch',
+    invalidate: ['campaigns', 'campaign', 'posts'],
+    confirmMessage: 'Các bài đăng vẫn được giữ lại, chỉ bỏ liên kết với chiến dịch. Thao tác này không thể hoàn tác.',
+  });
 
   const open = (id: number | null) => {
     const next = new URLSearchParams(params);
@@ -188,10 +219,19 @@ const CampaignsPage: React.FC = () => {
           ) : campaigns.length === 0 ? (
             <EmptyState title="Chưa có chiến dịch nào" description="Tạo chiến dịch để gom bài đăng theo một mục tiêu chung." action={<button className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Tạo chiến dịch</button>} />
           ) : (
+            <div className="flex flex-col gap-3">
+            <BulkActionBar
+              count={selection.selectedIds.length}
+              noun="chiến dịch"
+              busy={bulkDelete.isPending}
+              onClear={selection.clear}
+              onDelete={async () => { if (await bulkDelete.run(selection.selectedIds)) selection.clear(); }}
+            />
             <TableContainer>
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-10 pr-0"><SelectAllCheckbox selection={selection} disabled={deletableIds.length === 0} /></TableHead>
                     <TableHead>Chiến dịch</TableHead>
                     <TableHead>Trạng thái</TableHead>
                     <TableHead>Thời gian</TableHead>
@@ -199,11 +239,20 @@ const CampaignsPage: React.FC = () => {
                     <TableHead className="text-right">Lượt xem</TableHead>
                     <TableHead>Ngân sách</TableHead>
                     <TableHead className="text-right">₫ / 1.000 view</TableHead>
+                    <TableHead className="text-right">Thao tác</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {campaigns.map((c) => (
-                    <TableRow key={c.id} className="cursor-pointer" onClick={() => open(c.id)}>
+                    <TableRow key={c.id} className="cursor-pointer" onClick={() => open(c.id)} data-state={selection.isSelected(c.id) ? 'selected' : undefined}>
+                      <TableCell className="w-10 pr-0" onClick={(e) => e.stopPropagation()}>
+                        <SelectCheckbox
+                          checked={selection.isSelected(c.id)}
+                          onChange={() => selection.toggle(c.id)}
+                          disabled={c.can_edit === false}
+                          label={`Chọn "${c.name}"`}
+                        />
+                      </TableCell>
                       <TableCell>
                         <span className="font-medium text-fg">{c.name}</span>
                         {c.owner && <div className="text-xs text-fg-subtle">{c.owner.name}</div>}
@@ -216,16 +265,72 @@ const CampaignsPage: React.FC = () => {
                       <TableCell className="tnum text-right">{formatCompactNumber(c.total_views ?? 0)}</TableCell>
                       <TableCell><BudgetBar campaign={c} /></TableCell>
                       <TableCell className="tnum text-right">{c.cost_per_1k_views != null ? formatVndCompact(c.cost_per_1k_views) : <EmptyCell />}</TableCell>
+                      <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            aria-label="Mã QR chiến dịch"
+                            title="Mã QR"
+                            onClick={() => setQrCampaign(c)}
+                            className="cursor-pointer rounded p-1.5 text-fg-subtle transition hover:bg-raised hover:text-brand"
+                          >
+                            <QrCode className="h-4 w-4" />
+                          </button>
+                          {c.can_edit !== false && (
+                            <>
+                              <button
+                                type="button"
+                                aria-label="Sửa chiến dịch"
+                                title="Sửa"
+                                onClick={() => setEditingCampaign(c)}
+                                className="cursor-pointer rounded p-1.5 text-fg-subtle transition hover:bg-raised hover:text-fg"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Xoá chiến dịch"
+                                title="Xoá"
+                                onClick={async () => {
+                                  if (!(await confirmDialog({ title: 'Xoá chiến dịch?', message: 'Các bài đăng vẫn được giữ lại, chỉ bỏ liên kết với chiến dịch.', danger: true, confirmLabel: 'Xoá' }))) return;
+                                  try {
+                                    await remove.mutateAsync(c.id);
+                                    notify.success('Đã xoá chiến dịch.');
+                                  } catch (err) {
+                                    notify.error(err, 'Không xoá được chiến dịch.');
+                                  }
+                                }}
+                                className="cursor-pointer rounded p-1.5 text-fg-subtle transition hover:bg-raised hover:text-danger"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
             </TableContainer>
+            </div>
           )}
         </div>
       )}
 
       {creating && <CampaignFormModal onClose={() => setCreating(false)} />}
+      {editingCampaign && <CampaignFormModal campaign={editingCampaign} onClose={() => setEditingCampaign(null)} />}
+      {qrCampaign && (
+        <QrCodeModal
+          title={`Mã QR chiến dịch — ${qrCampaign.name}`}
+          heading={qrCampaign.name}
+          subtitle={CAMPAIGN_STATUS_LABEL[qrCampaign.status]}
+          url={`${window.location.origin}/media/campaigns/${qrCampaign.id}/doc`}
+          filename={`qr-campaign-${qrCampaign.id}.svg`}
+          description="Quét mã để mở nhanh trang chi tiết, bài đăng & ngân sách của chiến dịch này."
+          onClose={() => setQrCampaign(null)}
+        />
+      )}
     </AppLayout>
   );
 };

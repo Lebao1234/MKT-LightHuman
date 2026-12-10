@@ -18,17 +18,21 @@ import {
   NotificationsTab,
   ProfileTab,
   SecurityTab,
+  UsersQrTab,
 } from '../../components/Settings';
+import { isAdminRole } from '../../constants/roles';
 
-type TabKey = 'profile' | 'account' | 'appearance' | 'notifications';
+type TabKey = 'profile' | 'account' | 'appearance' | 'notifications' | 'users';
 
 // Mỗi tab có đường dẫn riêng để mục "Bảo mật & Tài khoản" ở sidebar (và link
 // chia sẻ) mở thẳng đúng tab, thay vì luôn rơi về tab Hồ sơ.
-const TABS: { id: TabKey; label: string; path: string }[] = [
+const TABS: { id: TabKey; label: string; path: string; adminOnly?: boolean }[] = [
   { id: 'profile', label: 'Hồ sơ cá nhân', path: '/settings' },
   { id: 'account', label: 'Bảo mật', path: '/settings/security' },
   { id: 'appearance', label: 'Giao diện', path: '/settings/appearance' },
   { id: 'notifications', label: 'Thông báo', path: '/settings/notifications' },
+  // Bảng người dùng + QR lịch tuần — chỉ admin
+  { id: 'users', label: 'Người dùng', path: '/settings/users', adminOnly: true },
 ];
 
 const tabFromPath = (pathname: string): TabKey =>
@@ -58,7 +62,11 @@ export const SettingsPage: React.FC = () => {
 
   const location = useLocation();
   const navigate = useNavigate();
-  const activeTab = tabFromPath(location.pathname);
+  const isAdmin = isAdminRole(user?.role);
+  const visibleTabs = TABS.filter((t) => !t.adminOnly || isAdmin);
+  // Người không phải admin gõ thẳng /settings/users thì về tab Hồ sơ
+  const requested = tabFromPath(location.pathname);
+  const activeTab: TabKey = visibleTabs.some((t) => t.id === requested) ? requested : 'profile';
   const setActiveTab = (id: TabKey) => navigate(TABS.find((t) => t.id === id)!.path);
 
   // AuthProvider chỉ render children sau khi đã đọc xong phiên đăng nhập, nên
@@ -117,7 +125,7 @@ export const SettingsPage: React.FC = () => {
         <Alert feedback={feedback} onDismiss={clear} />
 
         <div className="flex items-center gap-5 border-b border-line dark:border-line overflow-x-auto select-none">
-          {TABS.map((tab) => {
+          {visibleTabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
               <button
@@ -136,6 +144,9 @@ export const SettingsPage: React.FC = () => {
           })}
         </div>
 
+        {activeTab === 'users' ? (
+          <div className="pt-1"><UsersQrTab /></div>
+        ) : (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] gap-4 items-start pt-1">
           <div className="flex flex-col gap-4">
             {activeTab === 'profile' && (
@@ -178,6 +189,7 @@ export const SettingsPage: React.FC = () => {
             onPreferenceChange={setPreference}
           />
         </div>
+        )}
       </div>
     </AppLayout>
   );

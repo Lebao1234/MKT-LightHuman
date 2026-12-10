@@ -10,6 +10,7 @@ import {
   CalendarCheck,
   Settings,
   FolderKanban,
+  Target,
   LogOut,
   User,
 } from 'lucide-react';
@@ -130,27 +131,40 @@ export const Sidebar: React.FC = () => {
                     },
                   ]
                 : []),
-              {
-                title: 'Truyền thông',
-                path: '/media',
-                icon: Megaphone,
-                activeCheck: (p: string) => p.startsWith('/media'),
-                children: [
-                  ...(isAdmin
-                    ? [{ title: 'Tổng quan', path: '/media', activeCheck: (p: string) => p === '/media' }]
-                    : []),
-                  ...(canMedia
-                    ? [
-                        { title: 'Bài đăng', path: '/media/posts', activeCheck: (p: string) => p.startsWith('/media/posts') },
-                        { title: 'Video', path: '/media/videos', activeCheck: (p: string) => p === '/media/videos' },
-                        { title: 'Số liệu', path: '/media/metrics', activeCheck: (p: string) => p === '/media/metrics' },
-                        { title: 'Chiến dịch', path: '/media/campaigns', activeCheck: (p: string) => p === '/media/campaigns' },
-                        { title: 'Kênh', path: '/media/channels', activeCheck: (p: string) => p === '/media/channels' },
-                      ]
-                    : []),
-                  ...(canKpi ? [{ title: 'KPI tháng', path: '/media/kpis', activeCheck: (p: string) => p === '/media/kpis' }] : []),
-                ],
-              },
+              ...(canMedia || isAdmin
+                ? [
+                    {
+                      title: 'Truyền thông',
+                      path: '/media',
+                      icon: Megaphone,
+                      activeCheck: (p: string) => p.startsWith('/media') && !p.startsWith('/media/kpis'),
+                      children: [
+                        ...(isAdmin
+                          ? [{ title: 'Tổng quan', path: '/media', activeCheck: (p: string) => p === '/media' }]
+                          : []),
+                        ...(canMedia
+                          ? [
+                              { title: 'Bài đăng', path: '/media/posts', activeCheck: (p: string) => p.startsWith('/media/posts') },
+                              { title: 'Video', path: '/media/videos', activeCheck: (p: string) => p === '/media/videos' },
+                              { title: 'Số liệu', path: '/media/metrics', activeCheck: (p: string) => p === '/media/metrics' },
+                              { title: 'Chiến dịch', path: '/media/campaigns', activeCheck: (p: string) => p === '/media/campaigns' },
+                              { title: 'Kênh', path: '/media/channels', activeCheck: (p: string) => p === '/media/channels' },
+                            ]
+                          : []),
+                      ],
+                    },
+                  ]
+                : []),
+              ...(canKpi
+                ? [
+                    {
+                      title: 'Kế hoạch KPI',
+                      path: '/kpis',
+                      icon: Target,
+                      activeCheck: (p: string) => p === '/kpis' || p === '/media/kpis',
+                    },
+                  ]
+                : []),
             ],
           },
         ]
@@ -184,15 +198,10 @@ export const Sidebar: React.FC = () => {
             groupTitle: 'Tài liệu',
             items: [
               {
-                title: 'Tài nguyên & Ghi chú',
+                title: 'Tài nguyên thương hiệu',
                 path: '/resources',
                 icon: FolderKanban,
-                activeCheck: (p: string) => p.startsWith('/resources') || p.startsWith('/notes'),
-                children: [
-                  { title: 'Tài nguyên thương hiệu', path: '/resources', activeCheck: (p: string) => p === '/resources' },
-                  { title: 'Ghi chú & Soạn thảo', path: '/notes', activeCheck: (p: string) => p === '/notes' },
-                  { title: 'Kho tệp tin', path: '/resources/files', activeCheck: (p: string) => p === '/resources/files' },
-                ],
+                activeCheck: (p: string) => p.startsWith('/resources'),
               },
             ],
           },

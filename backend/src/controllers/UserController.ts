@@ -172,7 +172,7 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
     }
 
     const updatedUser = await prisma.$transaction(async (tx) => {
-      if (role === 'user') await assertKeepsAnAdmin(tx, parsedId);
+      if (role !== undefined && role !== 'admin') await assertKeepsAnAdmin(tx, parsedId);
       return tx.user.update({
         where: { id: parsedId },
         data: dataToUpdate,
@@ -184,7 +184,7 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
     // ngay ở request kế tiếp thay vì phải đợi hết TTL.
     invalidateUserStatus(parsedId);
 
-    // Thu hồi duyệt thì cắt luôn phiên chat đang mở
+    // Thu hồi duyệt thì cắt luôn kết nối realtime (thông báo) đang mở
     if (approved === false && updatedUser.role !== 'admin') {
       disconnectUserSockets(parsedId);
       await revokeAllSessions(parsedId);
@@ -279,7 +279,7 @@ export const changeRole = async (req: Request, res: Response) => {
     const { role } = validBody<ChangeRoleInput>(req);
 
     const user = await prisma.$transaction(async (tx) => {
-      if (role === 'user') await assertKeepsAnAdmin(tx, parsedId);
+      if (role !== 'admin') await assertKeepsAnAdmin(tx, parsedId);
       return tx.user.update({
         where: { id: parsedId },
         data:  { role },
@@ -484,11 +484,19 @@ export const uploadAvatar = async (req: AuthRequest, res: Response) => {
       .from('attachments')
       .getPublicUrl(filePath);
 
-    const updatedUser = await prisma.user.update({
-      where: { id: parsedId },
-      data: { avatar_url: publicUrl },
-      select: USER_SAFE_SELECT,
-    });
+    let updatedUser;
+    try {
+      updatedUser = await prisma.user.update({
+        where: { id: parsedId },
+        data: { avatar_url: publicUrl },
+        select: USER_SAFE_SELECT,
+      });
+    } catch (dbErr) {
+      await supabase.storage.from('attachments').remove([filePath]).catch((cleanErr) => {
+        console.warn('Cảnh báo: Không thể dọn avatar tạm trên Supabase Storage:', cleanErr);
+      });
+      throw dbErr;
+    }
 
     return res.json({
       message: 'Cập nhật ảnh đại diện thành công.',

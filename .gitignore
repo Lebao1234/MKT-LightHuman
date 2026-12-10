@@ -30,4 +30,5 @@ Thumbs.db
 
 # Local backups
 backups/
+.backups/
 

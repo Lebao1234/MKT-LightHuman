@@ -123,3 +123,16 @@ export const dateOnly = z
   .trim()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày phải có dạng YYYY-MM-DD.')
   .refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)), { message: 'Ngày không hợp lệ.' });
+
+/**
+ * Thân request của các endpoint xoá hàng loạt (`POST /…/bulk-delete`).
+ * Giới hạn 200 ID mỗi lần — đủ cho một trang bảng, và mỗi ID vẫn được kiểm tra
+ * quyền riêng nên không để một request kéo quá lâu.
+ */
+export const bulkIdsSchema = z.object({
+  ids: z
+    .array(z.coerce.number().int().positive())
+    .min(1, 'Chưa chọn mục nào để xoá.')
+    .max(200, 'Mỗi lần chỉ xoá tối đa 200 mục.'),
+});
+export type BulkIdsInput = z.infer<typeof bulkIdsSchema>;

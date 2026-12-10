@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { Field, inputClass, Modal, SelectInput } from './MediaUi';
-import { primaryButton, toolbarButton } from '../common/ui';
+import { primaryButton, toolbarButton } from '../../constants/ui';
 import { Toggle } from '../common/Toggle';
 import { notify } from '../../lib/notify';
 import { useSaveChannel } from '../../hooks/useMedia';

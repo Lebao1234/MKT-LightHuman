@@ -89,26 +89,10 @@ export const EmptyState: React.FC<{ title: string; description?: string; action?
   </div>
 );
 
-// ─── Định dạng số ────────────────────────────────────────────────────────────
-
-/** 12.345 · 1,2 Tr · 3,4 Tỷ — đủ ngắn để nằm trong ô bảng hẹp. */
-// eslint-disable-next-line react-refresh/only-export-components
-export const formatCompactNumber = (value: number | null | undefined): string => {
-  if (value === null || value === undefined) return '—';
-  const abs = Math.abs(value);
-  if (abs >= 1_000_000_000) return `${(value / 1_000_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} Tỷ`;
-  if (abs >= 1_000_000) return `${(value / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} Tr`;
-  if (abs >= 10_000) return `${(value / 1_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} N`;
-  return value.toLocaleString('vi-VN');
-};
+// ─── Định dạng số (dùng chung từ utils/formatters) ──────────────────────────
 
 // eslint-disable-next-line react-refresh/only-export-components
-export const formatNumber = (value: number | null | undefined): string =>
-  value === null || value === undefined ? '—' : value.toLocaleString('vi-VN');
-
-// eslint-disable-next-line react-refresh/only-export-components
-export const engagementOf = (m: { likes?: number | null; comments?: number | null; shares?: number | null } | null | undefined) =>
-  m ? (m.likes ?? 0) + (m.comments ?? 0) + (m.shares ?? 0) : null;
+export { formatCompactNumber, formatNumber, engagementOf } from '../../utils/formatters';
 
 /** Mũi tên tăng/giảm so với kỳ trước. null = không có kỳ trước để so. */
 export const ChangeBadge: React.FC<{ value: number | null; suffix?: string }> = ({ value, suffix = 'so với kỳ trước' }) => {

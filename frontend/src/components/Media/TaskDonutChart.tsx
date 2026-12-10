@@ -32,14 +32,16 @@ export const TaskDonutChart: React.FC<{ stats?: TaskMonthStats }> = ({ stats }) 
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
 
-  let offset = 0;
-  const arcs = SEGMENTS.map((seg) => {
-    const val = stats?.by_status[seg.key] ?? 0;
-    const len = activeTotal > 0 ? (val / activeTotal) * circumference : 0;
-    const arc = { ...seg, val, len, offset };
-    offset += len;
-    return arc;
-  });
+  const arcs = SEGMENTS.reduce<Array<(typeof SEGMENTS)[number] & { val: number; len: number; offset: number }>>(
+    (acc, seg) => {
+      const prev = acc[acc.length - 1];
+      const offset = prev ? prev.offset + prev.len : 0;
+      const val = stats?.by_status[seg.key] ?? 0;
+      const len = activeTotal > 0 ? (val / activeTotal) * circumference : 0;
+      return [...acc, { ...seg, val, len, offset }];
+    },
+    []
+  );
 
   return (
     <div className="flex flex-col justify-between rounded-card border border-line bg-surface p-5 shadow-card">

@@ -33,6 +33,12 @@ model User {
   // sau khi nạn nhân đã đổi mật khẩu.
   password_changed_at DateTime?
 
+  // Mã bí mật trong QR "Lịch công việc tuần". Ai có mã này (quét QR) tải được
+  // file DOCX việc trong tuần của người này mà không cần đăng nhập — nên mã
+  // dài, ngẫu nhiên (uuid v4 bỏ gạch, 32 ký tự). DB tự sinh khi tạo user, nên
+  // mọi tài khoản có QR ngay từ đầu; người dùng tạo lại được để QR cũ hết hiệu lực.
+  task_share_token String? @unique @default(dbgenerated("replace((gen_random_uuid())::text, '-'::text, ''::text)"))
+
   channels           Channel[]
   campaigns          Campaign[]
   posts              Post[]             @relation("PostOwner")
@@ -571,29 +577,35 @@ enum AssetStatus {
 // ─── KPI THÁNG ────────────────────────────────────────────────────────────────
 // Bảng "KPI THÁNG" ở sheet Tổng quan: mỗi hạng mục một dòng cho mỗi tháng.
 
+enum KpiPeriod {
+  MONTH
+  WEEK
+}
+
 model Kpi {
-  id         Int       @id @default(autoincrement())
-  // Ngày đầu tháng, vd 2026-11-01
-  month      DateTime  @db.Date
+  id          Int       @id @default(autoincrement())
+  period_type KpiPeriod @default(MONTH)
+  // Ngày đầu kỳ: đầu tháng (YYYY-MM-01) hoặc thứ Hai đầu tuần (YYYY-MM-DD)
+  month       DateTime  @db.Date
   // Hạng mục: "Video Reels/AI — sản xuất", "Tổng lượt xem video (cả trang)"...
-  name       String
-  owner_id   Int?
-  // Mục tiêu và Tổng kết tháng
-  target     Decimal?  @db.Decimal(15, 2)
-  actual     Decimal?  @db.Decimal(15, 2)
-  unit       String?
+  name        String
+  owner_id    Int?
+  // Mục tiêu và Tổng kết kỳ
+  target      Decimal?  @db.Decimal(15, 2)
+  actual      Decimal?  @db.Decimal(15, 2)
+  unit        String?
   // MANUAL: `actual` nhập tay. AUTO: tính từ dữ liệu hệ thống theo `auto_key`
   // (vd "posts_published:REEL", "channel_views"); `actual` khi đó chỉ là bản lưu.
-  source     KpiSource @default(MANUAL)
-  auto_key   String?
-  note       String?
-  sort_order Int       @default(0)
-  created_at DateTime  @default(now())
-  updated_at DateTime  @updatedAt
+  source      KpiSource @default(MANUAL)
+  auto_key    String?
+  note        String?
+  sort_order  Int       @default(0)
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
 
   owner User? @relation(fields: [owner_id], references: [id], onDelete: SetNull)
 
-  @@unique([month, name])
+  @@index([period_type, month])
   @@index([owner_id])
   @@map("kpis")
 }

@@ -10,7 +10,7 @@
 export type ThemeType = 'dark' | 'light' | 'luxury-dark';
 
 export const THEME_STORAGE_KEY = 'app_theme';
-export const DEFAULT_THEME: ThemeType = 'dark';
+export const DEFAULT_THEME: ThemeType = 'light';
 
 /** Các trang luôn dùng giao diện sáng bất kể lựa chọn của người dùng. */
 export const LIGHT_ONLY_PATHS = ['/login', '/register'];

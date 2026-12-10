@@ -1,7 +1,17 @@
 import { prisma } from '../config/db';
 import { sendRealtimeNotification } from '../sockets/socketManager';
 import { NOTIFY } from '../constants/messages';
-import { parseMentionedIds } from './mention';
+
+// Parse tất cả ID từ @mention trong nội dung ghi chú (ví dụ: "@[Nguyen Van A](2)" -> [2])
+const parseMentionedIds = (content: string): number[] => {
+  const tagRegex = /@\[.*?\]\((\d+)\)/g;
+  const ids = new Set<number>();
+  let match: RegExpExecArray | null;
+  while ((match = tagRegex.exec(content)) !== null) {
+    ids.add(Number(match[1]));
+  }
+  return [...ids];
+};
 
 export interface MentionTarget {
   type:  'post' | 'campaign';

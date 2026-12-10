@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarX2, CheckCircle2, Clock3, FileCheck2, GitBranch, Megaphone } from 'lucide-react';
+import { FileCheck2, GitBranch, Megaphone } from 'lucide-react';
 import { ChartCard } from '../reports/ChartCard';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyCell, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
@@ -15,68 +15,11 @@ import {
 } from '../../types/media';
 
 /* ==========================================================================
-   TRANG CHỦ — CẦN CHÚ Ý · PIPELINE NỘI DUNG · CHIẾN DỊCH
+   TRANG CHỦ — PIPELINE NỘI DUNG · CHIẾN DỊCH
    --------------------------------------------------------------------------
-   Ba khối giúp admin nhìn một lượt "cái gì đang trễ, nội dung đang kẹt ở
-   đâu, chiến dịch tới đâu rồi" mà không phải mở từng trang.
+   Hai khối giúp nhìn một lượt "nội dung đang kẹt ở đâu, chiến dịch tới đâu
+   rồi" mà không phải mở từng trang. Việc trễ hạn nằm ở nút nổi TaskDock.
    ========================================================================== */
-
-type Tone = 'danger' | 'warn';
-
-const ALERT_TONE: Record<Tone, string> = {
-  danger: 'border-danger/30 bg-danger/5 text-danger hover:border-danger/60',
-  warn: 'border-warn/30 bg-warn/5 text-warn hover:border-warn/60',
-};
-
-interface AlertItem {
-  key: string;
-  to: string;
-  tone: Tone;
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-  count: number;
-  label: string;
-}
-
-/** Dải cảnh báo: chỉ liệt kê mục > 0; không có gì thì báo "đúng hạn" bằng một dòng xanh. */
-export const AlertStrip: React.FC<{ data: MediaOverview }> = ({ data }) => {
-  const a = data.alerts;
-  if (!a) return null;
-
-  // Trang này chỉ nói về truyền thông — việc làm có trang riêng, không trộn vào đây
-  const reviewTotal = a.posts_review + a.campaigns_review;
-
-  const items: AlertItem[] = [
-    { key: 'posts-due', to: '/media/posts?sort=scheduled', tone: 'danger' as const, icon: CalendarX2, count: a.posts_due, label: 'bài đến hạn chưa đăng' },
-    { key: 'campaign-overdue', to: '/media/campaigns', tone: 'warn' as const, icon: Megaphone, count: a.campaigns_overdue, label: 'chiến dịch quá hạn chưa đóng' },
-    { key: 'review', to: a.posts_review > 0 ? '/media/posts?status=REVIEW' : '/media/campaigns', tone: 'warn' as const, icon: Clock3, count: reviewTotal, label: 'bài / chiến dịch chờ duyệt' },
-  ].filter((i) => i.count > 0);
-
-  if (items.length === 0) {
-    return (
-      <div className="flex items-center gap-2 rounded-control border border-ok/30 bg-ok/5 px-4 py-2.5 text-sm text-ok" role="status">
-        <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.8} />
-        Truyền thông đang đúng hạn — không có bài quá hạn, chiến dịch quá hạn hay mục chờ duyệt.
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-wrap items-center gap-2" role="region" aria-label="Cần chú ý">
-      <span className="mr-1 text-xs font-medium uppercase tracking-wide text-fg-subtle">Cần chú ý</span>
-      {items.map((i) => (
-        <Link
-          key={i.key}
-          to={i.to}
-          className={`inline-flex min-h-9 items-center gap-2 rounded-control border px-3 text-sm transition ${ALERT_TONE[i.tone]}`}
-        >
-          <i.icon className="h-4 w-4 shrink-0" strokeWidth={1.8} />
-          <span className="tnum font-semibold">{i.count}</span>
-          <span className="text-fg-body">{i.label}</span>
-        </Link>
-      ))}
-    </div>
-  );
-};
 
 /* Các chặng nội dung đi theo thứ tự làm việc. Lưu trữ / Huỷ không phải một chặng nên gom ra ngoài. */
 const STAGES: PostStatus[] = ['IDEA', 'SCRIPTING', 'PRODUCING', 'REVIEW', 'APPROVED', 'SCHEDULED', 'PUBLISHED'];

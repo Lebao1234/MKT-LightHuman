@@ -54,11 +54,12 @@ export const detectUploadedFileFormat = (fileName: string, mimeType?: string): s
 // Trần an toàn cho một lần gọi danh sách tài nguyên. Vượt ngưỡng này thì giao
 // diện phải phân trang hoặc lọc, chứ không phải kéo thêm.
 const DEFAULT_ASSET_PAGE_SIZE = 200;
-const MAX_ASSET_PAGE_SIZE     = 500;
+const MAX_ASSET_PAGE_SIZE = 500;
 
 export const getAssets = async (req: AuthRequest, res: Response) => {
   const user = req.user;
-  if (!user) return res.status(401).json({ error: 'Chưa xác thực người dùng.' });
+  if (!user) 
+    return res.status(401).json({ error: 'Chưa xác thực người dùng.' });
 
   const { type = 'DOCUMENT', category, search, scope } = req.query;
 
@@ -90,7 +91,7 @@ export const getAssets = async (req: AuthRequest, res: Response) => {
     // `/assets?type=EMAIL_TEMPLATE` để lấy toàn bộ kho lưu trữ, mà mỗi bản ghi
     // mang theo cột `meta` chứa nguyên nội dung thư — sau một lần nhập Excel
     // vài nghìn dòng thì response này là hàng megabyte cho mỗi lần mở trang.
-    const page  = Math.max(1, Number(req.query.page) || 1);
+    const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(MAX_ASSET_PAGE_SIZE, Math.max(1, Number(req.query.limit) || DEFAULT_ASSET_PAGE_SIZE));
 
     const [assets, total] = await Promise.all([
@@ -131,8 +132,6 @@ export const createAsset = async (req: AuthRequest, res: Response) => {
   const { title, description, category, file_url, format, tags, type, meta, status, file_name } =
     validBody<CreateAssetInput>(req);
 
-  // Mẫu email / bài social không có tệp: để trống thay vì bịa ra một đường dẫn
-  // giả như bản cũ (`https://crm.sidcorp.vn/templates/...`) mà bấm vào là 404.
   const effectiveUrl = file_url ?? '';
 
   try {
@@ -297,26 +296,45 @@ export const uploadAsset = async (req: AuthRequest, res: Response) => {
       parsedTags = tags;
     }
 
-    const newAsset = await prisma.asset.create({
-      data: {
-        title: finalTitle,
-        description: description?.trim() || null,
-        category: category?.trim() || 'Khác',
-        file_url: publicUrl,
-        file_name: decodedFileName,
-        format: detectedFormat,
-        tags: parsedTags,
-        // Form multipart không qua được validate() của zod, nên tự chặn enum lạ
-        type: (ASSET_TYPES as readonly string[]).includes(type) ? type : 'DOCUMENT',
-        status: 'READY',
-        owner_id: user.id,
-      },
-    });
+    let newAsset;
+    try {
+      newAsset = await prisma.asset.create({
+        data: {
+          title: finalTitle,
+          description: description?.trim() || null,
+          category: category?.trim() || 'Khác',
+          file_url: publicUrl,
+          file_name: decodedFileName,
+          format: detectedFormat,
+          tags: parsedTags,
+          // Form multipart không qua được validate() của zod, nên tự chặn enum lạ
+          type: (ASSET_TYPES as readonly string[]).includes(type) ? type : 'DOCUMENT',
+          status: 'READY',
+          owner_id: user.id,
+        },
+      });
+    } catch (dbErr) {
+      await supabase.storage.from('attachments').remove([filePath]).catch((cleanErr) => {
+        console.warn('Cảnh báo: Không thể dọn file tạm trên Supabase Storage:', cleanErr);
+      });
+      throw dbErr;
+    }
 
     return res.status(201).json(newAsset);
   } catch (err) {
     console.error('Lỗi tải tệp tài nguyên:', err);
     return res.status(500).json({ error: 'Lỗi hệ thống khi tải lên tài nguyên.' });
+  }
+};
+
+const extractAttachmentPath = (fileUrl: string | null | undefined): string | null => {
+  if (!fileUrl || !fileUrl.includes('/attachments/')) return null;
+  const raw = fileUrl.split('/attachments/')[1]?.split('?')[0];
+  if (!raw) return null;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
   }
 };
 
@@ -345,23 +363,20 @@ export const deleteAsset = async (req: AuthRequest, res: Response) => {
       return res.status(403).json({ error: 'Không có quyền xóa tài nguyên này.' });
     }
 
-    // Tự động dọn dẹp file vật lý trên Supabase Storage nếu là file tải lên trực tiếp
-    if (existing.file_url && existing.file_url.includes('/attachments/')) {
-      const urlParts = existing.file_url.split('/attachments/');
-      if (urlParts.length > 1) {
-        const storageFilePath = urlParts[1];
-        await supabase.storage
-          .from('attachments')
-          .remove([storageFilePath])
-          .catch((err) => {
-            console.warn('Cảnh báo: Không thể xóa file trên Supabase Storage:', err);
-          });
-      }
-    }
-
+    // Xóa bản ghi DB trước để tránh mất file vĩnh viễn nếu DB rollback/lỗi
     await prisma.asset.delete({
       where: { id: parsedId }
     });
+
+    const storageFilePath = extractAttachmentPath(existing.file_url);
+    if (storageFilePath) {
+      await supabase.storage
+        .from('attachments')
+        .remove([storageFilePath])
+        .catch((err) => {
+          console.warn('Cảnh báo: Không thể xóa file trên Supabase Storage:', err);
+        });
+    }
 
     return res.json({ success: true, message: 'Đã xóa tài nguyên thành công.' });
   } catch (err) {
@@ -383,17 +398,19 @@ export const bulkDeleteAssets = async (req: AuthRequest, res: Response) => {
       whereClause.owner_id = user.id;
     }
 
-    // Tìm danh sách file trên Supabase cần dọn dẹp trước khi xóa
+    // Lấy danh sách đường dẫn trước, xóa DB trước rồi mới dọn file trên Storage
     const assetsToDelete = await prisma.asset.findMany({
       where: whereClause,
       select: { file_url: true }
     });
 
+    const result = await prisma.asset.deleteMany({
+      where: whereClause,
+    });
+
     const storagePathsToRemove = assetsToDelete
-      .map(a => a.file_url)
-      .filter((url): url is string => Boolean(url && url.includes('/attachments/')))
-      .map(url => url.split('/attachments/')[1])
-      .filter(Boolean);
+      .map(a => extractAttachmentPath(a.file_url))
+      .filter((p): p is string => Boolean(p));
 
     if (storagePathsToRemove.length > 0) {
       await supabase.storage
@@ -403,10 +420,6 @@ export const bulkDeleteAssets = async (req: AuthRequest, res: Response) => {
           console.warn('Cảnh báo: Lỗi dọn dẹp files trên Supabase Storage:', err);
         });
     }
-
-    const result = await prisma.asset.deleteMany({
-      where: whereClause,
-    });
 
     return res.json({ success: true, count: result.count, message: `Đã xóa ${result.count} tài nguyên.` });
   } catch (err) {
@@ -447,7 +460,7 @@ export const recordAssetUsage = async (req: AuthRequest, res: Response) => {
     const validPostId = post_id ?? null;
     if (validPostId !== null) {
       const existingPost = await prisma.post.findUnique({
-        where:  { id: validPostId },
+        where: { id: validPostId },
         select: { id: true }
       });
 
@@ -459,7 +472,7 @@ export const recordAssetUsage = async (req: AuthRequest, res: Response) => {
     const usage = await prisma.assetUsage.create({
       data: {
         asset_id: assetId,
-        post_id:  validPostId,
+        post_id: validPostId,
         note: note ?? 'Đã sao chép/mở tài liệu',
       }
     });

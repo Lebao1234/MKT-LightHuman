@@ -1,0 +1,132 @@
+name: LightHuman CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-check:
+    name: Backend (Prisma & TypeScript)
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/lighthuman_ci
+      DIRECT_URL: postgresql://ci:ci@localhost:5432/lighthuman_ci
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js (.nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Validate Prisma schema
+        working-directory: backend
+        run: npx prisma validate
+
+      - name: Generate Prisma client
+        run: npm run prisma:generate -w backend
+
+      - name: Typecheck backend source
+        working-directory: backend
+        run: npx tsc --noEmit
+
+      - name: Typecheck backup script
+        working-directory: backend
+        run: npx tsc --noEmit --target es2022 --module commonjs --esModuleInterop --skipLibCheck --strict scripts/backup.ts
+
+  frontend-check:
+    name: Frontend (ESLint & Vite Build)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js (.nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Lint frontend
+        run: npm run lint -w frontend
+
+      - name: Build frontend (tsc + vite)
+        run: npm run build -w frontend
+
+  security-audit:
+    name: Security, Rate-Limit & Dependency Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js (.nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Check tracked sensitive files
+        run: |
+          tracked_env=$(git ls-files | grep -E '(^|/)\.env($|\.)' | grep -vE '\.example$' || true)
+          tracked_backups=$(git ls-files | grep -E '^(backups|\.backups)/' || true)
+          if [ -n "$tracked_env" ] || [ -n "$tracked_backups" ]; then
+            echo "::error::Phát hiện tệp nhạy cảm (.env hoặc backup) đang được theo dõi trong Git:"
+            echo "$tracked_env"
+            echo "$tracked_backups"
+            exit 1
+          fi
+
+      - name: Verify security and rate-limit invariants
+        run: |
+          node -e '
+            const fs = require("fs");
+            const checks = [
+              ["backend/src/index.ts", ["HybridRateLimitStore", "userOrIpKey", "UPLOAD_PATHS", "uploadLimiter", "loginIpLimiter", "loginAccountLimiter", "registerLimiter", "authLimiter", "apiLimiter", "json replacer"]],
+              ["backend/src/routes/api.ts", ["router.use(authenticateToken, approvedUser)"]],
+              ["backend/src/routes/authRoute.ts", ["requireSameOriginRequest", "authenticateToken, approvedUser"]],
+              ["frontend/src/services/api.ts", ["withCredentials: true", "XMLHttpRequest"]],
+            ];
+            for (const [file, tokens] of checks) {
+              const content = fs.readFileSync(file, "utf8");
+              for (const token of tokens) {
+                if (!content.includes(token)) {
+                  console.error(`Thiếu chốt bảo mật "${token}" trong ${file}`);
+                  process.exit(1);
+                }
+              }
+            }
+            console.log("Tất cả bất biến bảo mật & rate-limit đều nguyên vẹn.");
+          '
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Production dependency audit (Critical gate)
+        run: |
+          npm audit --omit=dev --audit-level=critical
+          {
+            echo "### Production Dependency Audit Summary"
+            echo '```text'
+            npm audit --omit=dev || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+

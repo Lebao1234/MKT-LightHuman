@@ -26,6 +26,9 @@ import { useResourceAssets } from '../../hooks/useResourceAssets';
 import { RESOURCE_CATEGORIES } from '../../constants/resources';
 import { ResourceModal } from '../../components/Resources/ResourceModal';
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, EmptyCell } from '../../components/ui/table';
+import { BulkActionBar, SelectAllCheckbox, SelectCheckbox } from '../../components/Table/BulkSelect';
+import { useRowSelection } from '../../hooks/useRowSelection';
+import { useBulkDelete, type BulkDeleteResult } from '../../hooks/useBulkDelete';
 import { notify, confirmDialog } from '../../lib/notify';
 
 const ALL = 'Tất cả';
@@ -61,6 +64,23 @@ export const ResourceHubPage: React.FC = () => {
 
   // Bộ danh mục chuẩn + mọi danh mục cũ còn trong dữ liệu (để tài liệu cũ không
   // biến khỏi bộ lọc). Danh mục rỗng của bộ chuẩn vẫn hiện để biết chỗ mà xếp.
+  // Xoá hàng loạt (chế độ bảng). /assets/bulk-delete chỉ xoá tài nguyên của mình
+  // (quản lý: mọi tài nguyên) và chỉ trả về số lượng đã xoá.
+  const selection = useRowSelection(viewMode === 'table' ? filteredAssets.map((a) => a.id) : []);
+  const bulkDelete = useBulkDelete({
+    path: '/assets/bulk-delete',
+    noun: 'tài liệu',
+    invalidate: ['resourceAssets'],
+    confirmMessage: 'Tệp đã tải lên cũng bị xoá khỏi kho lưu trữ. Thao tác này không thể hoàn tác.',
+    parse: (data, ids): BulkDeleteResult => {
+      const count = Number((data as { count?: number })?.count ?? 0);
+      return {
+        deleted: ids.slice(0, count),
+        failed: ids.slice(count).map((id) => ({ id, error: 'không có quyền xoá hoặc không còn tồn tại' })),
+      };
+    },
+  });
+
   const categories = useMemo(() => {
     const extra = Array.from(new Set(assets.map((a) => a.category?.trim()).filter((c): c is string => Boolean(c))))
       .filter((c) => !RESOURCE_CATEGORIES.some((d) => d.toLowerCase() === c.toLowerCase()));
@@ -399,10 +419,19 @@ export const ResourceHubPage: React.FC = () => {
           </div>
         ) : (
           /* ── Dạng Danh Sách (Table View) ── */
+          <div className="flex flex-col gap-3">
+          <BulkActionBar
+            count={selection.selectedIds.length}
+            noun="tài liệu"
+            busy={bulkDelete.isPending}
+            onClear={selection.clear}
+            onDelete={async () => { if (await bulkDelete.run(selection.selectedIds)) selection.clear(); }}
+          />
           <TableContainer>
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-10 pr-0"><SelectAllCheckbox selection={selection} /></TableHead>
                     <TableHead>Tên tài liệu</TableHead>
                     <TableHead>Định dạng</TableHead>
                     <TableHead>Danh mục</TableHead>
@@ -416,7 +445,14 @@ export const ResourceHubPage: React.FC = () => {
                   {filteredAssets.map((asset) => {
                     const isCopied = copiedId === asset.id;
                     return (
-                      <TableRow key={asset.id}>
+                      <TableRow key={asset.id} data-state={selection.isSelected(asset.id) ? 'selected' : undefined}>
+                        <TableCell className="w-10 pr-0">
+                          <SelectCheckbox
+                            checked={selection.isSelected(asset.id)}
+                            onChange={() => selection.toggle(asset.id)}
+                            label={`Chọn "${asset.title}"`}
+                          />
+                        </TableCell>
                         <TableCell>
                           <div
                             onClick={() => handleOpenDrive(asset)}
@@ -485,6 +521,7 @@ export const ResourceHubPage: React.FC = () => {
                 </TableBody>
               </Table>
           </TableContainer>
+          </div>
         )}
       </div>
 

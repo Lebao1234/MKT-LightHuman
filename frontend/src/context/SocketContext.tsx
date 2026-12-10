@@ -24,7 +24,6 @@ export interface AppNotification {
 
 interface SocketContextType {
   socket: Socket | null;
-  onlineUsers: string[];
   notifications: AppNotification[];
   unreadCount: number;
   refreshNotifications: () => Promise<void>;
@@ -39,11 +38,14 @@ const SocketContext = createContext<SocketContextType | undefined>(undefined);
 export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, logout } = useAuth();
   const [socket, setSocket] = useState<Socket | null>(null);
-  const [onlineUsers, setOnlineUsers] = useState<string[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [toastNotification, setToastNotification] = useState<AppNotification | null>(null);
 
-  const socketUrl = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
+  const socketUrl =
+    (import.meta.env.PROD
+      ? import.meta.env.VITE_PROD_SOCKET_URL || import.meta.env.VITE_SOCKET_URL
+      : import.meta.env.VITE_DEV_SOCKET_URL || import.meta.env.VITE_SOCKET_URL) ||
+    'http://localhost:5000';
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const mapNotification = (n: any): AppNotification => ({
@@ -91,8 +93,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Chỉ phụ thuộc vào id chứ không vào cả object `user`: updateUser() (đổi tên,
   // đổi ảnh đại diện) tạo ra một object mới, và nếu effect này phụ thuộc vào đó
-  // thì mỗi lần sửa hồ sơ là một lần ngắt rồi mở lại socket — kéo theo server
-  // phát `online_users` cho toàn bộ client.
+  // thì mỗi lần sửa hồ sơ là một lần ngắt rồi mở lại socket.
   const userId = user?.id;
 
   useEffect(() => {
@@ -103,7 +104,6 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setSocket(null);
       }
       setNotifications([]);
-      setOnlineUsers([]);
       return;
     }
 
@@ -138,19 +138,6 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       console.error('Không thể nạp thông báo ban đầu:', err)
     );
 
-    // Lắng nghe sự kiện Online/Offline từ Server
-    newSocket.on('connect', () => {
-      console.log('Đã kết nối Socket.io với Server');
-      newSocket.emit('register');
-      // Lấy danh sách online ngay khi kết nối
-      newSocket.emit('get_online_users');
-    });
-
-    // Nhận danh sách user đang online từ server
-    newSocket.on('online_users', (userIds: string[]) => {
-      setOnlineUsers(userIds);
-    });
-
     // Nhận thông báo Realtime (Mention, Hệ thống, v.v.)
     newSocket.on('notification', (rawNotif: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
       const newNotif = mapNotification(rawNotif);
@@ -175,14 +162,11 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Provider này bọc TOÀN BỘ cây route. Không có useMemo thì object `value`
   // là một tham chiếu mới sau mỗi lần render, nên mọi component gọi useSocket()
-  // — NotificationBell nằm trên header của mọi trang, GlobalToast, bốn thành
-  // phần của trang Chat — đều render lại. Server phát `online_users` cho tất cả
-  // client mỗi lần bất kỳ ai kết nối hay ngắt kết nối, nên chỉ cần một người
-  // tải lại trang là toàn bộ trình duyệt còn lại vẽ lại cả cây component.
+  // — NotificationBell nằm trên header của mọi trang, GlobalToast — đều render
+  // lại theo mọi lần render của Provider.
   const contextValue = useMemo(
     () => ({
       socket,
-      onlineUsers,
       notifications,
       unreadCount,
       refreshNotifications,
@@ -193,7 +177,6 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }),
     [
       socket,
-      onlineUsers,
       notifications,
       unreadCount,
       refreshNotifications,
