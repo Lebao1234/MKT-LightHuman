@@ -46,9 +46,9 @@ type Person = 'Hùng' | 'Bảo' | 'Kiệt' | 'Trượng' | 'Phúc';
 const PEOPLE: Record<Person, { email: string; name: string; create?: boolean }> = {
   'Hùng':   { email: 'hugmin04@gmail.com',        name: 'Nguyễn Minh Hùng' },
   'Bảo':    { email: 'baole0773620465@gmail.com', name: 'Bảo Lê' },
-  'Kiệt':   { email: 'kiet@lighthuman.vn',        name: 'Kiệt' },
+  'Kiệt':   { email: 'tuankiet1775@gmail.com',    name: 'Nguyễn Văn Tuấn Kiệt' },
   'Trượng': { email: 'plhtruong932005@gmail.com', name: 'Trượng Hoàng' },
-  'Phúc':   { email: 'phuc@lighthuman.vn',        name: 'Phúc', create: true },
+  'Phúc':   { email: 'dangphuc090804@gmail.com',  name: 'Nguyễn Đăng Phúc', create: true },
 };
 const PERSON_NAMES = Object.keys(PEOPLE) as Person[];
 

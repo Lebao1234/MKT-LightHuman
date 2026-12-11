@@ -41,7 +41,7 @@ const MONTH = dateOnly(2026, 11, 1);
 type Person = 'Hùng' | 'Bảo' | 'Kiệt' | 'Trượng' | 'Minh';
 const EXISTING: Record<string, string> = { 'Hùng': 'Nguyễn Minh Hùng', 'Bảo': 'Bảo Lê' };
 const PENDING: Array<{ key: Person; name: string; email: string }> = [
-  { key: 'Kiệt',   name: 'Kiệt',   email: 'kiet@lighthuman.vn' },
+  { key: 'Kiệt',   name: 'Nguyễn Văn Tuấn Kiệt', email: 'tuankiet1775@gmail.com' },
   { key: 'Trượng', name: 'Trượng', email: 'truong@lighthuman.vn' },
   { key: 'Minh',   name: 'Minh',   email: 'minh@lighthuman.vn' },
 ];
