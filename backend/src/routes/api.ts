@@ -8,6 +8,7 @@ import { createTeamReportSchema, previewTeamReportQuerySchema } from '../schemas
 import * as assetController from '../controllers/AssetController';
 import * as channelController from '../controllers/ChannelController';
 import * as campaignController from '../controllers/CampaignController';
+import * as campaignPlanShareController from '../controllers/CampaignPlanShareController';
 import * as postController from '../controllers/PostController';
 import * as metricController from '../controllers/MetricController';
 import * as noteController from '../controllers/NoteController';
@@ -118,6 +119,10 @@ router.get('/campaigns/:id', requirePermission('media.view', 'media.manage'), h(
 router.put('/campaigns/:id', requirePermission('media.view', 'media.manage'), validate({ body: updateCampaignSchema }), h(campaignController.update));
 router.delete('/campaigns/:id', requirePermission('media.view', 'media.manage'), h(campaignController.remove));
 router.post('/campaigns/bulk-delete', requirePermission('media.view', 'media.manage'), validate({ body: bulkIdsSchema }), h(campaignController.bulkRemove));
+// Mã QR kế hoạch chiến dịch (link công khai) — chỉ admin / leader
+router.get('/campaigns/:id/plan-shares', authorizeRoles(['admin', 'leader']), h(campaignPlanShareController.list));
+router.post('/campaigns/:id/plan-shares', authorizeRoles(['admin', 'leader']), h(campaignPlanShareController.create));
+router.delete('/campaign-plan-shares/:id', authorizeRoles(['admin', 'leader']), h(campaignPlanShareController.revoke));
 
 // Bài đăng (bài viết, video, reel, ảnh — phân biệt bằng `type`)
 router.get('/posts', requirePermission('media.view', 'media.manage'), validate({ query: listPostsQuerySchema }), h(postController.list));
@@ -142,10 +147,9 @@ router.post('/metrics/channels', requirePermission('media.view', 'media.manage')
 router.post('/metrics/channels/bulk', requirePermission('media.view', 'media.manage'), validate({ body: bulkChannelMetricsSchema }), h(metricController.bulkChannelMetrics));
 router.get('/metrics/channels/summary', requirePermission('media.view', 'media.manage'), validate({ query: channelMetricAggregateQuerySchema }), h(metricController.summaryAllChannels));
 
-// Ghi chú timeline (gắn với bài đăng HOẶC chiến dịch) + @mention
+// Ghi chú timeline (gắn với bài đăng HOẶC chiến dịch)
 router.get('/notes', requirePermission('media.view', 'media.manage'), validate({ query: listNotesQuerySchema }), h(noteController.list));
 router.post('/notes', requirePermission('media.view', 'media.manage'), validate({ body: createNoteSchema }), h(noteController.create));
-router.get('/notes/mentionable', h(noteController.mentionable));
 router.put('/notes/:id', requirePermission('media.view', 'media.manage'), validate({ body: updateNoteSchema }), h(noteController.update));
 router.delete('/notes/:id', requirePermission('media.view', 'media.manage'), h(noteController.remove));
 

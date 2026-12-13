@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
 import { isManagerRole } from '../../constants/roles';
 import { Clock, MessageSquare, Pencil, Send, Trash2 } from 'lucide-react';
-import { MentionTextarea } from '../MentionTextarea';
 import { useAuth } from '../../context/AuthContext';
 import { confirmDialog, notify } from '../../lib/notify';
 import {
   useDeleteTimelineNote,
-  useMentionableUsers,
   useSaveTimelineNote,
   useTimelineNotes,
   type NoteTarget,
@@ -14,53 +12,28 @@ import {
 import type { TimelineNote } from '../../types/media';
 
 /* ==========================================================================
-   GHI CHÚ TIMELINE (bài đăng / chiến dịch)
-   --------------------------------------------------------------------------
-   Kế thừa CustomerNoteTimeline cũ: gõ @Tên để tag đồng nghiệp, Enter để gửi.
-   Khác bản cũ: sửa / xoá được ghi chú của chính mình, và máy chủ chỉ báo cho
-   người MỚI được tag nên sửa một ghi chú không làm ai bị báo lại.
+   GHI CHÚ DỰ ÁN (bài đăng / chiến dịch)
    ========================================================================== */
 
 const linkRegex = /(https?:\/\/[^\s)]+)/g;
 
-const renderContent = (text: string, names: string[]) => {
-  // Bôi đậm @Tên của những người có thật trong team, biến link thành thẻ <a>
-  const mentionPattern = names.length
-    ? new RegExp(`(@(?:${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}))`, 'g')
-    : null;
-
-  const parts = mentionPattern ? text.split(mentionPattern) : [text];
-  return parts.map((part, i) => {
-    if (mentionPattern && names.some((n) => part === `@${n}`)) {
-      return (
-        <span key={i} className="mx-0.5 inline-block rounded-md border border-line bg-raised px-1.5 py-0.5 text-xs font-semibold text-fg">
-          {part}
-        </span>
-      );
-    }
-    return (
-      <React.Fragment key={i}>
-        {part.split(linkRegex).map((chunk, j) =>
-          /^https?:\/\//.test(chunk) ? (
-            <a key={j} href={chunk} target="_blank" rel="noopener noreferrer" className="break-all text-brand-text hover:underline">
-              {chunk}
-            </a>
-          ) : (
-            chunk
-          )
-        )}
-      </React.Fragment>
-    );
-  });
-};
+const renderContent = (text: string) =>
+  text.split(linkRegex).map((chunk, i) =>
+    /^https?:\/\//.test(chunk) ? (
+      <a key={i} href={chunk} target="_blank" rel="noopener noreferrer" className="break-all text-brand-text hover:underline">
+        {chunk}
+      </a>
+    ) : (
+      chunk
+    )
+  );
 
 const NoteItem: React.FC<{
   note: TimelineNote;
-  names: string[];
   canModify: boolean;
   onEdit: () => void;
   onDelete: () => void;
-}> = ({ note, names, canModify, onEdit, onDelete }) => (
+}> = ({ note, canModify, onEdit, onDelete }) => (
   <div className="group relative">
     <div className="absolute -left-[26px] top-1.5 h-3 w-3 rounded-full border-2 border-brand bg-surface" />
     <div className="rounded-control border border-line bg-surface p-3.5 text-xs">
@@ -84,7 +57,7 @@ const NoteItem: React.FC<{
           )}
         </div>
       </div>
-      <p className="whitespace-pre-wrap leading-relaxed text-fg-body">{renderContent(note.content, names)}</p>
+      <p className="whitespace-pre-wrap leading-relaxed text-fg-body">{renderContent(note.content)}</p>
     </div>
   </div>
 );
@@ -92,7 +65,6 @@ const NoteItem: React.FC<{
 export const NoteTimeline: React.FC<{ target: NoteTarget; className?: string }> = ({ target, className = '' }) => {
   const { user } = useAuth();
   const { data: notes = [], isLoading } = useTimelineNotes(target);
-  const { data: team = [] } = useMentionableUsers();
   const saveNote = useSaveTimelineNote(target);
   const deleteNote = useDeleteTimelineNote(target);
 
@@ -101,7 +73,6 @@ export const NoteTimeline: React.FC<{ target: NoteTarget; className?: string }> 
 
   // Quản lý (admin, trưởng nhóm) sửa / xoá được ghi chú của người khác
   const isAdmin = isManagerRole(user?.role);
-  const names = [...team.map((u) => u.name), user?.name].filter((n): n is string => Boolean(n));
 
   const submit = async () => {
     const text = content.trim();
@@ -132,21 +103,20 @@ export const NoteTimeline: React.FC<{ target: NoteTarget; className?: string }> 
     <section className={`flex h-[560px] flex-col rounded-card border border-line bg-surface p-5 ${className}`}>
       <h2 className="mb-4 flex shrink-0 items-center gap-2 border-b border-divider pb-3 text-sm font-semibold text-fg">
         <MessageSquare className="h-4 w-4" />
-        Ghi chú & trao đổi
+        Ghi chú dự án
       </h2>
 
       <div className="custom-scrollbar mb-4 flex-1 overflow-y-auto pr-1">
         {isLoading ? (
           <div className="space-y-3">{[0, 1].map((i) => <div key={i} className="skeleton h-16 w-full" />)}</div>
         ) : notes.length === 0 ? (
-          <p className="py-12 text-center text-xs text-fg-faint">Chưa có ghi chú nào. Gõ @Tên để nhờ đồng nghiệp xem giúp.</p>
+          <p className="py-12 text-center text-xs text-fg-faint">Chưa có ghi chú nào.</p>
         ) : (
           <div className="relative ml-3 space-y-4 border-l border-line pl-5">
             {notes.map((note) => (
               <NoteItem
                 key={note.id}
                 note={note}
-                names={names}
                 canModify={isAdmin || note.writer_id === user?.id}
                 onEdit={() => {
                   setEditingId(note.id);
@@ -172,18 +142,18 @@ export const NoteTimeline: React.FC<{ target: NoteTarget; className?: string }> 
             <button type="button" className="hover:text-fg" onClick={() => { setEditingId(null); setContent(''); }}>Huỷ sửa</button>
           </div>
         )}
-        <MentionTextarea
+        <textarea
           value={content}
-          onChange={setContent}
+          onChange={(e) => setContent(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
               submit();
             }
           }}
-          placeholder="Nhập ghi chú (gõ @Tên để tag đồng nghiệp)…"
-          users={team}
-          dropdownDirection="up"
+          placeholder="Nhập ghi chú…"
+          rows={2}
+          className="w-full resize-none rounded-2xl border border-line bg-surface px-4 py-3 pr-12 text-xs leading-relaxed text-fg shadow-2xs transition placeholder:text-fg-faint focus:border-line-strong focus:outline-none dark:border-line dark:bg-panel dark:text-fg dark:placeholder:text-fg-subtle dark:focus:border-gray-500"
         />
         <button
           type="submit"
@@ -193,7 +163,7 @@ export const NoteTimeline: React.FC<{ target: NoteTarget; className?: string }> 
         >
           <Send className="h-4 w-4" />
         </button>
-        <p className="ml-1 mt-1.5 text-2xs text-fg-faint">@Tên để tag · Enter để gửi · Shift+Enter xuống dòng</p>
+        <p className="ml-1 mt-1.5 text-2xs text-fg-faint">Enter để gửi · Shift+Enter xuống dòng</p>
       </form>
     </section>
   );

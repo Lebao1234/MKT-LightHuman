@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { optionalHttpUrl, optionalId, optionalText, requiredText } from './common';
+import { isRealPeriodString } from '../helpers/kpi/period';
+import { KPI_VALUE_MAX } from '../helpers/kpi/progress';
 
 export const KPI_SOURCES = ['MANUAL', 'AUTO'] as const;
 export const KPI_PERIODS = ['MONTH', 'WEEK'] as const;
@@ -9,9 +11,11 @@ export const ADMIN_TOOL_STATUSES = ['UNCHECKED', 'OK', 'NEEDS_ACTION', 'NO_ACCES
 const monthParam = z
   .string()
   .regex(/^\d{4}-\d{2}$/, 'Tháng phải có định dạng YYYY-MM.')
+  .refine(isRealPeriodString, { message: 'Tháng không hợp lệ.' })
   .optional();
 
-const optionalNumber = z
+// Mục tiêu / thực tế KPI: số ≥ 0, vừa cột Decimal(15,2). '' hoặc null = xoá giá trị.
+const optionalKpiValue = z
   .union([z.number(), z.string(), z.null()])
   .optional()
   .transform((v) => {
@@ -20,13 +24,16 @@ const optionalNumber = z
     const n = Number(v);
     return Number.isFinite(n) ? n : NaN;
   })
-  .refine((v) => v == null || Number.isFinite(v), { message: 'Giá trị phải là số hợp lệ.' });
+  .refine((v) => v == null || Number.isFinite(v), { message: 'Giá trị phải là số hợp lệ.' })
+  .refine((v) => v == null || Number.isNaN(v) || v >= 0, { message: 'Giá trị không được âm.' })
+  .refine((v) => v == null || Number.isNaN(v) || v <= KPI_VALUE_MAX, { message: 'Giá trị quá lớn.' });
 
 // ─── KPI TUẦN / THÁNG ────────────────────────────────────────────────────────
 
 const periodParam = z
   .string()
-  .regex(/^\d{4}-\d{2}(-\d{2})?$/, 'Kỳ phải có định dạng YYYY-MM hoặc YYYY-MM-DD.');
+  .regex(/^\d{4}-\d{2}(-\d{2})?$/, 'Kỳ phải có định dạng YYYY-MM hoặc YYYY-MM-DD.')
+  .refine(isRealPeriodString, { message: 'Ngày / tháng không có thật trên lịch.' });
 
 export const listKpisQuerySchema = z.object({
   period_type: z.enum(KPI_PERIODS).default('MONTH'),
@@ -40,8 +47,8 @@ const kpiBaseFields = {
   month:       periodParam,
   name:        requiredText(200, 'Tên hạng mục KPI là bắt buộc.'),
   owner_id:    optionalId,
-  target:      optionalNumber,
-  actual:      optionalNumber,
+  target:      optionalKpiValue,
+  actual:      optionalKpiValue,
   unit:        optionalText(50),
   source:      z.enum(KPI_SOURCES),
   auto_key:    optionalText(100),

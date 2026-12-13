@@ -6,6 +6,7 @@ import { prisma } from '../config/db';
 import { supabase } from '../config/supabase';
 import { parseId } from '../helpers/parseId';
 import { cleanFileNameForStorage } from '../helpers/fileUtils';
+import { detectLinkFormat, detectUploadedFileFormat } from '../helpers/fileFormat';
 import { validBody } from '../middlewares/validate';
 import type {
   BulkCreateAssetsInput,
@@ -15,40 +16,6 @@ import type {
   UpdateAssetInput,
 } from '../schemas/asset';
 import { ASSET_TYPES } from '../schemas/asset';
-
-// Bảng quy tắc nhận diện định dạng tài nguyên từ URL
-interface DriveFormatRule {
-  pattern: RegExp;
-  format: string;
-}
-
-const DRIVE_FORMAT_RULES: readonly DriveFormatRule[] = [
-  { pattern: /docs\.google\.com\/document/i, format: 'docs' },
-  { pattern: /docs\.google\.com\/spreadsheets/i, format: 'sheets' },
-  { pattern: /docs\.google\.com\/presentation/i, format: 'slides' },
-  { pattern: /drive\.google\.com\/drive\/folders/i, format: 'folder' },
-  { pattern: /drive\.google\.com\/file|\/file\/d\//i, format: 'drive_file' },
-  { pattern: /\.pdf($|\?)/i, format: 'pdf' },
-];
-
-export const detectDriveFormat = (url: string): string => {
-  if (!url) return 'other';
-  const matched = DRIVE_FORMAT_RULES.find((rule) => rule.pattern.test(url));
-  return matched ? matched.format : 'other';
-};
-
-// Nhận diện định dạng tệp tin tải lên trực tiếp
-export const detectUploadedFileFormat = (fileName: string, mimeType?: string): string => {
-  const ext = fileName.split('.').pop()?.toLowerCase() || '';
-  if (['doc', 'docx'].includes(ext) || mimeType?.includes('word')) return 'docs';
-  if (['xls', 'xlsx', 'csv'].includes(ext) || mimeType?.includes('spreadsheet') || mimeType?.includes('csv')) return 'sheets';
-  if (['ppt', 'pptx'].includes(ext) || mimeType?.includes('presentation')) return 'slides';
-  if (['pdf'].includes(ext) || mimeType?.includes('pdf')) return 'pdf';
-  if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext) || mimeType?.startsWith('image/')) return 'image';
-  if (['zip', 'rar', '7z'].includes(ext)) return 'archive';
-  return 'other';
-};
-
 
 // ── GET /api/assets ──────────────────────────────────────────────────────────
 // Trần an toàn cho một lần gọi danh sách tài nguyên. Vượt ngưỡng này thì giao
@@ -135,7 +102,7 @@ export const createAsset = async (req: AuthRequest, res: Response) => {
   const effectiveUrl = file_url ?? '';
 
   try {
-    const detectedFormat = format || (file_url ? detectDriveFormat(file_url) : 'other');
+    const detectedFormat = format || (file_url ? detectLinkFormat(file_url) : 'other');
 
     const newAsset = await prisma.asset.create({
       data: {
@@ -224,7 +191,7 @@ export const updateAsset = async (req: AuthRequest, res: Response) => {
       return res.status(403).json({ error: 'Không có quyền chỉnh sửa tài nguyên này.' });
     }
 
-    const detectedFormat = format || (file_url ? detectDriveFormat(file_url) : existing.format);
+    const detectedFormat = format || (file_url ? detectLinkFormat(file_url) : existing.format);
 
     const updated = await prisma.asset.update({
       where: { id: parsedId },

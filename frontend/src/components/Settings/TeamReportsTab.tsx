@@ -11,7 +11,7 @@ import { confirmDialog, notify } from '../../lib/notify';
    CÀI ĐẶT → QR BÁO CÁO TEAM (chỉ admin)
    --------------------------------------------------------------------------
    Thành viên nhập task / KPI như thường lệ. Admin chọn một ngày hoặc một tuần
-   để tạo mã QR; quét mã ra file Word tổng quan việc của cả team trong kỳ đó
+   để tạo mã QR; quét mã ra trang báo cáo (kèm nút tải file Word) tổng quan việc của cả team trong kỳ đó
    (deadline cần chú ý, việc từng người, KPI, chiến dịch) — dữ liệu tính lúc
    quét. Mã nào lỡ phát nhầm thì thu hồi.
    ========================================================================== */
@@ -124,7 +124,7 @@ export const TeamReportsTab: React.FC = () => {
         <div className="border-b border-divider px-4 py-3">
           <h2 className="text-md font-semibold text-fg">Tạo mã QR báo cáo team</h2>
           <p className="mt-0.5 max-w-[72ch] text-xs text-fg-subtle">
-            Quét mã sẽ ra file Word tổng quan việc của cả team trong kỳ đã chọn: deadline cần chú ý, việc từng thành viên, KPI và chiến dịch.
+            Quét mã sẽ ra trang báo cáo trên điện thoại, kèm nút tải file Word, tổng quan việc của cả team trong kỳ đã chọn: deadline cần chú ý, việc từng thành viên, KPI và chiến dịch.
             Số liệu luôn là mới nhất tại lúc quét.
           </p>
         </div>

@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { Plus, UserPlus, X } from 'lucide-react';
 import { Panel } from '../reports/Panel';
 import { Avatar, Field, inputClass, SelectInput } from './MediaUi';
@@ -6,10 +6,10 @@ import { primaryButton, toolbarButton } from '../../constants/ui';
 import {notify}  from '../../lib/notify';
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from '../../utils/datetime';
 import {
-  useMentionableUsers,
   useSavePostMetric,
   useSetAssignees,
 } from '../../hooks/useMedia';
+import { useUsers } from '../../hooks/useUsers';
 import { ASSIGNEE_ROLES, ASSIGNEE_ROLE_LABEL, type AssigneeRole, type Post } from '../../types/media';
 import { useAuth } from '../../context/AuthContext';
 
@@ -17,15 +17,15 @@ import { useAuth } from '../../context/AuthContext';
 
 export const AssigneesPanel: React.FC<{ post: Post }> = ({ post }) => {
   const { user } = useAuth();
-  const { data: team = [] } = useMentionableUsers();
+  const { users: team } = useUsers();
   const setAssignees = useSetAssignees(post.id);
   const [adding, setAdding] = useState(false);
   const [pick, setPick] = useState({ user_id: '', role: 'WRITER' as AssigneeRole });
 
-  // Danh sách để chọn: mọi người đã duyệt, kể cả chính mình (mentionable bỏ mình ra)
+  // Danh sách để chọn: mọi người đã duyệt, kể cả chính mình
   const people = [
     ...(user ? [{ id: user.id, name: `${user.name} (bạn)` }] : []),
-    ...team.map((u) => ({ id: u.id, name: u.name })),
+    ...team.filter((u) => u.approved && u.id !== user?.id).map((u) => ({ id: u.id, name: u.name ?? u.email })),
   ].filter((p) => !post.assignees.some((a) => a.user_id === p.id));
 
   const commit = async (next: { user_id: number; role: string }[]) => {

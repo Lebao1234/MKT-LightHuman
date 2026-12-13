@@ -1,4 +1,3 @@
-import { randomBytes } from 'crypto';
 import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db';
@@ -8,11 +7,13 @@ import { DAY_MS, vnMidnight, vnParts, vnWeekStart } from '../helpers/vnTime';
 import { brandedQrDataUrl } from '../helpers/brandedQr';
 import { buildTeamReportDocx, type TeamMember, type TeamTask } from '../helpers/teamReportDoc';
 import type { CreateTeamReportInput } from '../schemas/teamReport';
+import { isShareToken, newShareToken, publicBase, sendDocx, sendHtml, sendInvalidQrPage, wantsDocx } from '../helpers/publicQr';
+import { renderTeamReportPage } from '../templates/qr/teamReportPage';
 
 /* ==========================================================================
    QR BÁO CÁO CÔNG VIỆC TEAM (chỉ admin tạo)
    --------------------------------------------------------------------------
-   Admin chọn một ngày hoặc một tuần → tạo mã QR. Quét mã → file DOCX tổng
+   Admin chọn một ngày hoặc một tuần → tạo mã QR. Quét mã → trang web (kèm nút tải file Word) tổng
    quan việc của cả team trong kỳ đó: deadline cần chú ý, việc từng thành
    viên, KPI, chiến dịch. Dữ liệu tính lúc quét nên luôn mới nhất.
    Link mở được không cần đăng nhập → mã ngẫu nhiên 128 bit, thu hồi được,
@@ -22,7 +23,6 @@ import type { CreateTeamReportInput } from '../schemas/teamReport';
 const OPEN = ['TODO', 'IN_PROGRESS', 'REVIEW'] as const;
 const OPEN_CAMPAIGN = ['PLANNED', 'ACTIVE', 'PAUSED', 'PENDING_REVIEW'] as const;
 
-const publicBase = (req: Request) => process.env.PUBLIC_API_URL?.replace(/\/+$/, '') || `${req.protocol}://${req.get('host')}`;
 const reportUrl = (req: Request, token: string) => `${publicBase(req)}/api/public/team-report/${token}`;
 
 /** 'YYYY-MM-DD' (giờ VN) → 0h đầu kỳ: chính ngày đó, hoặc thứ Hai của tuần chứa ngày đó. */
@@ -101,7 +101,8 @@ const loadReport = async (period: 'DAY' | 'WEEK', start: Date) => {
   // Người làm = người được giao, không có thì người tạo
   const doerOf = (t: { assignee_id: number | null; owner_id: number }) => t.assignee_id ?? t.owner_id;
   const byUser = new Map<number, TeamMember>();
-  for (const u of users) byUser.set(u.id, { id: u.id, name: u.name || u.email, tasks: [], overdueBefore: [] });
+  // Trang QR công khai: tài khoản chưa đặt tên thì không hiện email thay thế
+  for (const u of users) byUser.set(u.id, { id: u.id, name: u.name?.trim() || 'Thành viên chưa đặt tên', tasks: [], overdueBefore: [] });
   for (const t of tasks) byUser.get(doerOf(t))?.tasks.push(toTeamTask(t));
   for (const t of overdue) byUser.get(doerOf(t))?.overdueBefore.push(toTeamTask(t));
 
@@ -157,7 +158,7 @@ export const create = async (req: AuthRequest, res: Response) => {
   if (Number.isNaN(start.getTime())) throw badRequest('Ngày không hợp lệ.');
 
   const row = await prisma.teamReportShare.create({
-    data: { token: randomBytes(16).toString('hex'), period, start_date: start, created_by: req.user!.id },
+    data: { token: newShareToken(), period, start_date: start, created_by: req.user!.id },
     include: creatorInclude,
   });
   res.status(201).json(await present(req, row));
@@ -203,35 +204,23 @@ export const preview = async (req: AuthRequest, res: Response) => {
 
 // ─── Công khai (quét QR) ────────────────────────────────────────────────────
 
-const invalidPage = (res: Response) =>
-  res
-    .status(404)
-    .setHeader('Cache-Control', 'no-store')
-    .type('html')
-    .send(
-      '<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-        '<meta name="robots" content="noindex"><title>Mã QR không còn hiệu lực</title></head>' +
-        '<body style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:#202020;line-height:1.5">' +
-        '<h1 style="font-size:1.25rem">Mã QR không còn hiệu lực</h1>' +
-        '<p>Mã báo cáo này đã bị thu hồi. Hãy xin quản trị viên mã QR mới nhất.</p></body></html>'
-    );
-
-/** GET /api/public/team-report/:token — DOCX báo cáo team, không cần đăng nhập */
+/**
+ * GET /api/public/team-report/:token — không cần đăng nhập.
+ * Mặc định trả trang web (xem trên điện thoại); ?format=docx trả file Word.
+ */
 export const publicReport = async (req: Request, res: Response) => {
   const token = String(req.params.token ?? '');
-  if (!/^[a-f0-9]{32}$/.test(token)) return invalidPage(res);
+  if (!isShareToken(token)) return sendInvalidQrPage(res);
 
   const share = await prisma.teamReportShare.findUnique({ where: { token }, select: { period: true, start_date: true, revoked_at: true } });
-  if (!share || share.revoked_at) return invalidPage(res);
+  if (!share || share.revoked_at) return sendInvalidQrPage(res);
 
   const data = await loadReport(share.period, share.start_date);
-  const buffer = await buildTeamReportDocx({ period: share.period, ...data });
+  const input = { period: share.period, ...data };
+
+  if (!wantsDocx(req)) return sendHtml(res, renderTeamReportPage(input, '?format=docx'));
 
   const ymd = new Date(share.start_date.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
   const label = share.period === 'DAY' ? `ngay-${ymd}` : `tuan-${ymd}`;
-  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-  res.setHeader('Content-Disposition', `inline; filename="bao-cao-team-${label}.docx"`);
-  res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-  res.send(buffer);
+  sendDocx(res, await buildTeamReportDocx(input), `bao-cao-team-${label}.docx`);
 };

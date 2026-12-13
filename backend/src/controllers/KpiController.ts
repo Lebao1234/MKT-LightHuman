@@ -1,5 +1,5 @@
 import { Response } from 'express';
-import { KpiPeriod, PostType, Prisma, TaskType } from '@prisma/client';
+import { KpiPeriod, Prisma } from '@prisma/client';
 import { AuthRequest } from '../middlewares/auth';
 import { validBody, validQuery } from '../middlewares/validate';
 import { prisma } from '../config/db';
@@ -7,7 +7,16 @@ import { parseId } from '../helpers/parseId';
 import { badRequest, forbidden, HttpError, notFound } from '../helpers/http';
 import { hasPermission } from '../helpers/permissions';
 import { USER_SUMMARY_SELECT } from '../helpers/userSelect';
-import { vnMidnight, vnParts } from '../helpers/vnTime';
+import {
+  computePostAndChannelValues,
+  countDoneTasks,
+  isTaskKey,
+  needsPostOrChannelData,
+  parsePeriodRange,
+  progressPercent,
+  resolveActual,
+  toNumberOrNull,
+} from '../helpers/kpi';
 import type { CloneKpiInput, CreateKpiInput, ListKpisQuery, UpdateKpiInput } from '../schemas/management';
 import type { BulkIdsInput } from '../schemas/common';
 import { runBulkDelete } from '../helpers/bulk';
@@ -15,71 +24,11 @@ import { runBulkDelete } from '../helpers/bulk';
 const isKpiManager = (user: { role: string; permissions?: string[] }) =>
   hasPermission(user, 'media.kpi');
 
-export const parseMonthDate = (month?: string): { monthDate: Date; start: Date; end: Date; label: string } => {
-  const { y: curY, m: curM } = vnParts();
-  let y = curY;
-  let m = curM; // 0-indexed
-  if (month) {
-    const [yy, mm] = month.split('-').map(Number);
-    y = yy;
-    m = mm - 1;
-  }
-  const monthDate = new Date(Date.UTC(y, m, 1));
-  const start = vnMidnight(y, m, 1);
-  const end = vnMidnight(y, m + 1, 1);
-  const label = `${y}-${String(m + 1).padStart(2, '0')}`;
-  return { monthDate, start, end, label };
-};
-
-export const parsePeriodRange = (periodType: KpiPeriod, periodStr?: string) => {
-  if (periodType === 'MONTH') {
-    const { monthDate, start, end, label } = parseMonthDate(periodStr?.slice(0, 7));
-    const metricEnd = new Date(Date.UTC(monthDate.getUTCFullYear(), monthDate.getUTCMonth() + 1, 1));
-    const prevDate = new Date(Date.UTC(monthDate.getUTCFullYear(), monthDate.getUTCMonth() - 1, 1));
-    const prevPeriodStr = `${prevDate.getUTCFullYear()}-${String(prevDate.getUTCMonth() + 1).padStart(2, '0')}`;
-    return {
-      periodDate: monthDate,
-      start,
-      end,
-      metricStart: monthDate,
-      metricEnd,
-      label,
-      prevPeriodStr,
-    };
-  }
-
-  const { y: curY, m: curM, d: curD } = vnParts();
-  let y = curY;
-  let m = curM;
-  let d = curD;
-  if (periodStr && /^\d{4}-\d{2}-\d{2}$/.test(periodStr)) {
-    const [yy, mm, dd] = periodStr.split('-').map(Number);
-    y = yy;
-    m = mm - 1;
-    d = dd;
-  }
-  const ref = new Date(Date.UTC(y, m, d));
-  const mondayOffset = (ref.getUTCDay() + 6) % 7; // Mon=0 .. Sun=6
-  const mondayUTC = new Date(Date.UTC(y, m, d - mondayOffset));
-  const nextMondayUTC = new Date(Date.UTC(mondayUTC.getUTCFullYear(), mondayUTC.getUTCMonth(), mondayUTC.getUTCDate() + 7));
-  const prevMondayUTC = new Date(Date.UTC(mondayUTC.getUTCFullYear(), mondayUTC.getUTCMonth(), mondayUTC.getUTCDate() - 7));
-
-  return {
-    periodDate:    mondayUTC,
-    start:         vnMidnight(mondayUTC.getUTCFullYear(), mondayUTC.getUTCMonth(), mondayUTC.getUTCDate()),
-    end:           vnMidnight(nextMondayUTC.getUTCFullYear(), nextMondayUTC.getUTCMonth(), nextMondayUTC.getUTCDate()),
-    metricStart:   mondayUTC,
-    metricEnd:     nextMondayUTC,
-    label:         mondayUTC.toISOString().slice(0, 10),
-    prevPeriodStr: prevMondayUTC.toISOString().slice(0, 10),
-  };
-};
-
 const kpiInclude = {
   owner: { select: USER_SUMMARY_SELECT },
 } satisfies Prisma.KpiInclude;
 
-/** Tính giá trị thực tế cho các KPI có source = 'AUTO' trong một kỳ (tuần hoặc tháng). */
+/** Lấy KPI của một kỳ (tuần hoặc tháng) kèm thực tế / % hoàn thành; KPI 'AUTO' được tính từ dữ liệu hệ thống. */
 export const resolveAutoKpisForPeriod = async (
   periodType: KpiPeriod,
   periodStr?: string,
@@ -96,13 +45,13 @@ export const resolveAutoKpisForPeriod = async (
     orderBy: [{ sort_order: 'asc' }, { id: 'asc' }],
   });
 
-  const autoKeys = [...new Set(rows.filter((r) => r.source === 'AUTO' && r.auto_key).map((r) => r.auto_key!))];
-  const computedMap = new Map<string, number>();
+  const autoRows = rows.filter((r) => r.source === 'AUTO' && r.auto_key);
+  const autoKeys = [...new Set(autoRows.map((r) => r.auto_key!))];
+  const taskRows = autoRows.filter((r) => isTaskKey(r.auto_key!));
 
-  const hasPostOrChannelKey = autoKeys.some((k) => k.startsWith('posts_published') || k.startsWith('channel_'));
-  const taskKpiRows = rows.filter((r) => r.source === 'AUTO' && r.auto_key?.startsWith('tasks_done'));
-
-  if (hasPostOrChannelKey) {
+  // Bài đăng + số liệu kênh: tính theo key (giống nhau cho mọi KPI cùng key)
+  let valueByKey = new Map<string, number>();
+  if (needsPostOrChannelData(autoKeys)) {
     const [publishedByType, channelAgg] = await Promise.all([
       prisma.post.groupBy({
         by:     ['type'],
@@ -110,45 +59,16 @@ export const resolveAutoKpisForPeriod = async (
         _count: { _all: true },
       }),
       prisma.channelMetric.aggregate({
-        where: {
-          date: {
-            gte: metricStart,
-            lt:  metricEnd,
-          },
-        },
-        _sum: {
-          views:         true,
-          engagement:    true,
-          reach:         true,
-          new_followers: true,
-        },
+        where: { date: { gte: metricStart, lt: metricEnd } },
+        _sum:  { views: true, engagement: true, reach: true, new_followers: true },
       }),
     ]);
-
-    const totalPublished = publishedByType.reduce((acc, g) => acc + g._count._all, 0);
-    const byType = new Map<string, number>(publishedByType.map((g) => [g.type, g._count._all]));
-
-    for (const key of autoKeys) {
-      if (key === 'posts_published') {
-        computedMap.set(key, totalPublished);
-      } else if (key.startsWith('posts_published:')) {
-        const postType = key.slice('posts_published:'.length) as PostType;
-        computedMap.set(key, byType.get(postType) ?? 0);
-      } else if (key === 'channel_views') {
-        computedMap.set(key, Number(channelAgg._sum.views ?? 0));
-      } else if (key === 'channel_engagement') {
-        computedMap.set(key, Number(channelAgg._sum.engagement ?? 0));
-      } else if (key === 'channel_reach') {
-        computedMap.set(key, Number(channelAgg._sum.reach ?? 0));
-      } else if (key === 'channel_new_followers') {
-        computedMap.set(key, Number(channelAgg._sum.new_followers ?? 0));
-      }
-    }
+    valueByKey = computePostAndChannelValues(autoKeys, publishedByType, channelAgg._sum);
   }
 
-  // Tính KPI công việc hoàn thành (hỗ trợ cả cả team lẫn từng cá nhân theo owner_id)
-  const taskComputedByRowId = new Map<number, number>();
-  if (taskKpiRows.length > 0) {
+  // Việc hoàn thành: tính theo từng KPI vì phụ thuộc owner_id
+  const taskValueByRowId = new Map<number, number>();
+  if (taskRows.length > 0) {
     const doneTasks = await prisma.task.findMany({
       where: {
         status: 'DONE',
@@ -159,35 +79,18 @@ export const resolveAutoKpisForPeriod = async (
       },
       select: { type: true, owner_id: true, assignee_id: true },
     });
-
-    for (const r of taskKpiRows) {
-      const key = r.auto_key!;
-      const taskType = key.startsWith('tasks_done:') ? (key.slice('tasks_done:'.length) as TaskType) : null;
-      const count = doneTasks.filter((t) => {
-        if (taskType && t.type !== taskType) return false;
-        if (r.owner_id !== null) {
-          const executorId = t.assignee_id ?? t.owner_id;
-          if (executorId !== r.owner_id) return false;
-        }
-        return true;
-      }).length;
-      taskComputedByRowId.set(r.id, count);
+    for (const r of taskRows) {
+      taskValueByRowId.set(r.id, countDoneTasks(r.auto_key!, r.owner_id, doneTasks));
     }
   }
 
   const items = rows.map((r) => {
     const computed = r.source === 'AUTO' && r.auto_key
-      ? (r.auto_key.startsWith('tasks_done') ? (taskComputedByRowId.get(r.id) ?? null) : (computedMap.get(r.auto_key) ?? null))
+      ? (isTaskKey(r.auto_key) ? taskValueByRowId.get(r.id) : valueByKey.get(r.auto_key)) ?? null
       : null;
-    const actual = computed !== null ? computed : (r.actual !== null ? Number(r.actual) : null);
-    const target = r.target !== null ? Number(r.target) : null;
-    const progress_pct = target && target > 0 && actual !== null ? Math.round((actual / target) * 1000) / 10 : null;
-    return {
-      ...r,
-      target,
-      actual,
-      progress_pct,
-    };
+    const actual = resolveActual(computed, r.actual);
+    const target = toNumberOrNull(r.target);
+    return { ...r, target, actual, progress_pct: progressPercent(actual, target) };
   });
 
   return { period_type: periodType, month: label, items };

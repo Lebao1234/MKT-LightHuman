@@ -18,10 +18,10 @@ datasource db {
 //     ở lại khi người tạo nghỉ việc: SetNull.
 
 model User {
-  id         Int     @id @default(autoincrement())
-  email      String  @unique
-  name       String?
-  password   String
+  id          Int      @id @default(autoincrement())
+  email       String   @unique
+  name        String?
+  password    String
   role        Role     @default(user)
   approved    Boolean  @default(false)
   permissions String[] @default([])
@@ -40,14 +40,14 @@ model User {
 
   channels           Channel[]
   campaigns          Campaign[]
-  posts              Post[]             @relation("PostOwner")
+  posts              Post[]              @relation("PostOwner")
   assignments        PostAssignee[]
-  uploadedDocuments  PostDocument[]     @relation("DocumentUploader")
-  exchanges          Exchange[]         @relation("ExchangeWriter")
-  mentionsMade       NoteMention[]      @relation("MentionedBy")
-  mentionsReceived   NoteMention[]      @relation("MentionedUser")
-  tasks              Task[]             @relation("TaskOwner")
-  assigned_tasks     Task[]             @relation("TaskAssignee")
+  uploadedDocuments  PostDocument[]      @relation("DocumentUploader")
+  exchanges          Exchange[]          @relation("ExchangeWriter")
+  mentionsMade       NoteMention[]       @relation("MentionedBy")
+  mentionsReceived   NoteMention[]       @relation("MentionedUser")
+  tasks              Task[]              @relation("TaskOwner")
+  assigned_tasks     Task[]              @relation("TaskAssignee")
   assets             Asset[]
   taskCollaborations TaskCollaborator[]
   kpis               Kpi[]
@@ -55,6 +55,7 @@ model User {
   refreshSessions    RefreshSession[]
   notifications      Notification[]
   teamReportShares   TeamReportShare[]
+  campaignPlanShares CampaignPlanShare[] @relation("CampaignPlanShareCreator")
 
   @@index([approved])
   @@map("users")
@@ -180,10 +181,11 @@ model Campaign {
   created_at    DateTime       @default(now())
   updated_at    DateTime       @updatedAt
 
-  owner     User?      @relation(fields: [owner_id], references: [id], onDelete: SetNull)
-  posts     Post[]
-  exchanges Exchange[]
-  tasks     Task[]
+  owner      User?               @relation(fields: [owner_id], references: [id], onDelete: SetNull)
+  posts      Post[]
+  exchanges  Exchange[]
+  tasks      Task[]
+  planShares CampaignPlanShare[]
 
   @@index([status])
   @@index([start_date])
@@ -745,4 +747,21 @@ model TeamReportShare {
 enum TeamReportPeriod {
   DAY
   WEEK
+}
+
+// Mã QR công khai cho kế hoạch một chiến dịch (admin / leader tạo). Quét mã ra
+// trang kế hoạch (không có ngân sách); thu hồi thì link trả 404.
+model CampaignPlanShare {
+  id          Int       @id @default(autoincrement())
+  token       String    @unique
+  campaign_id Int
+  created_by  Int?
+  created_at  DateTime  @default(now())
+  revoked_at  DateTime?
+
+  campaign Campaign @relation(fields: [campaign_id], references: [id], onDelete: Cascade)
+  creator  User?    @relation("CampaignPlanShareCreator", fields: [created_by], references: [id], onDelete: SetNull)
+
+  @@index([campaign_id, created_at])
+  @@map("campaign_plan_shares")
 }

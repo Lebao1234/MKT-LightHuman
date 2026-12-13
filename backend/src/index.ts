@@ -8,6 +8,7 @@ import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { createHash } from 'crypto';
 import apiRoute  from './routes/api';
 import * as teamReportController from './controllers/TeamReportController';
+import * as campaignPlanShareController from './controllers/CampaignPlanShareController';
 import authRoute from './routes/authRoute';
 import { connectAllDatabases, prisma } from './config/db';
 import { initSocket } from './sockets/socketManager';
@@ -203,6 +204,7 @@ const start = async () => {
   app.use(UPLOAD_PATHS, uploadLimiter);
   // Route công khai phải gắn TRƯỚC router /api (router đó bắt buộc đăng nhập)
   app.get('/api/public/team-report/:token', publicQrLimiter, asyncHandler(teamReportController.publicReport));
+  app.get('/api/public/campaign-plan/:token', publicQrLimiter, asyncHandler(campaignPlanShareController.publicPlan));
   app.use('/api', apiLimiter, apiRoute);
 
   // Swagger API Documentation

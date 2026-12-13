@@ -5,7 +5,6 @@ import { prisma } from '../config/db';
 import { parseId } from '../helpers/parseId';
 import { badRequest, forbidden, notFound } from '../helpers/http';
 import { isManagerOrOwner } from '../helpers/permissions';
-import { MentionTarget, syncNoteMentions } from '../helpers/notifyMentions';
 import { USER_MINIMAL_SELECT } from '../helpers/userSelect';
 import { MSG } from '../constants/messages';
 import type { CreateNoteInput, ListNotesQuery, UpdateNoteInput } from '../schemas/media';
@@ -19,16 +18,16 @@ import type { CreateNoteInput, ListNotesQuery, UpdateNoteInput } from '../schema
 
 const noteInclude = { writer: { select: USER_MINIMAL_SELECT } };
 
-const resolveTarget = async (ref: { post_id?: number | null; campaign_id?: number | null }): Promise<MentionTarget> => {
+const resolveTarget = async (ref: { post_id?: number | null; campaign_id?: number | null }): Promise<{ type: 'post' | 'campaign'; id: number }> => {
   if (ref.post_id) {
-    const post = await prisma.post.findUnique({ where: { id: ref.post_id }, select: { id: true, title: true } });
+    const post = await prisma.post.findUnique({ where: { id: ref.post_id }, select: { id: true } });
     if (!post) throw notFound('Không tìm thấy bài đăng.');
-    return { type: 'post', id: post.id, title: post.title };
+    return { type: 'post', id: post.id };
   }
   if (ref.campaign_id) {
-    const campaign = await prisma.campaign.findUnique({ where: { id: ref.campaign_id }, select: { id: true, name: true } });
+    const campaign = await prisma.campaign.findUnique({ where: { id: ref.campaign_id }, select: { id: true } });
     if (!campaign) throw notFound('Không tìm thấy chiến dịch.');
-    return { type: 'campaign', id: campaign.id, title: campaign.name };
+    return { type: 'campaign', id: campaign.id };
   }
   throw badRequest(MSG.NOTE_MISSING_FIELDS);
 };
@@ -71,8 +70,6 @@ export const create = async (req: AuthRequest, res: Response) => {
     include: noteInclude,
   });
 
-  await syncNoteMentions({ noteId: note.id, content: note.content, author, target });
-
   res.status(201).json(note);
 };
 
@@ -87,30 +84,11 @@ export const update = async (req: AuthRequest, res: Response) => {
     include: noteInclude,
   });
 
-  // Chỉ báo cho người MỚI được tag; nội dung không đổi thì không ai bị báo lại
-  if (content !== existing.content) {
-    const target = await resolveTarget(existing);
-    await syncNoteMentions({ noteId: note.id, content, author: user, target });
-  }
-
   res.json(note);
 };
 
 export const remove = async (req: AuthRequest, res: Response) => {
   const note = await loadOwnNote(req.user!, req.params.id);
-  // note_mentions của ghi chú xoá theo nhờ onDelete: Cascade
   await prisma.exchange.delete({ where: { id: note.id } });
   res.json({ message: MSG.NOTE_DELETED });
-};
-
-// Danh sách người có thể tag: mọi tài khoản đã duyệt trừ chính mình. Ai cũng
-// xem được bài đăng và chiến dịch, nên không cần lọc theo đối tượng.
-export const mentionable = async (req: AuthRequest, res: Response) => {
-  const users = await prisma.user.findMany({
-    where:   { approved: true, id: { not: req.user!.id } },
-    select:  { id: true, name: true, role: true, avatar_url: true },
-    orderBy: { name: 'asc' },
-  });
-
-  res.json(users.map((u) => ({ ...u, tag: u.name?.replace(/ /g, '_') ?? '' })));
 };

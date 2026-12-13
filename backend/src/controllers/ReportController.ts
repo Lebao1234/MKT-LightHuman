@@ -8,7 +8,8 @@ import { forbidden } from '../helpers/http';
 import { hasPermission, isManager } from '../helpers/permissions';
 import { USER_SUMMARY_SELECT } from '../helpers/userSelect';
 import { bucketKeys, DAY_MS, rangeWindow, VN_OFFSET_MS, vnMidnight, vnParts, vnToday, vnWeekStart, type Unit } from '../helpers/vnTime';
-import { parseMonthDate, resolveAutoKpisForMonth } from './KpiController';
+import { resolveAutoKpisForMonth } from './KpiController';
+import { parseMonthDate } from '../helpers/kpi';
 import type { OverviewQuery } from '../schemas/media';
 import type { LeaderWeeklyQuery, MonthlyOverviewQuery, TasksByDueQuery } from '../schemas/management';
 

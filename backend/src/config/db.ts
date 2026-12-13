@@ -17,9 +17,7 @@ export { supabase };
 // ─── CONNECT ALL — gọi 1 lần duy nhất trong index.ts ─────────────────────────
 
 export const connectAllDatabases = async () => {
-  console.log('=============================================');
   console.log('  Đang kết nối cơ sở dữ liệu...');
-  console.log('=============================================');
 
   // 1. Kiểm tra Prisma / PostgreSQL
   try {
@@ -38,6 +36,4 @@ export const connectAllDatabases = async () => {
   } else {
     console.log('Supabase Storage     : Đã khởi tạo client');
   }
-
-  console.log('=============================================');
 };

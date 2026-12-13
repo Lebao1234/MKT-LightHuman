@@ -7,7 +7,7 @@ import { CampaignFormModal } from '../../components/Media/CampaignFormModal';
 import { NoteTimeline } from '../../components/Media/NoteTimeline';
 import { PostFormModal } from '../../components/Media/PostFormModal';
 import { EmptyState, formatCompactNumber } from '../../components/Media/MediaUi';
-import { QrCodeModal } from '../../components/common/QrCodeModal';
+import { CampaignQrModal } from '../../components/Media/CampaignQrModal';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { iconButton, pageTitle, primaryButton, toolbarButton, toolbarSearch, toolbarSelect } from '../../constants/ui';
 import { EmptyCell, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '../../components/ui/table';
@@ -143,17 +143,7 @@ const CampaignDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
 
       {editing && <CampaignFormModal campaign={campaign} onClose={() => setEditing(false)} />}
       {addingPost && <PostFormModal defaults={{ campaign_id: campaign.id }} onClose={() => setAddingPost(false)} />}
-      {showQr && (
-        <QrCodeModal
-          title={`Mã QR chiến dịch — ${campaign.name}`}
-          heading={campaign.name}
-          subtitle={CAMPAIGN_STATUS_LABEL[campaign.status]}
-          url={`${window.location.origin}/media/campaigns/${campaign.id}/doc`}
-          filename={`qr-campaign-${campaign.id}.svg`}
-          description="Quét mã để mở nhanh trang chi tiết, bài đăng & ngân sách của chiến dịch này."
-          onClose={() => setShowQr(false)}
-        />
-      )}
+      {showQr && <CampaignQrModal campaign={campaign} onClose={() => setShowQr(false)} />}
     </div>
   );
 };
@@ -320,17 +310,7 @@ const CampaignsPage: React.FC = () => {
 
       {creating && <CampaignFormModal onClose={() => setCreating(false)} />}
       {editingCampaign && <CampaignFormModal campaign={editingCampaign} onClose={() => setEditingCampaign(null)} />}
-      {qrCampaign && (
-        <QrCodeModal
-          title={`Mã QR chiến dịch — ${qrCampaign.name}`}
-          heading={qrCampaign.name}
-          subtitle={CAMPAIGN_STATUS_LABEL[qrCampaign.status]}
-          url={`${window.location.origin}/media/campaigns/${qrCampaign.id}/doc`}
-          filename={`qr-campaign-${qrCampaign.id}.svg`}
-          description="Quét mã để mở nhanh trang chi tiết, bài đăng & ngân sách của chiến dịch này."
-          onClose={() => setQrCampaign(null)}
-        />
-      )}
+      {qrCampaign && <CampaignQrModal campaign={qrCampaign} onClose={() => setQrCampaign(null)} />}
     </AppLayout>
   );
 };

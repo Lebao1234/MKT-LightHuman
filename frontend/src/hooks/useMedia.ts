@@ -427,24 +427,6 @@ export const useDeleteTimelineNote = (target: NoteTarget) => {
   });
 };
 
-export interface MentionableUser {
-  id: number;
-  name: string;
-  role: string;
-  avatar_url: string | null;
-}
-
-export const useMentionableUsers = () =>
-  useQuery({
-    queryKey: ['mentionable'],
-    staleTime: 10 * 60 * 1000,
-    queryFn: () =>
-      withErrorMessage(
-        async () => (await api.get<MentionableUser[]>('/notes/mentionable')).data,
-        'Không tải được danh sách đồng nghiệp.'
-      ),
-  });
-
 // ─── DASHBOARD ────────────────────────────────────────────────────────────────
 
 export const useMediaOverview = (params: { range: OverviewRange; channel_id?: number | ''; campaign_id?: number | '' }) =>
