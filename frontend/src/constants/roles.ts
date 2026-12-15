@@ -7,16 +7,14 @@
  */
 export enum ROLE {
   ADMIN = 'admin',
-  LEADER = 'leader',
   USER = 'user',
 }
 
 /** Mọi vai trò đã đăng nhập — dùng cho các trang ai cũng vào được. */
-export const ALL_ROLES: string[] = [ROLE.ADMIN, ROLE.LEADER, ROLE.USER];
+export const ALL_ROLES: string[] = [ROLE.ADMIN, ROLE.USER];
 
 export const ROLE_LABEL: Record<string, string> = {
   [ROLE.ADMIN]: 'Quản trị viên',
-  [ROLE.LEADER]: 'Trưởng nhóm',
   [ROLE.USER]: 'Nhân viên',
 };
 
@@ -27,7 +25,7 @@ export const isAdminRole = (role?: string | null) => role?.toLowerCase() === ROL
 
 /** Quản lý nội dung của cả team (khớp isManager ở backend/src/helpers/permissions.ts). */
 export const isManagerRole = (role?: string | null) =>
-  role?.toLowerCase() === ROLE.ADMIN || role?.toLowerCase() === ROLE.LEADER;
+  role?.toLowerCase() === ROLE.ADMIN;
 
 export const ALL_PERMISSIONS = [
   'media.view',
@@ -108,7 +106,6 @@ export const hasPermission = (
   if (!user) return false;
   const r = user.role?.toLowerCase();
   if (r === ROLE.ADMIN) return true;
-  if (r === ROLE.LEADER && !perm.startsWith('admin.')) return true;
   return Boolean(user.permissions?.includes(perm));
 };
 

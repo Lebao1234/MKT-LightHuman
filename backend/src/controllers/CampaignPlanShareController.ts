@@ -4,7 +4,7 @@ import { prisma } from '../config/db';
 import { AuthRequest } from '../middlewares/auth';
 import { badRequest, notFound } from '../helpers/http';
 import { parseId } from '../helpers/parseId';
-import { brandedQrDataUrl } from '../helpers/brandedQr';
+import { brandedQrDataUrl, qrDayLabel } from '../helpers/brandedQr';
 import { buildCampaignPlanDocx } from '../helpers/campaignPlanDoc';
 import { isShareToken, newShareToken, publicBase, sendDocx, sendHtml, sendInvalidQrPage, wantsDocx } from '../helpers/publicQr';
 import { cleanFileNameForStorage } from '../helpers/fileUtils';
@@ -30,7 +30,7 @@ const present = async (req: Request, s: ShareRow) => ({
   created_at: s.created_at,
   created_by: s.creator ? s.creator.name || s.creator.email : null,
   revoked: s.revoked_at !== null,
-  qr: s.revoked_at ? null : await brandedQrDataUrl(planUrl(req, s.token)),
+  qr: s.revoked_at ? null : await brandedQrDataUrl(planUrl(req, s.token), qrDayLabel(s.created_at)),
 });
 
 const campaignIdParam = (req: Request) => {

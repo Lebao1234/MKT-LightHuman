@@ -4,7 +4,7 @@ import { prisma } from '../config/db';
 import { AuthRequest } from '../middlewares/auth';
 import { badRequest, notFound } from '../helpers/http';
 import { DAY_MS, vnMidnight, vnParts, vnWeekStart } from '../helpers/vnTime';
-import { brandedQrDataUrl } from '../helpers/brandedQr';
+import { brandedQrDataUrl, qrDayLabel } from '../helpers/brandedQr';
 import { buildTeamReportDocx, type TeamMember, type TeamTask } from '../helpers/teamReportDoc';
 import type { CreateTeamReportInput } from '../schemas/teamReport';
 import { isShareToken, newShareToken, publicBase, sendDocx, sendHtml, sendInvalidQrPage, wantsDocx } from '../helpers/publicQr';
@@ -140,7 +140,7 @@ const present = async (req: Request, s: ShareRow) => ({
   created_by: s.creator ? s.creator.name || s.creator.email : null,
   revoked: s.revoked_at !== null,
   // Đã thu hồi thì không cần ảnh QR nữa
-  qr: s.revoked_at ? null : await brandedQrDataUrl(reportUrl(req, s.token)),
+  qr: s.revoked_at ? null : await brandedQrDataUrl(reportUrl(req, s.token), qrDayLabel(s.created_at)),
 });
 
 const creatorInclude = { creator: { select: { name: true, email: true } } } as const;

@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { AlarmClock, ArrowUpRight, CalendarClock, ListChecks, X } from 'lucide-react';
+import { AlarmClock, ArrowUpRight, CalendarClock, GripVertical, ListChecks, X } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { hasAnyPermission } from '../../constants/roles';
@@ -14,9 +14,34 @@ import { TASK_STATUS_LABEL, type Task } from '../../types/task';
    Thay cho dải "Cần chú ý" ở đầu trang: một viên nhỏ góc phải dưới, luôn
    cho biết số việc trễ hạn và việc hôm nay. Bấm vào mở bảng gọn liệt kê
    việc trễ, việc hôm nay và việc sắp tới (7 ngày) — chỉ việc của chính mình.
+   Kéo được tới bất kỳ đâu trên màn hình (chuột hoặc cảm ứng); vị trí lưu ở
+   localStorage. Nhấp đúp vào tay cầm để đưa về góc phải dưới.
    ========================================================================== */
 
 const DAY_MS = 86_400_000;
+
+// ─── Vị trí kéo thả ─────────────────────────────────────────────────────────
+
+const POS_KEY = 'lh_task_dock_pos';
+const EDGE = 12;          // khoảng cách tối thiểu tới mép màn hình
+const DRAG_THRESHOLD = 4; // dịch dưới ngưỡng này vẫn tính là bấm, không phải kéo
+
+type Pos = { x: number; y: number };
+
+const loadPos = (): Pos | null => {
+  try {
+    const v = JSON.parse(localStorage.getItem(POS_KEY) ?? 'null');
+    return v && Number.isFinite(v.x) && Number.isFinite(v.y) ? { x: v.x, y: v.y } : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Giữ nút nằm trọn trong màn hình. */
+const clampPos = (p: Pos, w: number, h: number): Pos => ({
+  x: Math.min(Math.max(EDGE, p.x), Math.max(EDGE, window.innerWidth - w - EDGE)),
+  y: Math.min(Math.max(EDGE, p.y), Math.max(EDGE, window.innerHeight - h - EDGE)),
+});
 
 const whenOf = (t: Task) => t.due_at ?? t.start_at ?? t.end_at ?? null;
 
@@ -83,6 +108,12 @@ const TaskDockInner: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const rootRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<Pos | null>(loadPos);
+  const [dragging, setDragging] = useState(false);
+  const drag = useRef<{ startX: number; startY: number; originX: number; originY: number; moved: boolean } | null>(null);
+  const suppressClick = useRef(false);
+  // Bảng mở lên trên / xuống dưới, canh trái / phải tuỳ nút đang ở nửa nào màn hình
+  const [place, setPlace] = useState({ up: true, right: true });
   const { data: summary } = useTaskSummary();
   const overdue = useScopedTasks('overdue', open);
   const upcoming = useScopedTasks('upcoming', open);
@@ -108,21 +139,97 @@ const TaskDockInner: React.FC = () => {
   const overdueIds = new Set((overdue.data ?? []).map((t) => t.id));
   const soon = (upcoming.data ?? []).filter((t) => !todayIds.has(t.id) && !overdueIds.has(t.id)).slice(0, 5);
 
+  const measurePlace = () => {
+    const r = rootRef.current?.getBoundingClientRect();
+    if (!r) return;
+    setPlace({ up: r.top + r.height / 2 > window.innerHeight / 2, right: r.left + r.width / 2 > window.innerWidth / 2 });
+  };
+
   const toggle = () => {
-    if (!open) setNow(Date.now());
+    if (suppressClick.current) { suppressClick.current = false; return; }
+    if (!open) { setNow(Date.now()); measurePlace(); }
     setOpen((v) => !v);
+  };
+
+  // Nút đổi bề rộng (số việc trễ) hoặc cửa sổ đổi cỡ → kéo lại vào trong màn hình
+  const reclamp = useCallback(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    setPos((p) => (p ? clampPos(p, el.offsetWidth, el.offsetHeight) : p));
+  }, []);
+
+  useLayoutEffect(reclamp, [reclamp, overdueCount, today.length]);
+  useEffect(() => {
+    window.addEventListener('resize', reclamp);
+    return () => window.removeEventListener('resize', reclamp);
+  }, [reclamp]);
+
+  const onPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
+    const r = rootRef.current!.getBoundingClientRect();
+    drag.current = { startX: e.clientX, startY: e.clientY, originX: r.left, originY: r.top, moved: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    const dx = e.clientX - d.startX;
+    const dy = e.clientY - d.startY;
+    if (!d.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+    if (!d.moved) { d.moved = true; setDragging(true); setOpen(false); }
+    const el = rootRef.current!;
+    setPos(clampPos({ x: d.originX + dx, y: d.originY + dy }, el.offsetWidth, el.offsetHeight));
+  };
+
+  const endDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    drag.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    if (!d?.moved) return;
+    setDragging(false);
+    suppressClick.current = true; // click phát ra ngay sau khi thả không được mở bảng
+    setPos((p) => {
+      if (p) localStorage.setItem(POS_KEY, JSON.stringify(p));
+      return p;
+    });
+  };
+
+  const resetPos = () => {
+    localStorage.removeItem(POS_KEY);
+    setPos(null);
+  };
+
+  // Bàn phím: Alt + mũi tên dời nút 24px
+  const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (!e.altKey) return;
+    const step = { ArrowUp: [0, -24], ArrowDown: [0, 24], ArrowLeft: [-24, 0], ArrowRight: [24, 0] }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const el = rootRef.current!;
+    const r = el.getBoundingClientRect();
+    const next = clampPos({ x: r.left + step[0], y: r.top + step[1] }, el.offsetWidth, el.offsetHeight);
+    setPos(next);
+    localStorage.setItem(POS_KEY, JSON.stringify(next));
   };
 
   const close = () => setOpen(false);
 
   return (
-    <div ref={rootRef} className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2 sm:bottom-5 sm:right-5">
+    <div
+      ref={rootRef}
+      style={pos ? { left: pos.x, top: pos.y } : undefined}
+      className={`fixed z-40 ${pos ? '' : 'bottom-4 right-4 sm:bottom-5 sm:right-5'}`}
+    >
       {open && (
         <div
           id="task-dock-panel"
           role="dialog"
           aria-label="Công việc của tôi"
-          className="w-[min(360px,calc(100vw-2rem))] origin-bottom-right overflow-hidden rounded-card border border-line bg-surface shadow-lg motion-safe:animate-modal-pop"
+          className={`absolute w-[min(360px,calc(100vw-2rem))] overflow-hidden rounded-card border border-line bg-surface shadow-lg motion-safe:animate-modal-pop
+            ${place.up ? 'bottom-full mb-2' : 'top-full mt-2'}
+            ${place.right ? 'right-0' : 'left-0'}
+            ${place.up ? (place.right ? 'origin-bottom-right' : 'origin-bottom-left') : (place.right ? 'origin-top-right' : 'origin-top-left')}`}
         >
           <div className="flex items-center gap-2 border-b border-divider px-4 py-3">
             <div className="min-w-0 flex-1">
@@ -186,17 +293,27 @@ const TaskDockInner: React.FC = () => {
       <button
         type="button"
         onClick={toggle}
+        onDoubleClick={resetPos}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onKeyDown={onKeyDown}
         aria-expanded={open}
         aria-controls="task-dock-panel"
-        aria-label={`Công việc: ${overdueCount} trễ hạn, ${today.length} hôm nay`}
-        className="flex h-11 cursor-pointer items-center gap-2.5 rounded-full bg-fg pl-3.5 pr-4 text-sm text-canvas shadow-lg transition hover:-translate-y-px active:translate-y-0"
+        aria-label={`Công việc: ${overdueCount} trễ hạn, ${today.length} hôm nay. Kéo để di chuyển, Alt + mũi tên để dời, nhấp đúp để về góc.`}
+        title="Bấm để xem việc · kéo để di chuyển · nhấp đúp để về góc"
+        className={`flex h-11 touch-none select-none items-center gap-2.5 rounded-full bg-[#000040] pl-2 pr-4 text-sm text-white shadow-lg shadow-[#000040]/30
+          ring-1 ring-white/10 transition-[transform,box-shadow,background-color] hover:bg-[#000060] dark:ring-[#e0c060]/40
+          ${dragging ? 'scale-105 cursor-grabbing shadow-xl' : 'cursor-grab hover:-translate-y-px active:translate-y-0'}`}
       >
+        <GripVertical className="h-4 w-4 opacity-50" strokeWidth={1.9} aria-hidden />
         <ListChecks className="h-4 w-4 opacity-80" strokeWidth={1.9} />
         <span className="tnum font-semibold">{today.length}</span>
         <span className="opacity-70">hôm nay</span>
         {overdueCount > 0 && (
           <>
-            <span className="h-4 w-px bg-canvas/25" />
+            <span className="h-4 w-px bg-white/25" />
             <span className="flex items-center gap-1.5">
               <span className="relative flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full rounded-full bg-danger opacity-60 motion-safe:animate-ping" />
