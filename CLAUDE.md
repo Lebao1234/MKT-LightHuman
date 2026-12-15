@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 LightHuman: hệ thống nội bộ cho đội Truyền thông (Media) — quản lý kênh, chiến dịch, bài đăng, số liệu, công việc/lịch, ghi chú, kho tài nguyên, thông báo realtime. Chat nội bộ và MongoDB **đã bỏ hoàn toàn** — đừng thêm lại. Monorepo npm workspaces (`backend`, `frontend`), Node `22.15.0` (xem `.nvmrc`). UI, thông báo lỗi và comment đều bằng **tiếng Việt** — giữ nguyên quy ước này.
 
-Lưu ý: `README.md` đã lỗi thời (còn mô tả module CRM/Customer đã bị gỡ ở commit `960cfd2`, và tham chiếu `DATABASE_SETUP.md` không tồn tại). Hãy tin code hơn README.
+Lưu ý: `README.md` đã lỗi thời (còn mô tả module CRM/Customer cũ đã bị gỡ ở commit `960cfd2` — bảng khách hàng hiện tại là thiết kế mới, xem `schema.prisma` — và tham chiếu `DATABASE_SETUP.md` không tồn tại). Hãy tin code hơn README.
 
 ## Lệnh thường dùng
 
@@ -38,7 +38,7 @@ Sao chép `backend/.env.example` và `frontend/.env.example` (file `*.env` bị 
 
 ### Backend — lưu trữ
 Express 4 + Socket.io, khởi động trong `backend/src/index.ts` (`connectAllDatabases` → `initSocket` → `startTaskReminderJob` → mount route).
-- **PostgreSQL (Prisma, `prisma/schema.prisma`)**: dữ liệu nghiệp vụ có quan hệ — User, Channel, Campaign, Post (+assignees/tags/documents/metrics), Exchange (ghi chú timeline) + NoteMention, Task, Asset, `Notification`, `RefreshSession`. Số liệu (views, reach…) là `BigInt`; `index.ts` đã đặt `json replacer` để serialize — không tự `JSON.stringify` BigInt.
+- **PostgreSQL (Prisma, `prisma/schema.prisma`)**: dữ liệu nghiệp vụ có quan hệ — User, Channel, Campaign, Post (+assignees/tags/documents/metrics), Exchange (ghi chú timeline, không còn @mention/tag tên), Task, Asset, Customer (+contacts/documents), `Notification`, `RefreshSession`. Số liệu (views, reach…) là `BigInt`; `index.ts` đã đặt `json replacer` để serialize — không tự `JSON.stringify` BigInt.
 - **Supabase Storage**: file upload (multer giữ file trong RAM, tối đa 10MB, nên có `uploadLimiter` riêng — thêm route upload mới thì thêm vào `UPLOAD_PATHS` ở `index.ts`).
 
 Luồng request: `routes/api.ts` → `authenticateToken` + `approvedUser` áp ở cấp router (mọi route dưới `/api`) → `validate({ body/query: zodSchema })` (schemas trong `src/schemas/`, Zod 4) → controller. `routes/authRoute.ts` tách riêng (login/register/refresh/logout) với rate-limit riêng.
@@ -58,10 +58,11 @@ Role enum `admin | leader | user` — phải đồng bộ giữa `schema.prisma`
 - `leader`: toàn quyền nội dung của team, **không** quản trị tài khoản. `isManager` = admin hoặc leader.
 - `user`: sửa nội dung mình sở hữu/được giao.
 - Quyền sửa/xoá Media **không nằm ở route** mà trong controller qua `helpers/permissions.ts` (`assertCanEditPost`, `assertCanDeletePost`…): người thực hiện (`post_assignees`) được sửa nhưng không được xoá bài; `owner_id = null` (người tạo bị xoá) thì chỉ quản lý còn quyền. Route chỉ dùng `authorizeRoles(['admin'])` cho quản trị user.
+- **Quyền với Khách hàng** (`CustomerController.ts` + `assertCanEditCustomer`): cần `customers.view` để xem/thêm (có trong quyền mặc định của `user`; admin có thể tắt riêng từng người); sửa/xoá khách, người liên hệ, file: người phụ trách hoặc quản lý (admin, leader, `customers.manage`). Chỉ quản lý được giao khách cho người khác.
 - **Quyền với Task** (`TaskController.ts`, không nằm ở route): người thường chỉ thấy việc mình tạo / được giao / cộng tác; sửa nếu là owner hoặc assignee; xoá nếu là owner. Ai có quyền `tasks.team` (admin, leader có sẵn; user phải được bật) thì xem/sửa/xoá việc của cả team. Báo cáo QR team (`TeamReportController`, chỉ admin) cũng đọc việc của mọi thành viên.
 
 ### Realtime & job nền
-- `sockets/socketManager.ts`: Socket.io (có Redis adapter khi có `REDIS_URL`), **chỉ** dùng để đẩy thông báo (`sendRealtimeNotification`) vào room `user:{id}` (bắt tay bằng JWT). Không còn chat, không còn trạng thái online. Notification lưu PostgreSQL rồi đẩy qua socket; @mention xử lý ở `helpers/notifyMentions.ts`.
+- `sockets/socketManager.ts`: Socket.io (có Redis adapter khi có `REDIS_URL`), **chỉ** dùng để đẩy thông báo (`sendRealtimeNotification`) vào room `user:{id}` (bắt tay bằng JWT). Không còn chat, không còn trạng thái online. Notification lưu PostgreSQL rồi đẩy qua socket. @mention đã gỡ hẳn (bảng `note_mentions` đã drop ở migration `20261215110000`) — đừng thêm lại.
 - `jobs/taskReminder.ts`: tick mỗi 60s nhắc trước giờ bắt đầu task; giành khoá Redis (`acquireJobLock`) để nhiều instance không nhắc trùng. Giờ hiển thị theo `Asia/Ho_Chi_Minh` (`helpers/vnTime.ts`).
 - Graceful shutdown ngắt Prisma, Redis (timeout cứng 10s).
 

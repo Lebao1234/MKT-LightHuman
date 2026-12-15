@@ -13,7 +13,7 @@ export const TaskCalendarPage: React.FC = () => {
   const [assigneeId, setAssigneeId] = useState<number | undefined>();
 
   return (
-    <TasksShell title="Lịch công việc" description="Bấm vào việc để sửa · rê chuột vào một ngày rồi bấm + để thêm việc.">
+    <TasksShell title="Lịch công việc" description="Bấm vào một ngày để xem tổng quan việc trong ngày và thêm việc mới · bấm thẳng vào việc để sửa.">
       {({ openEdit, openCreate }) => (
         <>
           <TaskViewControl view={view} onViewChange={setView} assigneeId={assigneeId} onAssigneeChange={setAssigneeId} />

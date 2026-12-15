@@ -15,6 +15,7 @@ import * as noteController from '../controllers/NoteController';
 import * as reportController from '../controllers/ReportController';
 import * as kpiController from '../controllers/KpiController';
 import * as supportRequestController from '../controllers/SupportRequestController';
+import * as customerController from '../controllers/CustomerController';
 import { asyncHandler as h } from '../helpers/http';
 import { authenticateToken, authorizeRoles, approvedUser, requirePermission } from '../middlewares/auth';
 import { validate } from '../middlewares/validate';
@@ -67,6 +68,13 @@ import {
   updateAssetSchema,
 } from '../schemas/asset';
 import { bulkIdsSchema } from '../schemas/common';
+import {
+  createContactSchema,
+  createCustomerSchema,
+  listCustomersQuerySchema,
+  updateContactSchema,
+  updateCustomerSchema,
+} from '../schemas/customer';
 
 const router = Router();
 
@@ -171,6 +179,22 @@ router.get('/support-requests', requirePermission('media.view', 'media.manage'),
 router.post('/support-requests', requirePermission('media.manage'), validate({ body: createSupportRequestSchema }), h(supportRequestController.create));
 router.put('/support-requests/:id', requirePermission('media.manage'), validate({ body: updateSupportRequestSchema }), h(supportRequestController.update));
 router.delete('/support-requests/:id', requirePermission('media.manage'), h(supportRequestController.remove));
+
+// ─── KHÁCH HÀNG ───────────────────────────────────────────────────────────────
+// Xem & thêm: customers.view. Sửa / xoá (cả người liên hệ, file) kiểm tra trong
+// controller: người phụ trách hoặc quản lý (admin, leader, customers.manage).
+const CUSTOMERS = requirePermission('customers.view', 'customers.manage');
+router.get('/customers', CUSTOMERS, validate({ query: listCustomersQuerySchema }), h(customerController.list));
+router.post('/customers', CUSTOMERS, validate({ body: createCustomerSchema }), h(customerController.create));
+router.post('/customers/bulk-delete', CUSTOMERS, validate({ body: bulkIdsSchema }), h(customerController.bulkRemove));
+router.get('/customers/:id', CUSTOMERS, h(customerController.getById));
+router.put('/customers/:id', CUSTOMERS, validate({ body: updateCustomerSchema }), h(customerController.update));
+router.delete('/customers/:id', CUSTOMERS, h(customerController.remove));
+router.post('/customers/:id/contacts', CUSTOMERS, validate({ body: createContactSchema }), h(customerController.addContact));
+router.put('/customers/:id/contacts/:contactId', CUSTOMERS, validate({ body: updateContactSchema }), h(customerController.updateContact));
+router.delete('/customers/:id/contacts/:contactId', CUSTOMERS, h(customerController.removeContact));
+router.post('/customers/:id/documents', CUSTOMERS, upload.single('file'), h(customerController.uploadDocument));
+router.delete('/customers/:id/documents/:documentId', CUSTOMERS, h(customerController.deleteDocument));
 
 // --- CÔNG VIỆC & LỊCH HẸN ---
 // Quyền xem/sửa/xoá việc kiểm tra trong controller: người thường theo owner/assignee/cộng tác,

@@ -9,6 +9,8 @@ export const ALL_PERMISSIONS = [
   'tasks.team',
   'resources.view',
   'resources.manage',
+  'customers.view',
+  'customers.manage',
   'admin.users',
   'admin.roles',
 ] as const;
@@ -17,10 +19,11 @@ export type PermissionKey = (typeof ALL_PERMISSIONS)[number];
 
 /**
  * Quyền cơ bản cấp sẵn cho tài khoản vai trò `user` lúc tạo (tự đăng ký hoặc
- * admin tạo): xem Truyền thông, làm việc cá nhân, xem & tạo tài nguyên. Các
- * quyền "quản lý" (…manage, tasks.team, media.kpi, admin.*) vẫn do admin bật.
+ * admin tạo): xem Truyền thông, làm việc cá nhân, xem & tạo tài nguyên, xem &
+ * thêm khách hàng. Các quyền "quản lý" (…manage, tasks.team, media.kpi,
+ * admin.*) vẫn do admin bật.
  */
-export const DEFAULT_USER_PERMISSIONS: PermissionKey[] = ['media.view', 'tasks.view', 'resources.view'];
+export const DEFAULT_USER_PERMISSIONS: PermissionKey[] = ['media.view', 'tasks.view', 'resources.view', 'customers.view'];
 
 export interface PermissionGroupDef {
   key: string;
@@ -56,6 +59,15 @@ export const PERMISSION_GROUPS: PermissionGroupDef[] = [
     items: [
       { key: 'resources.view', label: 'Xem & tạo tài nguyên', description: 'Truy cập Tài nguyên, Ghi chú, Kho tệp tin' },
       { key: 'resources.manage', label: 'Quản lý tài nguyên team', description: 'Sửa/xoá tài nguyên của mọi thành viên' },
+    ],
+  },
+  {
+    key: 'customers',
+    label: 'Khách hàng',
+    description: 'Thông tin doanh nghiệp, người liên hệ và file của khách hàng.',
+    items: [
+      { key: 'customers.view', label: 'Xem & thêm khách hàng', description: 'Xem danh sách khách hàng, thêm khách mới và sửa khách mình phụ trách' },
+      { key: 'customers.manage', label: 'Quản lý khách hàng', description: 'Sửa / xoá khách hàng của mọi thành viên' },
     ],
   },
   {
@@ -172,4 +184,26 @@ export const assertRefsExist = async (refs: { channel_id?: number | null; campai
     const found = await prisma.campaign.findUnique({ where: { id: refs.campaign_id }, select: { id: true } });
     if (!found) throw notFound('Không tìm thấy chiến dịch.');
   }
+};
+
+// ─── KHÁCH HÀNG ───────────────────────────────────────────────────────────────
+
+/** Sửa / xoá được mọi khách hàng: admin, leader, hoặc người được bật customers.manage. */
+export const isCustomerManager = (user: AuthUser): boolean =>
+  isManager(user) || hasPermission(user, 'customers.manage');
+
+export const canEditCustomerRecord = (user: AuthUser, ownerId: number | null): boolean =>
+  isCustomerManager(user) || (ownerId !== null && ownerId === user.id);
+
+/** Ném 404 nếu không có khách hàng, 403 nếu không được sửa; trả về khách hàng. */
+export const assertCanEditCustomer = async (user: AuthUser, customerId: number) => {
+  const customer = await prisma.customer.findUnique({
+    where:  { id: customerId },
+    select: { id: true, name: true, owner_id: true },
+  });
+  if (!customer) throw notFound('Không tìm thấy khách hàng.');
+  if (!canEditCustomerRecord(user, customer.owner_id)) {
+    throw forbidden('Chỉ người phụ trách hoặc quản lý được sửa khách hàng này.');
+  }
+  return customer;
 };

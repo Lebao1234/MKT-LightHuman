@@ -37,6 +37,8 @@ export const ALL_PERMISSIONS = [
   'tasks.team',
   'resources.view',
   'resources.manage',
+  'customers.view',
+  'customers.manage',
   'admin.users',
   'admin.roles',
 ] as const;
@@ -77,6 +79,15 @@ export const PERMISSION_GROUPS: PermissionGroupDef[] = [
     items: [
       { key: 'resources.view', label: 'Xem & tạo tài nguyên', description: 'Truy cập Tài nguyên, Ghi chú, Kho tệp tin' },
       { key: 'resources.manage', label: 'Quản lý tài nguyên team', description: 'Sửa/xoá tài nguyên của mọi thành viên' },
+    ],
+  },
+  {
+    key: 'customers',
+    label: 'Khách hàng',
+    description: 'Thông tin doanh nghiệp, người liên hệ và file của khách hàng.',
+    items: [
+      { key: 'customers.view', label: 'Xem & thêm khách hàng', description: 'Xem danh sách khách hàng, thêm khách mới và sửa khách mình phụ trách' },
+      { key: 'customers.manage', label: 'Quản lý khách hàng', description: 'Sửa / xoá khách hàng của mọi thành viên' },
     ],
   },
   {

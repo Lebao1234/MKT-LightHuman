@@ -44,8 +44,6 @@ model User {
   assignments        PostAssignee[]
   uploadedDocuments  PostDocument[]      @relation("DocumentUploader")
   exchanges          Exchange[]          @relation("ExchangeWriter")
-  mentionsMade       NoteMention[]       @relation("MentionedBy")
-  mentionsReceived   NoteMention[]       @relation("MentionedUser")
   tasks              Task[]              @relation("TaskOwner")
   assigned_tasks     Task[]              @relation("TaskAssignee")
   assets             Asset[]
@@ -56,6 +54,8 @@ model User {
   notifications      Notification[]
   teamReportShares   TeamReportShare[]
   campaignPlanShares CampaignPlanShare[] @relation("CampaignPlanShareCreator")
+  customers          Customer[]          @relation("CustomerOwner")
+  customerDocuments  CustomerDocument[]  @relation("CustomerDocumentUploader")
 
   @@index([approved])
   @@map("users")
@@ -401,32 +401,13 @@ model Exchange {
   created_at  DateTime @default(now())
   updated_at  DateTime @updatedAt
 
-  post     Post?         @relation(fields: [post_id], references: [id], onDelete: Cascade)
-  campaign Campaign?     @relation(fields: [campaign_id], references: [id], onDelete: Cascade)
-  writer   User?         @relation("ExchangeWriter", fields: [writer_id], references: [id], onDelete: SetNull)
-  mentions NoteMention[]
+  post     Post?     @relation(fields: [post_id], references: [id], onDelete: Cascade)
+  campaign Campaign? @relation(fields: [campaign_id], references: [id], onDelete: Cascade)
+  writer   User?     @relation("ExchangeWriter", fields: [writer_id], references: [id], onDelete: SetNull)
 
   @@index([post_id, created_at])
   @@index([campaign_id, created_at])
   @@map("exchanges")
-}
-
-// Ai đã được tag trong ghi chú nào. Có note_id nên sửa ghi chú chỉ báo cho
-// người MỚI được tag, thay vì báo lại toàn bộ như hệ thống cũ.
-model NoteMention {
-  id                Int      @id @default(autoincrement())
-  note_id           Int
-  mentioned_user_id Int
-  mentioned_by      Int?
-  created_at        DateTime @default(now())
-
-  note            Exchange @relation(fields: [note_id], references: [id], onDelete: Cascade)
-  mentionedUser   User     @relation("MentionedUser", fields: [mentioned_user_id], references: [id], onDelete: Cascade)
-  mentionedByUser User?    @relation("MentionedBy", fields: [mentioned_by], references: [id], onDelete: SetNull)
-
-  @@unique([note_id, mentioned_user_id])
-  @@index([mentioned_user_id])
-  @@map("note_mentions")
 }
 
 // ─── CÔNG VIỆC & LỊCH ─────────────────────────────────────────────────────────
@@ -574,6 +555,100 @@ enum AssetStatus {
   READY
   PUBLISHED
   ARCHIVED
+}
+
+// ─── KHÁCH HÀNG ───────────────────────────────────────────────────────────────
+// Ba phần thông tin: doanh nghiệp (bảng customers), người liên hệ (customer_contacts,
+// một khách hàng có thể có nhiều người) và file đính kèm (customer_documents, file
+// nằm ở Supabase Storage, bảng chỉ giữ link). Khách hàng là dữ liệu chung của team
+// nên ở lại khi người phụ trách nghỉ việc (SetNull); xoá khách hàng thì xoá luôn
+// người liên hệ và file của họ (Cascade).
+
+model Customer {
+  id             Int            @id @default(autoincrement())
+  // Tên khách hàng: tên doanh nghiệp, hoặc họ tên nếu là cá nhân
+  name           String
+  // Nhóm khách hàng
+  customer_type  CustomerType   @default(BUSINESS)
+  // Ngành nghề (Bán lẻ, Giáo dục...) và lĩnh vực cụ thể, ghi tự do
+  industry       String?
+  business_field String?
+  address        String?
+  // Mã số thuế. Cá nhân không có MST nên để trống; đã có thì không được trùng
+  tax_code       String?        @unique
+  status         CustomerStatus @default(ACTIVE)
+  stage          CustomerStage  @default(LEAD)
+  website        String?
+  note           String?
+  // Người phụ trách khách hàng
+  owner_id       Int?
+  created_at     DateTime       @default(now())
+  updated_at     DateTime       @updatedAt
+
+  owner     User?              @relation("CustomerOwner", fields: [owner_id], references: [id], onDelete: SetNull)
+  contacts  CustomerContact[]
+  documents CustomerDocument[]
+
+  @@index([stage])
+  @@index([status])
+  @@index([owner_id])
+  @@map("customers")
+}
+
+enum CustomerType {
+  INDIVIDUAL // Cá nhân
+  BUSINESS // Doanh nghiệp
+}
+
+enum CustomerStatus {
+  ACTIVE // Đang hợp tác
+  PAUSED // Tạm dừng
+  INACTIVE // Ngừng hợp tác
+}
+
+// Giai đoạn chăm sóc, theo thứ tự thường gặp; LOST là rớt ở bất kỳ bước nào
+enum CustomerStage {
+  LEAD // Tiềm năng
+  CONTACTED // Đã liên hệ
+  PROPOSAL // Đã gửi đề xuất / báo giá
+  NEGOTIATION // Đang thương lượng
+  WON // Đã ký hợp đồng
+  LOST // Không thành
+}
+
+model CustomerContact {
+  id          Int      @id @default(autoincrement())
+  customer_id Int
+  name        String
+  // Chức vụ: Giám đốc, Trưởng phòng Marketing...
+  position    String?
+  phone       String?
+  email       String?
+  // Người liên hệ chính của khách hàng
+  is_primary  Boolean  @default(false)
+  note        String?
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  customer Customer @relation(fields: [customer_id], references: [id], onDelete: Cascade)
+
+  @@index([customer_id])
+  @@map("customer_contacts")
+}
+
+model CustomerDocument {
+  id          Int      @id @default(autoincrement())
+  customer_id Int
+  file_name   String?
+  file_url    String
+  uploaded_by Int?
+  created_at  DateTime @default(now())
+
+  customer Customer @relation(fields: [customer_id], references: [id], onDelete: Cascade)
+  uploader User?    @relation("CustomerDocumentUploader", fields: [uploaded_by], references: [id], onDelete: SetNull)
+
+  @@index([customer_id, created_at])
+  @@map("customer_documents")
 }
 
 // ─── KPI THÁNG ────────────────────────────────────────────────────────────────

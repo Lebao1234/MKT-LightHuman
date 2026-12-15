@@ -13,6 +13,7 @@ import {
   Target,
   LogOut,
   User,
+  Building2,
 } from 'lucide-react';
 
 import { BrandMark } from '../common/BrandMark';
@@ -114,6 +115,7 @@ export const Sidebar: React.FC = () => {
   const canTasks     = hasAnyPermission(user, ['tasks.view', 'tasks.team']);
   const canTaskTeam  = hasAnyPermission(user, ['tasks.team']);
   const canResources = hasAnyPermission(user, ['resources.view', 'resources.manage']);
+  const canCustomers = hasAnyPermission(user, ['customers.view', 'customers.manage']);
 
   const navGroups: NavGroup[] = [
     ...(canMedia || canKpi
@@ -187,6 +189,21 @@ export const Sidebar: React.FC = () => {
                   { title: 'Lịch công việc', path: '/tasks/calendar', activeCheck: (p: string) => p === '/tasks/calendar' },
                   ...(canTaskTeam ? [{ title: 'Báo cáo tiến độ', path: '/tasks/reports', activeCheck: (p: string) => p === '/tasks/reports' }] : []),
                 ],
+              },
+            ],
+          },
+        ]
+      : []),
+    ...(canCustomers
+      ? [
+          {
+            groupTitle: 'Khách hàng',
+            items: [
+              {
+                title: 'Quản lý khách hàng',
+                path: '/customers',
+                icon: Building2,
+                activeCheck: (p: string) => p.startsWith('/customers'),
               },
             ],
           },

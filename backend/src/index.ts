@@ -183,6 +183,7 @@ const UPLOAD_PATHS = [
   '/api/note-images',
   '/api/users/:id/avatar',
   '/api/posts/:id/documents',
+  '/api/customers/:id/documents',
 ];
 
 // ─── KHỞI ĐỘNG ────────────────────────────────────────────────────────────────

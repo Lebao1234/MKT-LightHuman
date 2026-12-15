@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LightHuman — Sơ đồ cơ sở dữ liệu (ERD)</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      /* LightHuman Brand Tokens (từ frontend/src/index.css) */
+      --color-paper:   #fbfaf6;   /* Canvas Ivory */
+      --color-paper-2: #f5f2e7;   /* Surface Alt */
+      --color-ink:     #202020;   /* Charcoal Black */
+      --color-muted:   #545454;   /* Muted Ink */
+      --color-accent:  #8a690f;   /* Luxury Gold (WCAG AA trên #fbfaf6) */
+      --color-link:    #000040;   /* Midnight Navy */
+      --font-sans:     'Geist', 'Inter', system-ui, -apple-system, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', Georgia, serif;
+      --font-mono:     'Geist Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1480px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      /* Instrument Serif thiếu dấu tiếng Việt (ồ, ế… bị tách dấu) nên tiêu đề dùng Noto Serif */
+      font-family: 'Noto Serif', var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: #000000;
+      margin-bottom: 0.75rem;
+    }
+
+    .lead {
+      max-width: 72ch;
+      font-size: 0.875rem;
+      line-height: 1.6;
+      color: var(--color-muted);
+      margin-bottom: 1.5rem;
+    }
+    .lead code { font-family: var(--font-mono); font-size: 0.8em; color: var(--color-ink); }
+
+    svg { width: 100%; min-width: 1240px; display: block; }
+
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Database · PostgreSQL trên Supabase</p>
+    <h1>Sơ đồ dữ liệu (ERD) MKT-LightHuman</h1>
+    <p class="lead">
+      26 bảng, khớp <code>backend/prisma/schema.prisma</code> và đủ 12 migration đã áp lên Supabase (cập nhật 15/12/2026).
+      Mũi tên đi từ bảng con (giữ khoá ngoại) tới bảng cha, mọi quan hệ là một-nhiều. Khoá ngoại về
+      <code>users</code> có ở gần như mọi bảng nên ghi ngay trong bảng (<code>→ users</code>) thay vì vẽ mũi tên.
+      Khách hàng gồm ba bảng: thông tin doanh nghiệp (<code>customers</code>), người liên hệ và file đính kèm.
+      Bảng viền đứt <code>admin_tools</code> còn trên database nhưng chưa có API dùng.
+    </p>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1700 1240" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="lighthuman-erd-title lighthuman-erd-desc">
+        <title id="lighthuman-erd-title">LightHuman — Sơ đồ cơ sở dữ liệu</title>
+        <desc id="lighthuman-erd-desc">Sơ đồ quan hệ 26 bảng PostgreSQL của LightHuman. Bảng trung tâm posts liên kết kênh, chiến dịch và các bảng con: kênh đăng, người thực hiện, số liệu, tài liệu, thẻ, ghi chú, công việc, tài nguyên; cùng nhóm bảng khách hàng.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#545454"/>
+          </marker>
+        </defs>
+
+        <!-- Nền giấy Ivory của LightHuman -->
+        <rect width="100%" height="100%" fill="#fbfaf6"/>
+
+        <rect x="16" y="70" width="1668" height="656.0" rx="8" fill="rgba(32,32,32,0.02)" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <rect x="673" y="74" width="354" height="12" rx="2" fill="#fbfaf6"/>
+        <text x="850" y="83" fill="#636363" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">NỘI DUNG TRUYỀN THÔNG · KÊNH · CHIẾN DỊCH · BÀI ĐĂNG · VIỆC</text>
+        <rect x="16" y="766.0" width="948" height="169.0" rx="8" fill="rgba(32,32,32,0.02)" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <rect x="369" y="770.0" width="242" height="12" rx="2" fill="#fbfaf6"/>
+        <text x="490" y="779.0" fill="#636363" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">TÀI KHOẢN · PHIÊN · THÔNG BÁO · QR TEAM</text>
+        <rect x="1216" y="766.0" width="468" height="169.0" rx="8" fill="rgba(32,32,32,0.02)" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <rect x="1396" y="770.0" width="108" height="12" rx="2" fill="#fbfaf6"/>
+        <text x="1450" y="779.0" fill="#636363" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">BẢNG ĐỨNG RIÊNG</text>
+        <rect x="16" y="975.0" width="708" height="195.0" rx="8" fill="rgba(32,32,32,0.02)" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <rect x="266" y="979.0" width="209" height="12" rx="2" fill="#fbfaf6"/>
+        <text x="370" y="988.0" fill="#636363" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">KHÁCH HÀNG · NGƯỜI LIÊN HỆ · FILE</text>
+        <!-- ═══ QUAN HỆ (vẽ trước bảng) ═══ -->
+        <!-- channel_metrics → channels -->
+        <path d="M 370,213 L 370,287" fill="none" stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- admin_tools → channels -->
+        <path d="M 224,330 L 276,330" fill="none" stroke="#545454" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <!-- posts → channels -->
+        <path d="M 756,330 L 464,330" fill="none" stroke="#545454" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <!-- posts → campaigns -->
+        <path d="M 944,330 L 1236,330" fill="none" stroke="#545454" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <!-- campaign_plan_shares → campaigns -->
+        <path d="M 1476,330 L 1424,330" fill="none" stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- customer_contacts → customers -->
+        <path d="M 224,1074 L 276,1074" fill="none" stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- customer_documents → customers -->
+        <path d="M 516,1074 L 464,1074" fill="none" stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- exchanges → posts -->
+        <path d="M 996,156 L 856,156 Q 850,156 850,162 L 850,261" fill="none" stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- exchanges → campaigns -->
+        <path d="M 1184,156 L 1324,156 Q 1330,156 1330,162 L 1330,268" fill="none" stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- post_tags → tags -->
+        <path d="M 130,534 L 130,574" fill="none" stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- post_channels → channels -->
+        <path d="M 370,460 L 370,374" fill="none" stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- tasks → campaigns -->
+        <path d="M 1330,460 L 1330,394" fill="none" stroke="#545454" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <!-- task_collaborators → tasks -->
+        <path d="M 1330,626 L 1330,586" fill="none" stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- asset_usages → assets -->
+        <path d="M 1570,547 L 1570,587" fill="none" stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- post_tags → posts -->
+        <path d="M 130,460 L 130,420 Q 130,414 136,414 L 774,414 Q 780,414 780,408 L 780,400" fill="none" stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- post_channels → posts -->
+        <path d="M 396,460 L 396,431 Q 396,425 402,425 L 797,425 Q 803,425 803,419 L 803,400" fill="none" stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- post_assignees → posts -->
+        <path d="M 610,460 L 610,442 Q 610,436 616,436 L 820,436 Q 826,436 826,430 L 826,400" fill="none" stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- post_metrics → posts -->
+        <path d="M 850,460 L 850,400" fill="none" stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- post_documents → posts -->
+        <path d="M 1090,460 L 1090,442 Q 1090,436 1084,436 L 880,436 Q 874,436 874,430 L 874,400" fill="none" stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- tasks → posts -->
+        <path d="M 1304,460 L 1304,431 Q 1304,425 1298,425 L 903,425 Q 897,425 897,419 L 897,400" fill="none" stroke="#545454" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <!-- asset_usages → posts -->
+        <path d="M 1570,460 L 1570,420 Q 1570,414 1564,414 L 926,414 Q 920,414 920,408 L 920,400" fill="none" stroke="#545454" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <!-- ═══ BẢNG ═══ -->
+        <!-- exchanges -->
+        <rect x="996" y="100" width="188" height="113" rx="6" fill="#fbfaf6"/>
+        <rect x="996" y="100" width="188" height="113" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="1006" y="117" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">exchanges</text>
+        <line x1="996" y1="124" x2="1184" y2="124" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="1006" y="137" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="1024" y="137" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="1006" y="150" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="1024" y="150" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">post_id</text>
+        <text x="1006" y="163" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="1024" y="163" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">campaign_id</text>
+        <text x="1024" y="176" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">CHECK: đúng 1 trong 2 FK</text>
+        <text x="1006" y="189" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="1024" y="189" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">writer_id → users (null)</text>
+        <text x="1024" y="202" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">content</text>
+        <!-- channel_metrics -->
+        <rect x="276" y="100" width="188" height="113" rx="6" fill="#fbfaf6"/>
+        <rect x="276" y="100" width="188" height="113" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="286" y="117" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">channel_metrics</text>
+        <line x1="276" y1="124" x2="464" y2="124" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="286" y="137" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="304" y="137" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="286" y="150" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="304" y="150" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">channel_id</text>
+        <text x="286" y="163" fill="#545454" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">UQ</text>
+        <text x="304" y="163" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">(channel_id, date)</text>
+        <text x="304" y="176" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">followers, reach, views…</text>
+        <text x="304" y="189" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">~20 cột số liệu BigInt</text>
+        <text x="304" y="202" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">extra JSON, note</text>
+        <!-- admin_tools -->
+        <rect x="36" y="274" width="188" height="113" rx="6" fill="#fbfaf6"/>
+        <rect x="36" y="274" width="188" height="113" rx="6" fill="#ffffff" stroke="#545454" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="46" y="291" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">admin_tools</text>
+        <rect x="158" y="282" width="58" height="12" rx="2" fill="transparent" stroke="rgba(84,84,84,0.40)" stroke-width="0.8"/>
+        <text x="187" y="291" fill="#545454" font-size="6.5" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">KHÔNG DÙNG</text>
+        <line x1="36" y1="298" x2="224" y2="298" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="46" y="311" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="64" y="311" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="46" y="324" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="64" y="324" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">channel_id</text>
+        <text x="46" y="337" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="64" y="337" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">checker_id → users (null)</text>
+        <text x="64" y="350" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">platform, name, login_url</text>
+        <text x="64" y="363" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">frequency, status</text>
+        <text x="64" y="376" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">last_checked_at</text>
+        <!-- channels -->
+        <rect x="276" y="287" width="188" height="87" rx="6" fill="#fbfaf6"/>
+        <rect x="276" y="287" width="188" height="87" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="286" y="304" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">channels</text>
+        <line x1="276" y1="311" x2="464" y2="311" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="286" y="324" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="304" y="324" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="286" y="337" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="304" y="337" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">owner_id → users (null)</text>
+        <text x="304" y="350" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">name, platform</text>
+        <text x="304" y="363" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">url, handle, is_active</text>
+        <!-- posts -->
+        <rect x="756" y="261" width="188" height="139" rx="6" fill="#fbfaf6"/>
+        <rect x="756" y="261" width="188" height="139" rx="6" fill="rgba(150,116,20,0.08)" stroke="#8a690f" stroke-width="1.2"/>
+        <text x="766" y="278" fill="#000000" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">posts</text>
+        <line x1="756" y1="285" x2="944" y2="285" stroke="rgba(138,105,15,0.35)" stroke-width="0.8"/>
+        <text x="766" y="298" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="784" y="298" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="766" y="311" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="784" y="311" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">channel_id (kênh chính)</text>
+        <text x="766" y="324" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="784" y="324" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">campaign_id</text>
+        <text x="766" y="337" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="784" y="337" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">owner_id → users (null)</text>
+        <text x="784" y="350" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">title, type, status</text>
+        <text x="784" y="363" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">content, url, note</text>
+        <text x="784" y="376" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">scheduled_at, published_at</text>
+        <text x="784" y="389" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">review_due_at</text>
+        <!-- campaigns -->
+        <rect x="1236" y="268" width="188" height="126" rx="6" fill="#fbfaf6"/>
+        <rect x="1236" y="268" width="188" height="126" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="1246" y="284" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">campaigns</text>
+        <line x1="1236" y1="292" x2="1424" y2="292" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="1246" y="304" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="1264" y="304" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="1246" y="318" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="1264" y="318" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">owner_id → users (null)</text>
+        <text x="1246" y="330" fill="#545454" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">UQ</text>
+        <text x="1264" y="330" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">code</text>
+        <text x="1264" y="344" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">name, category, status</text>
+        <text x="1264" y="356" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">budget, spent (VND)</text>
+        <text x="1264" y="370" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">start_date, end_date</text>
+        <text x="1264" y="382" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">objective, doc_url</text>
+        <!-- campaign_plan_shares -->
+        <rect x="1476" y="280" width="188" height="100" rx="6" fill="#fbfaf6"/>
+        <rect x="1476" y="280" width="188" height="100" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="1486" y="298" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">campaign_plan_shares</text>
+        <line x1="1476" y1="304" x2="1664" y2="304" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="1486" y="318" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="1504" y="318" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="1486" y="330" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="1504" y="330" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">campaign_id</text>
+        <text x="1486" y="344" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="1504" y="344" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">created_by → users (null)</text>
+        <text x="1486" y="356" fill="#545454" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">UQ</text>
+        <text x="1504" y="356" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">token</text>
+        <text x="1504" y="370" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">revoked_at</text>
+        <!-- post_tags -->
+        <rect x="36" y="460" width="188" height="74" rx="6" fill="#fbfaf6"/>
+        <rect x="36" y="460" width="188" height="74" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="46" y="477" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">post_tags</text>
+        <line x1="36" y1="484" x2="224" y2="484" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="46" y="497" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="64" y="497" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">(post_id, tag_id)</text>
+        <text x="46" y="510" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="64" y="510" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">post_id</text>
+        <text x="46" y="523" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="64" y="523" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">tag_id</text>
+        <!-- post_channels -->
+        <rect x="276" y="460" width="188" height="100" rx="6" fill="#fbfaf6"/>
+        <rect x="276" y="460" width="188" height="100" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="286" y="477" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">post_channels</text>
+        <line x1="276" y1="484" x2="464" y2="484" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="286" y="497" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="304" y="497" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="286" y="510" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="304" y="510" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">post_id</text>
+        <text x="286" y="523" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="304" y="523" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">channel_id</text>
+        <text x="286" y="536" fill="#545454" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">UQ</text>
+        <text x="304" y="536" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">(post_id, channel_id)</text>
+        <text x="304" y="549" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">url, published_at</text>
+        <!-- post_assignees -->
+        <rect x="516" y="460" width="188" height="100" rx="6" fill="#fbfaf6"/>
+        <rect x="516" y="460" width="188" height="100" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="526" y="477" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">post_assignees</text>
+        <line x1="516" y1="484" x2="704" y2="484" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="526" y="497" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="544" y="497" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="526" y="510" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="544" y="510" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">post_id</text>
+        <text x="526" y="523" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="544" y="523" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">user_id → users (xoá)</text>
+        <text x="526" y="536" fill="#545454" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">UQ</text>
+        <text x="544" y="536" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">(post_id, user_id)</text>
+        <text x="544" y="549" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">role</text>
+        <!-- post_metrics -->
+        <rect x="756" y="460" width="188" height="100" rx="6" fill="#fbfaf6"/>
+        <rect x="756" y="460" width="188" height="100" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="766" y="477" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">post_metrics</text>
+        <line x1="756" y1="484" x2="944" y2="484" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="766" y="497" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="784" y="497" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="766" y="510" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="784" y="510" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">post_id</text>
+        <text x="766" y="523" fill="#545454" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">UQ</text>
+        <text x="784" y="523" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">(post_id, captured_at)</text>
+        <text x="784" y="536" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">views, likes, reach…</text>
+        <text x="784" y="549" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">source</text>
+        <!-- post_documents -->
+        <rect x="996" y="460" width="188" height="87" rx="6" fill="#fbfaf6"/>
+        <rect x="996" y="460" width="188" height="87" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="1006" y="477" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">post_documents</text>
+        <line x1="996" y1="484" x2="1184" y2="484" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="1006" y="497" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="1024" y="497" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="1006" y="510" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="1024" y="510" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">post_id</text>
+        <text x="1006" y="523" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="1024" y="523" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">uploaded_by → users (null)</text>
+        <text x="1024" y="536" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">file_name, file_url</text>
+        <!-- tasks -->
+        <rect x="1236" y="460" width="188" height="126" rx="6" fill="#fbfaf6"/>
+        <rect x="1236" y="460" width="188" height="126" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="1246" y="477" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">tasks</text>
+        <line x1="1236" y1="484" x2="1424" y2="484" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="1246" y="497" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="1264" y="497" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="1246" y="510" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="1264" y="510" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">post_id</text>
+        <text x="1246" y="523" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="1264" y="523" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">campaign_id</text>
+        <text x="1246" y="536" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="1264" y="536" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">owner_id → users (xoá)</text>
+        <text x="1246" y="549" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="1264" y="549" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">assignee_id → users (null)</text>
+        <text x="1264" y="562" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">title, type, status, priority</text>
+        <text x="1264" y="575" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">start_at, end_at, due_at</text>
+        <!-- asset_usages -->
+        <rect x="1476" y="460" width="188" height="87" rx="6" fill="#fbfaf6"/>
+        <rect x="1476" y="460" width="188" height="87" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="1486" y="477" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">asset_usages</text>
+        <line x1="1476" y1="484" x2="1664" y2="484" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="1486" y="497" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="1504" y="497" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="1486" y="510" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="1504" y="510" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">asset_id</text>
+        <text x="1486" y="523" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="1504" y="523" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">post_id</text>
+        <text x="1504" y="536" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">used_at, note</text>
+        <!-- tags -->
+        <rect x="36" y="574" width="188" height="61" rx="6" fill="#fbfaf6"/>
+        <rect x="36" y="574" width="188" height="61" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="46" y="591" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">tags</text>
+        <line x1="36" y1="598" x2="224" y2="598" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="46" y="611" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="64" y="611" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="46" y="624" fill="#545454" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">UQ</text>
+        <text x="64" y="624" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">name</text>
+        <!-- task_collaborators -->
+        <rect x="1236" y="626" width="188" height="74" rx="6" fill="#fbfaf6"/>
+        <rect x="1236" y="626" width="188" height="74" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="1246" y="643" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">task_collaborators</text>
+        <line x1="1236" y1="650" x2="1424" y2="650" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="1246" y="663" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="1264" y="663" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">(task_id, user_id)</text>
+        <text x="1246" y="676" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="1264" y="676" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">task_id</text>
+        <text x="1246" y="689" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="1264" y="689" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">user_id → users (xoá)</text>
+        <!-- assets -->
+        <rect x="1476" y="587" width="188" height="87" rx="6" fill="#fbfaf6"/>
+        <rect x="1476" y="587" width="188" height="87" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="1486" y="604" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">assets</text>
+        <line x1="1476" y1="611" x2="1664" y2="611" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="1486" y="624" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="1504" y="624" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="1486" y="637" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="1504" y="637" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">owner_id → users (null)</text>
+        <text x="1504" y="650" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">type, title, status</text>
+        <text x="1504" y="663" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">file_url, format, tags[]</text>
+        <!-- users -->
+        <rect x="36" y="796" width="188" height="113" rx="6" fill="#fbfaf6"/>
+        <rect x="36" y="796" width="188" height="113" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="46" y="813" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">users</text>
+        <line x1="36" y1="820" x2="224" y2="820" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="46" y="833" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="64" y="833" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="46" y="846" fill="#545454" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">UQ</text>
+        <text x="64" y="846" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">email</text>
+        <text x="64" y="859" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">name, role, approved</text>
+        <text x="64" y="872" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">password (đã băm)</text>
+        <text x="64" y="885" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">permissions[], avatar_url</text>
+        <text x="64" y="898" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">password_changed_at</text>
+        <!-- refresh_sessions -->
+        <rect x="276" y="796" width="188" height="113" rx="6" fill="#fbfaf6"/>
+        <rect x="276" y="796" width="188" height="113" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="286" y="813" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">refresh_sessions</text>
+        <line x1="276" y1="820" x2="464" y2="820" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="286" y="833" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="304" y="833" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="286" y="846" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="304" y="846" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">user_id → users (xoá)</text>
+        <text x="286" y="859" fill="#545454" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">UQ</text>
+        <text x="304" y="859" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">token_hash</text>
+        <text x="304" y="872" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">family_id, expires_at</text>
+        <text x="304" y="885" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">revoked_at, revoked_reason</text>
+        <text x="304" y="898" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">user_agent, ip</text>
+        <!-- notifications -->
+        <rect x="516" y="796" width="188" height="100" rx="6" fill="#fbfaf6"/>
+        <rect x="516" y="796" width="188" height="100" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="526" y="813" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">notifications</text>
+        <line x1="516" y1="820" x2="704" y2="820" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="526" y="833" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="544" y="833" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="526" y="846" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="544" y="846" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">user_id → users (xoá)</text>
+        <text x="544" y="859" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">type, title, content</text>
+        <text x="544" y="872" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">ref_type, ref_id, ref_title</text>
+        <text x="544" y="885" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">is_read, created_at</text>
+        <!-- team_report_shares -->
+        <rect x="756" y="796" width="188" height="100" rx="6" fill="#fbfaf6"/>
+        <rect x="756" y="796" width="188" height="100" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="766" y="813" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">team_report_shares</text>
+        <line x1="756" y1="820" x2="944" y2="820" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="766" y="833" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="784" y="833" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="766" y="846" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="784" y="846" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">created_by → users (null)</text>
+        <text x="766" y="859" fill="#545454" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">UQ</text>
+        <text x="784" y="859" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">token</text>
+        <text x="784" y="872" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">period DAY | WEEK</text>
+        <text x="784" y="885" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">start_date, revoked_at</text>
+        <!-- kpis -->
+        <rect x="1236" y="796" width="188" height="100" rx="6" fill="#fbfaf6"/>
+        <rect x="1236" y="796" width="188" height="100" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="1246" y="813" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">kpis</text>
+        <line x1="1236" y1="820" x2="1424" y2="820" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="1246" y="833" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="1264" y="833" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="1246" y="846" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="1264" y="846" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">owner_id → users (null)</text>
+        <text x="1264" y="859" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">period_type, month</text>
+        <text x="1264" y="872" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">name, target, actual</text>
+        <text x="1264" y="885" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">source, auto_key</text>
+        <!-- support_requests -->
+        <rect x="1476" y="796" width="188" height="74" rx="6" fill="#fbfaf6"/>
+        <rect x="1476" y="796" width="188" height="74" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="1486" y="813" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">support_requests</text>
+        <line x1="1476" y1="820" x2="1664" y2="820" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="1486" y="833" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="1504" y="833" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="1504" y="846" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">category, request, status</text>
+        <text x="1504" y="859" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">không liên kết bảng nào</text>
+        <!-- customers -->
+        <rect x="276" y="1005" width="188" height="139" rx="6" fill="#fbfaf6"/>
+        <rect x="276" y="1005" width="188" height="139" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="286" y="1022" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">customers</text>
+        <line x1="276" y1="1029" x2="464" y2="1029" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="286" y="1042" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="304" y="1042" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="286" y="1055" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="304" y="1055" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">owner_id → users (null)</text>
+        <text x="286" y="1068" fill="#545454" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">UQ</text>
+        <text x="304" y="1068" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">tax_code (MST)</text>
+        <text x="304" y="1081" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">name, customer_type</text>
+        <text x="304" y="1094" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">industry, business_field</text>
+        <text x="304" y="1107" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">address, website</text>
+        <text x="304" y="1120" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">status, stage</text>
+        <text x="304" y="1133" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">note</text>
+        <!-- customer_contacts -->
+        <rect x="36" y="1024" width="188" height="100" rx="6" fill="#fbfaf6"/>
+        <rect x="36" y="1024" width="188" height="100" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="46" y="1042" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">customer_contacts</text>
+        <line x1="36" y1="1048" x2="224" y2="1048" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="46" y="1062" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="64" y="1062" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="46" y="1074" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="64" y="1074" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">customer_id</text>
+        <text x="64" y="1088" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">name, position</text>
+        <text x="64" y="1100" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">phone, email</text>
+        <text x="64" y="1114" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">is_primary, note</text>
+        <!-- customer_documents -->
+        <rect x="516" y="1031" width="188" height="87" rx="6" fill="#fbfaf6"/>
+        <rect x="516" y="1031" width="188" height="87" rx="6" fill="#ffffff" stroke="#202020" stroke-width="1"/>
+        <text x="526" y="1048" fill="#202020" font-size="11" font-weight="600" font-family="'Geist', 'Inter', sans-serif">customer_documents</text>
+        <line x1="516" y1="1055" x2="704" y2="1055" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="526" y="1068" fill="#8a690f" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PK</text>
+        <text x="544" y="1068" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">id</text>
+        <text x="526" y="1081" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="544" y="1081" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">customer_id</text>
+        <text x="526" y="1094" fill="#000040" font-size="6.5" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FK</text>
+        <text x="544" y="1094" fill="#202020" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">uploaded_by → users (null)</text>
+        <text x="544" y="1107" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">file_name, file_url</text>
+        <line x1="36" y1="1182.0" x2="1664" y2="1182.0" stroke="rgba(32,32,32,0.12)" stroke-width="0.8"/>
+        <text x="36" y="1204.0" fill="#545454" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+        <rect x="124" y="1195.0" width="14" height="12" rx="2" fill="rgba(150,116,20,0.08)" stroke="#8a690f" stroke-width="1.2"/>
+        <text x="146" y="1204.0" fill="#202020" font-size="9" font-family="'Geist', 'Inter', sans-serif">Bảng trung tâm</text>
+        <rect x="254" y="1195.0" width="14" height="12" rx="2" fill="#ffffff" stroke="#545454" stroke-width="1" stroke-dasharray="3,2"/>
+        <text x="276" y="1204.0" fill="#202020" font-size="9" font-family="'Geist', 'Inter', sans-serif">Còn trên Supabase, code không dùng</text>
+        <line x1="484" y1="1201.0" x2="484" y2="1201.0" stroke="#545454" stroke-width="1.2"/><line x1="484" y1="1201.0" x2="500" y2="1201.0" stroke="#545454" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="506" y="1204.0" fill="#202020" font-size="9" font-family="'Geist', 'Inter', sans-serif">Cascade: xoá cha thì xoá luôn con</text>
+        <line x1="704" y1="1201.0" x2="720" y2="1201.0" stroke="#545454" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <text x="726" y="1204.0" fill="#202020" font-size="9" font-family="'Geist', 'Inter', sans-serif">SetNull: xoá cha thì khoá ngoại về null</text>
+        <text x="944" y="1204.0" font-size="9" font-family="'Geist', 'Inter', sans-serif"><tspan fill="#8a690f" font-family="'Geist Mono', ui-monospace, monospace" font-weight="600" font-size="7">PK</tspan><tspan fill="#202020"> khoá chính  </tspan><tspan fill="#000040" font-family="'Geist Mono', ui-monospace, monospace" font-weight="600" font-size="7">FK</tspan><tspan fill="#202020"> khoá ngoại  </tspan><tspan fill="#545454" font-family="'Geist Mono', ui-monospace, monospace" font-weight="600" font-size="7">UQ</tspan><tspan fill="#202020"> duy nhất</tspan></text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

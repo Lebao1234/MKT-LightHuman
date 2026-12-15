@@ -47,6 +47,7 @@ const KpiPlanDocPage     = lazy(() => import('./pages/Media/KpiPlanDocPage'));
 const SettingsPage       = lazy(() => import('./pages/Settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
 const ResourceHubPage    = lazy(() => import('./pages/Resources/ResourceHubPage').then(m => ({ default: m.ResourceHubPage })));
 const RolesPage          = lazy(() => import('./pages/Admin/RolesPage'));
+const CustomersPage      = lazy(() => import('./pages/Customers/CustomersPage'));
 const NoAccessPage       = lazy(() => import('./pages/NoAccessPage'));
 
 // Trang chủ chỉ dành cho Admin; nhân viên tự chuyển tới trang đầu tiên mình có quyền
@@ -59,6 +60,7 @@ const HomeRoute = () => {
   if (hasAnyPermission(user, ['media.view', 'media.manage'])) return <Navigate to="/media/posts" replace />;
   if (hasAnyPermission(user, ['tasks.view', 'tasks.team'])) return <Navigate to="/tasks/my-tasks" replace />;
   if (hasAnyPermission(user, ['resources.view', 'resources.manage'])) return <Navigate to="/resources" replace />;
+  if (hasAnyPermission(user, ['customers.view', 'customers.manage'])) return <Navigate to="/customers" replace />;
   // Chưa có quyền module nào: nói rõ lý do thay vì âm thầm đẩy về Hồ sơ
   return <NoAccessPage />;
 };
@@ -199,6 +201,12 @@ function App() {
             <Route path="/resources" element={
               <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['resources.view', 'resources.manage']}>
                 <ResourceHubPage />
+              </PrivateRoute>
+            }/>
+
+            <Route path="/customers" element={
+              <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['customers.view', 'customers.manage']}>
+                <CustomersPage />
               </PrivateRoute>
             }/>
 

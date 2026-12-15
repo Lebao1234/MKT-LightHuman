@@ -39,6 +39,13 @@ import {
 } from '../../schemas/management';
 import { bulkCreateAssetsSchema, bulkDeleteAssetsSchema, createAssetSchema, recordUsageSchema, updateAssetSchema } from '../../schemas/asset';
 import { bulkIdsSchema } from '../../schemas/common';
+import {
+  createContactSchema,
+  createCustomerSchema,
+  listCustomersQuerySchema,
+  updateContactSchema,
+  updateCustomerSchema,
+} from '../../schemas/customer';
 import { createTeamReportSchema, previewTeamReportQuerySchema } from '../../schemas/teamReport';
 
 /* ==========================================================================
@@ -68,6 +75,8 @@ const MEDIA = ['media.view', 'media.manage'];
 const KPI = ['media.view', 'media.manage', 'media.kpi'];
 const TASKS = ['tasks.view', 'tasks.team'];
 const RESOURCES = ['resources.view', 'resources.manage'];
+const CUSTOMERS = ['customers.view', 'customers.manage'];
+const CUSTOMER_EDIT_NOTE = 'Chỉ người phụ trách khách hàng hoặc quản lý (admin, leader, customers.manage).';
 // Chặn ở route bằng authorizeRoles(['admin', 'leader']) — không qua quyền chi tiết
 const MANAGERS = 'managers' as const;
 
@@ -166,6 +175,44 @@ export const API_SECTIONS: ApiSection[] = [
       'GET /channels/:id': { summary: 'Chi tiết kênh' },
       'PUT /channels/:id': { summary: 'Cập nhật kênh', body: updateChannelSchema },
       'DELETE /channels/:id': { summary: 'Xoá kênh' },
+    },
+  },
+
+  // ─── Khách hàng ────────────────────────────────────────────────────────────
+  {
+    tag: 'Customers',
+    description: 'Khách hàng: thông tin doanh nghiệp, người liên hệ, file đính kèm',
+    perm: CUSTOMERS,
+    routes: {
+      'GET /customers': {
+        summary: 'Danh sách khách hàng (phân trang)',
+        description: '`search` tìm theo tên, MST, ngành nghề và tên / SĐT / email người liên hệ. Mỗi dòng kèm người liên hệ chính.',
+        query: listCustomersQuerySchema,
+      },
+      'POST /customers': {
+        summary: 'Tạo khách hàng',
+        description: 'Có thể gửi kèm `contacts`. Không chọn người chính thì người đầu tiên là người chính. MST trùng trả 409.',
+        body: createCustomerSchema,
+        status: 201,
+      },
+      'GET /customers/:id': { summary: 'Chi tiết khách hàng', description: 'Kèm toàn bộ người liên hệ và file đính kèm.' },
+      'PUT /customers/:id': { summary: 'Cập nhật khách hàng', description: CUSTOMER_EDIT_NOTE, body: updateCustomerSchema },
+      'DELETE /customers/:id': { summary: 'Xoá khách hàng', description: `${CUSTOMER_EDIT_NOTE} Người liên hệ và file xoá theo.` },
+      'POST /customers/bulk-delete': { summary: 'Xoá nhiều khách hàng', description: BULK_DELETE_NOTE, body: bulkIdsSchema, returns: 'BulkDeleteResult' },
+      'POST /customers/:id/contacts': {
+        summary: 'Thêm người liên hệ',
+        description: `${CUSTOMER_EDIT_NOTE} Người đầu tiên tự thành người liên hệ chính.`,
+        body: createContactSchema,
+        status: 201,
+      },
+      'PUT /customers/:id/contacts/:contactId': {
+        summary: 'Sửa người liên hệ',
+        description: 'Đặt `is_primary: true` thì người chính cũ bị bỏ chọn.',
+        body: updateContactSchema,
+      },
+      'DELETE /customers/:id/contacts/:contactId': { summary: 'Xoá người liên hệ', description: 'Xoá người chính thì người còn lại lâu nhất thành người chính.' },
+      'POST /customers/:id/documents': { summary: 'Tải file đính kèm', description: 'Tối đa 10MB; Office, PDF, ảnh, zip.', upload: { field: 'file' }, status: 201 },
+      'DELETE /customers/:id/documents/:documentId': { summary: 'Xoá file đính kèm' },
     },
   },
 
