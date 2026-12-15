@@ -8,7 +8,7 @@ import { vnParts } from './vnTime';
    MÃ QR CÓ SỐ NGÀY TẠO Ở GIỮA
    --------------------------------------------------------------------------
    QR mức sửa lỗi H (chịu được ~30% ô hỏng) nên đặt được nhãn ở giữa: một ô
-   trắng bo góc ~22% cạnh QR, bên trong là số ngày tạo mã (VD "15"), màu navy.
+   trắng bo góc ~22% cạnh QR, bên trong là số ngày của kỳ báo cáo (VD "17"), màu navy.
    Phần bị che chỉ ~5% diện tích, điện thoại vẫn quét bình thường.
 
    Chữ số được VẼ BẰNG NÉT (không cần file font): mỗi số là vài đoạn thẳng /
@@ -141,5 +141,5 @@ export const brandedQrPng = async (text: string, label?: string): Promise<Buffer
 export const brandedQrDataUrl = async (text: string, label?: string) =>
   `data:image/png;base64,${(await brandedQrPng(text, label)).toString('base64')}`;
 
-/** Số ngày (theo giờ VN) của thời điểm tạo mã, dùng làm nhãn giữa QR. */
-export const qrDayLabel = (createdAt: Date) => String(vnParts(createdAt).d);
+/** Số ngày (theo lịch VN) của một mốc thời gian, dùng làm nhãn giữa QR. */
+export const qrDayLabel = (date: Date) => String(vnParts(date).d);

@@ -140,7 +140,8 @@ const present = async (req: Request, s: ShareRow) => ({
   created_by: s.creator ? s.creator.name || s.creator.email : null,
   revoked: s.revoked_at !== null,
   // Đã thu hồi thì không cần ảnh QR nữa
-  qr: s.revoked_at ? null : await brandedQrDataUrl(reportUrl(req, s.token), qrDayLabel(s.created_at)),
+  // Số giữa QR = ngày đầu kỳ báo cáo (ngày được chọn / thứ Hai của tuần), không phải ngày bấm tạo
+  qr: s.revoked_at ? null : await brandedQrDataUrl(reportUrl(req, s.token), qrDayLabel(s.start_date)),
 });
 
 const creatorInclude = { creator: { select: { name: true, email: true } } } as const;
