@@ -69,10 +69,12 @@ model User {
 // admin  : quản trị tài khoản + toàn quyền nội dung
 // leader : trưởng nhóm — toàn quyền nội dung (bài, chiến dịch, kênh, việc của team), KHÔNG quản trị tài khoản
 // user   : nhân viên — sửa nội dung mình phụ trách / được giao
+// viewer : Ban lãnh đạo — xem toàn bộ (như leader) nhưng không sửa gì, không nhận email
 enum Role {
   admin
   leader
   user
+  viewer // Ban lãnh đạo: CHỈ XEM mọi thứ của team, mọi thao tác ghi bị chặn ở cổng API
 }
 
 // ─── KÊNH TRUYỀN THÔNG ────────────────────────────────────────────────────────

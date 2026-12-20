@@ -1,6 +1,6 @@
 ﻿import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Check, ChevronRight, Minus, Search, ShieldCheck, UserRound, UserRoundCog, Hourglass, Users } from 'lucide-react';
+import { Check, ChevronRight, Eye, Minus, Search, ShieldCheck, UserRound, UserRoundCog, Hourglass, Users } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AppLayout } from '../../components/Layout/AppLayout';
 import { Panel } from '../../components/reports/Panel';
@@ -8,7 +8,7 @@ import { Modal } from '../../components/Media/MediaUi';
 import { pageTitle, primaryButton, toolbarButton, toolbarSearch, toolbarSelect } from '../../constants/ui';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '../../components/ui/table';
-import { ROLE, ROLE_LABEL, PERMISSION_GROUPS, type PermissionKey } from '../../constants/roles';
+import { ROLE, ROLE_LABEL, PERMISSION_GROUPS, VIEWER_PERMISSIONS, type PermissionKey } from '../../constants/roles';
 import { Toggle } from '../../components/common/Toggle';
 import { useAuth } from '../../context/AuthContext';
 import { useUsers } from '../../hooks/useUsers';
@@ -25,7 +25,7 @@ import type { AdminUser } from '../../types';
    ========================================================================== */
 
 type RoleKey = `${ROLE}`;
-const ROLE_ORDER: RoleKey[] = ['user', 'admin'];
+const ROLE_ORDER: RoleKey[] = ['viewer', 'user', 'admin'];
 
 type Cell = true | false | string;
 type MatrixRow = { label: string } & Record<RoleKey, Cell>;
@@ -34,40 +34,40 @@ const MATRIX: { group: string; rows: MatrixRow[] }[] = [
   {
     group: 'Truyền thông',
     rows: [
-      { label: 'Xem bài đăng, chiến dịch, kênh, số liệu', user: true, leader: true, admin: true },
-      { label: 'Tạo bài đăng, chiến dịch, kênh', user: true, leader: true, admin: true },
-      { label: 'Sửa bài đăng, nhập số liệu bài', user: 'Người phụ trách / thực hiện', leader: true, admin: true },
-      { label: 'Xoá bài đăng', user: 'Người phụ trách', leader: true, admin: true },
-      { label: 'Sửa / xoá chiến dịch, kênh; số liệu kênh', user: 'Người phụ trách', leader: true, admin: true },
-      { label: 'Giao chiến dịch, kênh cho người khác', user: false, leader: true, admin: true },
-      { label: 'Sửa / xoá ghi chú dòng thời gian', user: 'Ghi chú của mình', leader: true, admin: true },
-      { label: 'Gỡ tin nhắn của người khác', user: false, leader: true, admin: true },
+      { label: 'Xem bài đăng, chiến dịch, kênh, số liệu', user: true, leader: true, admin: true, viewer: 'Chỉ xem' },
+      { label: 'Tạo bài đăng, chiến dịch, kênh', user: true, leader: true, admin: true, viewer: false },
+      { label: 'Sửa bài đăng, nhập số liệu bài', user: 'Người phụ trách / thực hiện', leader: true, admin: true, viewer: false },
+      { label: 'Xoá bài đăng', user: 'Người phụ trách', leader: true, admin: true, viewer: false },
+      { label: 'Sửa / xoá chiến dịch, kênh; số liệu kênh', user: 'Người phụ trách', leader: true, admin: true, viewer: false },
+      { label: 'Giao chiến dịch, kênh cho người khác', user: false, leader: true, admin: true, viewer: false },
+      { label: 'Sửa / xoá ghi chú dòng thời gian', user: 'Ghi chú của mình', leader: true, admin: true, viewer: false },
+      { label: 'Gỡ tin nhắn của người khác', user: false, leader: true, admin: true, viewer: false },
     ],
   },
   {
     group: 'Công việc',
     rows: [
-      { label: 'Tạo việc, giao việc cho đồng nghiệp', user: true, leader: true, admin: true },
-      { label: 'Xem / sửa việc', user: 'Việc mình tạo hoặc được giao', leader: 'Cả team', admin: 'Cả team' },
-      { label: 'Đổi người thực hiện, xoá việc', user: 'Việc mình tạo', leader: 'Cả team', admin: 'Cả team' },
-      { label: 'Báo cáo tiến độ của cả team', user: false, leader: true, admin: true },
+      { label: 'Tạo việc, giao việc cho đồng nghiệp', user: true, leader: true, admin: true, viewer: false },
+      { label: 'Xem / sửa việc', user: 'Việc mình tạo hoặc được giao', leader: 'Cả team', admin: 'Cả team', viewer: 'Chỉ xem cả team' },
+      { label: 'Đổi người thực hiện, xoá việc', user: 'Việc mình tạo', leader: 'Cả team', admin: 'Cả team', viewer: false },
+      { label: 'Báo cáo tiến độ của cả team', user: false, leader: true, admin: true, viewer: 'Chỉ xem' },
     ],
   },
   {
     group: 'Tài nguyên',
     rows: [
-      { label: 'Xem kho tài nguyên & tệp', user: 'Của mình', leader: 'Cả team', admin: 'Cả team' },
-      { label: 'Sửa / xoá tài nguyên', user: 'Của mình', leader: 'Cả team', admin: 'Cả team' },
+      { label: 'Xem kho tài nguyên & tệp', user: 'Của mình', leader: 'Cả team', admin: 'Cả team', viewer: 'Chỉ xem cả team' },
+      { label: 'Sửa / xoá tài nguyên', user: 'Của mình', leader: 'Cả team', admin: 'Cả team', viewer: false },
     ],
   },
   {
     group: 'Quản trị tài khoản',
     rows: [
-      { label: 'Duyệt tài khoản mới', user: false, leader: false, admin: true },
-      { label: 'Tạo, xoá người dùng', user: false, leader: false, admin: true },
-      { label: 'Đổi vai trò người dùng', user: false, leader: false, admin: true },
-      { label: 'Đặt lại mật khẩu', user: 'Của chính mình', leader: 'Của chính mình', admin: true },
-      { label: 'Đăng nhập khi chưa được duyệt', user: false, leader: false, admin: true },
+      { label: 'Duyệt tài khoản mới', user: false, leader: false, admin: true, viewer: false },
+      { label: 'Tạo, xoá người dùng', user: false, leader: false, admin: true, viewer: false },
+      { label: 'Đổi vai trò người dùng', user: false, leader: false, admin: true, viewer: false },
+      { label: 'Đặt lại mật khẩu', user: 'Của chính mình', leader: 'Của chính mình', admin: true, viewer: 'Của chính mình' },
+      { label: 'Đăng nhập khi chưa được duyệt', user: false, leader: false, admin: true, viewer: false },
     ],
   },
 ];
@@ -76,12 +76,14 @@ const ROLE_HINT: Record<RoleKey, string> = {
   user: 'Sửa nội dung mình phụ trách / được giao',
   leader: 'Toàn quyền nội dung, không quản trị tài khoản',
   admin: 'Toàn quyền, kể cả quản trị tài khoản',
+  viewer: 'Chỉ xem mọi thứ của team, không sửa, không nhận email',
 };
 
 const CONFIRM_MESSAGE: Record<RoleKey, string> = {
   user: 'Người này chỉ còn sửa được nội dung mình phụ trách hoặc được giao, và chỉ thấy việc của mình.',
   leader: 'Người này sửa / xoá được mọi bài đăng, chiến dịch, kênh và xem việc, kho tài nguyên của cả team — nhưng không quản trị tài khoản.',
   admin: 'Người này có toàn quyền, kể cả duyệt, xoá tài khoản và đổi vai trò người khác.',
+  viewer: 'Người này xem được bài đăng, chiến dịch, số liệu, KPI, việc và kho tài nguyên của cả team — nhưng KHÔNG thêm, sửa hay xoá được gì, và không nhận email thông báo.',
 };
 
 const CellView: React.FC<{ value: Cell }> = ({ value }) =>
@@ -95,7 +97,7 @@ const CellView: React.FC<{ value: Cell }> = ({ value }) =>
 
 const roleOf = (u: Pick<AdminUser, 'role'>): RoleKey => {
   const r = u.role?.toLowerCase();
-  return r === 'admin' || r === 'leader' ? r : 'user';
+  return r === 'admin' || r === 'leader' || r === 'viewer' ? r : 'user';
 };
 
 const RoleCard: React.FC<{ icon: React.ComponentType<{ className?: string }>; label: string; count: number; note: string }> = ({ icon: Icon, label, count, note }) => (
@@ -124,6 +126,7 @@ export const RolesPage: React.FC = () => {
     admin: users.filter((u) => roleOf(u) === 'admin').length,
     leader: users.filter((u) => roleOf(u) === 'leader').length,
     user: users.filter((u) => roleOf(u) === 'user').length,
+    viewer: users.filter((u) => roleOf(u) === 'viewer').length,
     pending: users.filter((u) => !u.approved).length,
   }), [users]);
 
@@ -166,6 +169,7 @@ export const RolesPage: React.FC = () => {
     const r = roleOf(u);
     if (r === 'admin') return true;
     if (r === 'leader' && !perm.startsWith('admin.')) return true;
+    if (r === 'viewer') return VIEWER_PERMISSIONS.includes(perm);
     return draftPerms.includes(perm);
   };
 
@@ -212,10 +216,11 @@ export const RolesPage: React.FC = () => {
           <p className="mt-1 text-sm text-fg-subtle">Mỗi vai trò được làm gì, và ai đang giữ vai trò nào.</p>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <RoleCard icon={UserRoundCog} label={ROLE_LABEL.admin} count={counts.admin} note={ROLE_HINT.admin} />
           <RoleCard icon={Users} label={ROLE_LABEL.leader} count={counts.leader} note={ROLE_HINT.leader} />
           <RoleCard icon={UserRound} label={ROLE_LABEL.user} count={counts.user} note={ROLE_HINT.user} />
+          <RoleCard icon={Eye} label={ROLE_LABEL.viewer} count={counts.viewer} note={ROLE_HINT.viewer} />
           <RoleCard icon={Hourglass} label="Chờ duyệt" count={counts.pending} note="Chưa đăng nhập được cho tới khi duyệt" />
         </div>
 
@@ -366,6 +371,8 @@ export const RolesPage: React.FC = () => {
                   ? 'Quản trị viên mặc định có toàn bộ quyền.'
                   : roleOf(editingUser) === 'leader'
                     ? 'Trưởng nhóm mặc định có toàn quyền nội dung (trừ Hệ thống).'
+                    : roleOf(editingUser) === 'viewer'
+                    ? 'Ban lãnh đạo mặc định chỉ có quyền xem; không bật thêm quyền được.'
                     : 'Bật/tắt các công tắc bên dưới rồi nhấn Lưu lại.'}
               </span>
             </div>
@@ -375,7 +382,7 @@ export const RolesPage: React.FC = () => {
                 const isAdminUser = roleOf(editingUser) === 'admin';
                 const groupKeys = group.items.map((i) => i.key);
                 const allGroupOn = groupKeys.every((k) => hasDraftPermission(editingUser, k));
-                const isGroupLocked = isAdminUser || savingId === editingUser.id || (roleOf(editingUser) === 'leader' && group.key !== 'admin');
+                const isGroupLocked = isAdminUser || savingId === editingUser.id || (roleOf(editingUser) === 'leader' && group.key !== 'admin') || roleOf(editingUser) === 'viewer';
 
                 return (
                   <div key={group.key} className="flex flex-col gap-3 rounded-card border border-line bg-surface-alt/30 p-3.5">

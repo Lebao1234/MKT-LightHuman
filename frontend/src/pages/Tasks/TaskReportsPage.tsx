@@ -16,7 +16,7 @@ import { addDays, isTaskOverdue, startOfDay } from '../../utils/datetime';
 import { TasksShell } from './TasksShell';
 import { TaskViewControl } from './TaskViewControl';
 import { useAuth } from '../../context/AuthContext';
-import { isManagerRole } from '../../constants/roles';
+import { isManagerRole, isViewerRole } from '../../constants/roles';
 import { TaskListBox } from './TaskRow';
 
 /* ==========================================================================
@@ -65,7 +65,7 @@ const Meter: React.FC<{ label: string; value: number; total: number; color: stri
 
 export const TaskReportsPage: React.FC = () => {
   const { user } = useAuth();
-  const manager = isManagerRole(user?.role);
+  const manager = isManagerRole(user?.role) || isViewerRole(user?.role);
   // Quản lý mở báo cáo là để xem tiến độ cả team
   const { tasks, loading, filters, setFilters } = useTasks({ scope: 'all', limit: LIMIT, view: manager ? 'team' : 'mine' });
   const showPeople = filters.view === 'team' && !filters.assignee_id;

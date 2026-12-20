@@ -1,4 +1,5 @@
 ﻿import React, { useMemo, useState } from 'react';
+import { useReadOnly } from '../../hooks/useReadOnly';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Columns3, ExternalLink, List, NotebookPen, Plus, Search } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
@@ -45,6 +46,7 @@ const readView = (): ViewMode => {
 };
 
 const PostsPage: React.FC = () => {
+  const readOnly = useReadOnly();
   const [params, setParams] = useSearchParams();
   const [view, setView] = useState<ViewMode>(readView);
   const [creating, setCreating] = useState(false);
@@ -126,9 +128,11 @@ const PostsPage: React.FC = () => {
             <Link to="/media/posts/notebook" className={toolbarButton} title="Ghi nhanh các bài đã đăng của từng kênh như viết Word">
               <NotebookPen className="h-3.5 w-3.5" /> Sổ bài đăng
             </Link>
-            <button type="button" className={primaryButton} onClick={() => setCreating(true)}>
-              <Plus className="h-3.5 w-3.5" /> Tạo bài đăng
-            </button>
+            {!readOnly && (
+              <button type="button" className={primaryButton} onClick={() => setCreating(true)}>
+                <Plus className="h-3.5 w-3.5" /> Tạo bài đăng
+              </button>
+            )}
           </div>
         </div>
 
@@ -195,7 +199,7 @@ const PostsPage: React.FC = () => {
           <EmptyState
             title="Chưa có nội dung nào khớp bộ lọc"
             description="Thử bỏ bớt bộ lọc, hoặc tạo bài mới từ một ý tưởng."
-            action={<button type="button" className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Tạo nội dung</button>}
+            action={readOnly ? undefined : <button type="button" className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Tạo nội dung</button>}
           />
         ) : view === 'kanban' ? (
           <div className={isPlaceholderData ? 'opacity-60' : ''}>

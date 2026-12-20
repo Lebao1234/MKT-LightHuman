@@ -1,4 +1,5 @@
 ﻿import React, { useMemo, useState } from 'react';
+import { useReadOnly } from '../../hooks/useReadOnly';
 import { ChevronLeft, ChevronRight, Plus, Upload } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
 import { formatNumber } from '../../components/Media/MediaUi';
@@ -68,6 +69,7 @@ const OverallPanel: React.FC<{ lines: ReturnType<typeof buildOverall>; month: Mo
 };
 
 const MetricsPage: React.FC = () => {
+  const readOnly = useReadOnly();
   const [month, setMonth] = useState<MonthRef>(currentMonth);
   const [importing, setImporting] = useState(false);
   // undefined = đóng; null = mở, chưa chọn kênh; số = mở sẵn cho kênh đó
@@ -107,14 +109,14 @@ const MetricsPage: React.FC = () => {
             <h1 className={pageTitle}>Số liệu</h1>
             <p className="mt-1 text-sm text-fg-subtle">Số liệu từng kênh theo tuần, đúng bộ chỉ số riêng của mỗi nền tảng.</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          {!readOnly && <div className="flex flex-wrap items-center gap-2">
             <button type="button" className={toolbarButton} onClick={() => setManualFor(null)}>
               <Plus className="h-3.5 w-3.5" /> Nhập tay
             </button>
             <button type="button" className={primaryButton} onClick={() => setImporting(true)}>
               <Upload className="h-3.5 w-3.5" /> Nhập từ file CSV
             </button>
-          </div>
+          </div>}
         </div>
 
         <div className="flex items-center gap-2">

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useReadOnly } from '../../hooks/useReadOnly';
 import { ExternalLink, Pencil, Plus } from 'lucide-react';
 import { inputClass } from './MediaUi';
 import { primaryButton, toolbarButton } from '../../constants/ui';
@@ -90,6 +91,7 @@ interface Props {
 }
 
 export const ChannelMetricTable: React.FC<Props> = ({ channel, lines, month, partial, onManualEntry }) => {
+  const readOnly = useReadOnly();
   const prevLabel = `T${month.month === 1 ? 12 : month.month - 1}`;
   const hasCurrent = lines.some((l) => l.total !== null);
 
@@ -103,9 +105,11 @@ export const ChannelMetricTable: React.FC<Props> = ({ channel, lines, month, par
           </h2>
           <StatsLink channel={channel} />
         </div>
-        <button type="button" className={cn(toolbarButton, 'self-start sm:self-auto')} onClick={() => onManualEntry(channel.id)}>
-          <Plus className="h-3.5 w-3.5" /> Nhập tay
-        </button>
+        {!readOnly && (
+          <button type="button" className={cn(toolbarButton, 'self-start sm:self-auto')} onClick={() => onManualEntry(channel.id)}>
+            <Plus className="h-3.5 w-3.5" /> Nhập tay
+          </button>
+        )}
       </header>
 
       {!hasCurrent && (

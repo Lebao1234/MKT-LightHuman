@@ -138,6 +138,8 @@ const chip =
 
 export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
   const isEdit = Boolean(task?.id);
+  // Mở việc không được sửa (vd. Ban lãnh đạo xem việc của team): chỉ xem chi tiết
+  const locked = isEdit && task?.can_edit === false;
 
   const [form, setForm] = useState({
     title:       task?.title ?? '',
@@ -253,11 +255,12 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
             onClick={onClose}
             className="h-9 cursor-pointer rounded-control border border-line bg-surface px-4 text-[13px] font-medium text-fg-muted transition hover:border-line-strong hover:bg-surface-alt hover:text-fg"
           >
-            Hủy
+            {locked ? 'Đóng' : 'Hủy'}
           </button>
           <button
             type="submit"
             form="task-form"
+            hidden={locked}
             className="h-9 cursor-pointer rounded-control bg-brand px-5 text-[13px] font-semibold text-white transition hover:bg-brand-hover active:scale-[0.98]"
           >
             {isEdit ? 'Lưu thay đổi' : 'Tạo công việc'}
@@ -266,6 +269,7 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
       }
     >
       <form id="task-form" onSubmit={handleSubmit} noValidate className="flex flex-col gap-5 text-[13px]">
+        <fieldset disabled={locked} className="contents">
         {error && (
           <div role="alert" className="flex items-center gap-2 rounded-control border border-danger/30 bg-danger/5 px-3 py-2.5 text-xs text-danger">
             <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
@@ -441,6 +445,7 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
             </div>
           )}
         </section>
+        </fieldset>
       </form>
     </Modal>
   );

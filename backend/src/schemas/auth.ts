@@ -55,7 +55,7 @@ export const createUserSchema = refinePasswordAgainstOwner(
     name: nameField.optional(),
     email: emailField,
     password: passwordSchema,
-    role: z.enum(['admin', 'leader', 'user']).optional(),
+    role: z.enum(['admin', 'leader', 'user', 'viewer']).optional(),
     approved: z.boolean().optional(),
   })
 );
@@ -73,7 +73,7 @@ export const updateUserSchema = z
   .object({
     name: nameField.optional(),
     email: emailField.optional(),
-    role: z.enum(['admin', 'leader', 'user']).optional(),
+    role: z.enum(['admin', 'leader', 'user', 'viewer']).optional(),
     approved: z.boolean().optional(),
     avatar_url: z
       .union([z.string().max(1000), z.null()])
@@ -84,7 +84,7 @@ export const updateUserSchema = z
   })
   .strict();
 
-export const changeRoleSchema = z.object({ role: z.enum(['admin', 'leader', 'user']) }).strict();
+export const changeRoleSchema = z.object({ role: z.enum(['admin', 'leader', 'user', 'viewer']) }).strict();
 export const updatePermissionsSchema = z.object({
   permissions: z.array(z.enum(ALL_PERMISSIONS)).max(50),
 }).strict();

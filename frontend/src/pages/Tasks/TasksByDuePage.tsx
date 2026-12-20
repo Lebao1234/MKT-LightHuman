@@ -4,7 +4,7 @@ import { TasksShell } from './TasksShell';
 import api from '../../services/api';
 import { withErrorMessage } from '../../lib/errors';
 import { useAuth } from '../../context/AuthContext';
-import { isManagerRole } from '../../constants/roles';
+import { isManagerRole, isViewerRole } from '../../constants/roles';
 import { useUsers } from '../../hooks/useUsers';
 import { TASK_STATUS_COLOR, TASK_STATUS_LABEL, type Task } from '../../types/task';
 import { StatusBadge } from '../../components/common/StatusBadge';
@@ -40,7 +40,7 @@ const GROUP_META: { key: keyof TasksByDueResponse['groups']; title: string; acce
 
 const TasksByDuePage: React.FC = () => {
   const { user } = useAuth();
-  const isManager = isManagerRole(user?.role);
+  const isManager = isManagerRole(user?.role) || isViewerRole(user?.role);
   const { users } = useUsers();
   const [filterUserId, setFilterUserId] = useState<string>('');
 

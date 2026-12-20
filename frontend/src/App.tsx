@@ -9,7 +9,7 @@ import { GlobalToast } from './components/GlobalToast';
 import { FeedbackHost } from './components/common/FeedbackHost';
 import { RouteFallback } from './components/RouteFallback';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { ROLE, ALL_ROLES, hasAnyPermission, isManagerRole, type PermissionKey } from './constants/roles';
+import { ROLE, ALL_ROLES, hasAnyPermission, isManagerRole, isViewerRole, type PermissionKey } from './constants/roles';
 
 /*
  * Mỗi màn hình là một chunk riêng, tải khi người dùng thực sự đi tới đó.
@@ -57,7 +57,7 @@ const HomeRoute = () => {
   if (!user) return <Navigate to="/login" replace />;
   // Admin / trưởng nhóm: dashboard tổng (truyền thông + công việc + kế hoạch).
   // Số liệu truyền thông chi tiết nằm ở Truyền thông → Tổng quan (/media).
-  if (isManagerRole(user.role)) return <HomeDashboard />;
+  if (isManagerRole(user.role) || isViewerRole(user.role)) return <HomeDashboard />;
   if (hasAnyPermission(user, ['media.view', 'media.manage'])) return <Navigate to="/media/posts" replace />;
   if (hasAnyPermission(user, ['tasks.view', 'tasks.team'])) return <Navigate to="/tasks/my-tasks" replace />;
   if (hasAnyPermission(user, ['resources.view', 'resources.manage'])) return <Navigate to="/resources" replace />;
@@ -117,7 +117,7 @@ function App() {
               <Route key={path} path={path} element={<HomeRoute />} />
             ))}
             <Route path="/media" element={
-              <PrivateRoute allowedRoles={[ROLE.ADMIN]}>
+              <PrivateRoute allowedRoles={[ROLE.ADMIN, ROLE.VIEWER]}>
                 <MediaOverview />
               </PrivateRoute>
             }/>

@@ -5,7 +5,7 @@ import { validQuery } from '../middlewares/validate';
 import { prisma } from '../config/db';
 import { SimpleCache } from '../helpers/memoryCache';
 import { forbidden } from '../helpers/http';
-import { hasPermission, isManager } from '../helpers/permissions';
+import { hasPermission, isManager, isViewer } from '../helpers/permissions';
 import { USER_SUMMARY_SELECT } from '../helpers/userSelect';
 import { bucketKeys, DAY_MS, rangeWindow, VN_OFFSET_MS, vnMidnight, vnParts, vnToday, vnWeekStart, type Unit } from '../helpers/vnTime';
 import { resolveAutoKpisForMonth } from './KpiController';
@@ -601,8 +601,8 @@ export const leaderWeekly = async (req: AuthRequest, res: Response) => {
 // ─── GIAI ĐOẠN 4: TỔNG QUAN THÁNG ──────────────────────────────────────────────
 
 export const monthlyOverview = async (req: AuthRequest, res: Response) => {
-  // Có tổng hợp việc làm theo từng người (dữ liệu cá nhân) → chỉ admin / trưởng nhóm.
-  if (!req.user || !isManager(req.user)) throw forbidden();
+  // Có tổng hợp việc làm theo từng người (dữ liệu cá nhân) → admin / trưởng nhóm / Ban lãnh đạo (chỉ xem).
+  if (!req.user || !(isManager(req.user) || isViewer(req.user))) throw forbidden();
 
   const q = validQuery<MonthlyOverviewQuery>(req);
   const { start, end, label } = parseMonthDate(q.month);

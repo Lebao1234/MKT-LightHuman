@@ -272,7 +272,8 @@ export const emailUsers = async (
   if (ids.length === 0) return 0;
   try {
     const users = await prisma.user.findMany({
-      where: { id: { in: ids }, approved: true, NOT: { email_opt_out: { has: kind } } },
+      // Ban lãnh đạo (viewer) không nhận email nào
+      where: { id: { in: ids }, approved: true, role: { not: 'viewer' }, NOT: { email_opt_out: { has: kind } } },
       select: { id: true, name: true, email: true },
     });
     let sent = 0;

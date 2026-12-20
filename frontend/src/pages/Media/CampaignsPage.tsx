@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useReadOnly } from '../../hooks/useReadOnly';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Columns3, List, Pencil, Plus, QrCode, Search, Trash2 } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
@@ -118,7 +119,7 @@ const CampaignDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
           <Panel title="Ngân sách"><BudgetBar campaign={campaign} /></Panel>
           <Panel
             title="Bài đăng trong chiến dịch"
-            actions={<button type="button" className={toolbarButton} onClick={() => setAddingPost(true)}><Plus className="h-3.5 w-3.5" /> Thêm bài</button>}
+            actions={campaign.can_edit ? <button type="button" className={toolbarButton} onClick={() => setAddingPost(true)}><Plus className="h-3.5 w-3.5" /> Thêm bài</button> : undefined}
             bodyClassName=""
           >
             {(posts?.data ?? []).length === 0 ? (
@@ -163,6 +164,7 @@ const readView = (): ViewMode => {
 };
 
 const CampaignsPage: React.FC = () => {
+  const readOnly = useReadOnly();
   const [params, setParams] = useSearchParams();
   const selectedId = Number(params.get('id')) || null;
   const [view, setView] = useState<ViewMode>(readView);
@@ -225,7 +227,7 @@ const CampaignsPage: React.FC = () => {
                   <Columns3 className="h-3.5 w-3.5" /> Kanban
                 </button>
               </div>
-              <button type="button" className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Tạo chiến dịch</button>
+              {!readOnly && <button type="button" className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Tạo chiến dịch</button>}
             </div>
           </div>
 
@@ -243,7 +245,7 @@ const CampaignsPage: React.FC = () => {
           {isLoading ? (
             <div className="skeleton h-40 w-full" />
           ) : campaigns.length === 0 ? (
-            <EmptyState title="Chưa có chiến dịch nào" description="Tạo chiến dịch để gom bài đăng theo một mục tiêu chung." action={<button className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Tạo chiến dịch</button>} />
+            <EmptyState title="Chưa có chiến dịch nào" description="Tạo chiến dịch để gom bài đăng theo một mục tiêu chung." action={readOnly ? undefined : <button className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Tạo chiến dịch</button>} />
           ) : view === 'kanban' ? (
             <CampaignKanban campaigns={campaigns} onOpen={open} />
           ) : (

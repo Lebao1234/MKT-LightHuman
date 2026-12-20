@@ -1,5 +1,6 @@
 ﻿import React, { useMemo } from 'react';
 import { TaskViewControl } from './TaskViewControl';
+import { useReadOnly } from '../../hooks/useReadOnly';
 import { useTasks, TaskScope } from '../../hooks/useTasks';
 import { TaskStatus, TASK_STATUS_LABEL } from '../../types/task';
 import { toolbarSelect } from '../../constants/ui';
@@ -16,7 +17,9 @@ const SCOPES: { value: TaskScope; label: string }[] = [
 
 /** /tasks — toàn bộ công việc, lọc theo khoảng thời gian, loại và trạng thái. */
 export const TasksPage: React.FC = () => {
-  const { tasks, loading, filters, setFilters } = useTasks({ scope: 'all', view: 'mine' });
+  // Ban lãnh đạo mở sẵn việc của cả team
+  const readOnly = useReadOnly();
+  const { tasks, loading, filters, setFilters } = useTasks({ scope: 'all', view: readOnly ? 'team' : 'mine' });
 
   const openCount = useMemo(
     () => tasks.filter((t) => t.status === 'TODO' || t.status === 'IN_PROGRESS').length,

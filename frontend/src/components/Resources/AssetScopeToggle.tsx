@@ -1,15 +1,16 @@
 import React from 'react';
-import { isManagerRole } from '../../constants/roles';
+import { isManagerRole, isViewerRole } from '../../constants/roles';
 import { useAuth } from '../../context/AuthContext';
 import type { AssetScope } from '../../hooks/useResourceAssets';
 
 /**
  * "Của tôi / Cả team" cho kho tài nguyên. Chỉ hiện với quản lý (admin, trưởng
- * nhóm) — những người có quyền sửa / xoá tài nguyên của người khác.
+ * nhóm) — những người có quyền sửa / xoá tài nguyên của người khác — và Ban
+ * lãnh đạo (chỉ xem kho cả team).
  */
 export const AssetScopeToggle: React.FC<{ scope: AssetScope; onChange: (s: AssetScope) => void }> = ({ scope, onChange }) => {
   const { user } = useAuth();
-  if (!isManagerRole(user?.role)) return null;
+  if (!isManagerRole(user?.role) && !isViewerRole(user?.role)) return null;
 
   const options: { value: AssetScope; label: string }[] = [
     { value: 'mine', label: 'Của tôi' },

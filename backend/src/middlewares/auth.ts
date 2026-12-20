@@ -103,3 +103,36 @@ export const approvedUser = async (req: AuthRequest, res: Response, next: NextFu
     return res.status(500).json({ error: 'Lỗi hệ thống khi kiểm tra quyền truy cập.' });
   }
 };
+// ─── BAN LÃNH ĐẠO: CHỈ XEM ───────────────────────────────────────────────────
+// Chặn TẬP TRUNG mọi thao tác ghi của vai trò `viewer` (đặt ngay sau
+// approvedUser). Mặc định là chặn: route mới thêm sau này cũng tự bị chặn.
+// Chỉ chừa các việc cá nhân không đụng tới dữ liệu của team.
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+const viewerWriteAllowed = (req: AuthRequest): boolean => {
+  const path = req.path.replace(/\/+$/, '');
+  const self = String(req.user?.id ?? '');
+
+  // Thông báo của chính mình: đánh dấu đã đọc, tuỳ chọn email
+  if (req.method === 'PUT' && /^\/notifications\/(read-all|\d+\/read|email-preferences)$/.test(path)) return true;
+
+  // Hồ sơ của chính mình: tên, ảnh đại diện, đổi mật khẩu (controller vẫn kiểm tra quyền)
+  const own = path.match(/^\/users\/(\d+)(\/avatar|\/reset-password)?$/);
+  if (own && own[1] === self) {
+    if (req.method === 'PUT' && !own[2]) return true;
+    if (req.method === 'POST' && own[2] === '/avatar') return true;
+    if (req.method === 'PATCH' && own[2] === '/reset-password') return true;
+  }
+
+  // Sổ bài đăng: "xem trước đồng bộ" (dry_run) chỉ đọc, không ghi gì
+  if (req.method === 'POST' && /^\/channels\/\d+\/documents\/\d+\/\d+\/sync$/.test(path) && req.body?.dry_run === true) {
+    return true;
+  }
+
+  return false;
+};
+
+export const readOnlyViewer = (req: AuthRequest, res: Response, next: NextFunction) => {
+  if (req.user?.role !== 'viewer' || SAFE_METHODS.has(req.method) || viewerWriteAllowed(req)) return next();
+  return res.status(403).json({ error: 'Tài khoản Ban lãnh đạo chỉ có quyền xem, không thể thêm, sửa hay xoá dữ liệu.' });
+};

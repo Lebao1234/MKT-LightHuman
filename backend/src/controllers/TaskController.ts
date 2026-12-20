@@ -5,7 +5,7 @@ import { validBody, validQuery } from '../middlewares/validate';
 import { prisma } from '../config/db';
 import { parseId } from '../helpers/parseId';
 import { vnMidnight, vnParts, vnToday } from '../helpers/vnTime';
-import { hasPermission } from '../helpers/permissions';
+import { hasPermission, isViewer } from '../helpers/permissions';
 import { getUserStatus } from '../helpers/userStatusCache';
 import { sendRealtimeNotification } from '../sockets/socketManager';
 import type { CreateTaskInput, UpdateTaskInput, ListTasksQuery } from '../schemas/task';
@@ -33,8 +33,9 @@ type TaskRow = { owner_id: number; assignee_id: number | null; collaborators?: A
 const isTaskManager = (u: Actor) => hasPermission(u, 'tasks.team');
 const canView   = (u: Actor, t: TaskRow) =>
   isTaskManager(u) || t.owner_id === u.id || t.assignee_id === u.id || (t.collaborators?.some((c) => c.user_id === u.id) ?? false);
-const canEdit   = (u: Actor, t: TaskRow) => isTaskManager(u) || t.owner_id === u.id || t.assignee_id === u.id;
-const canManage = (u: Actor, t: TaskRow) => isTaskManager(u) || t.owner_id === u.id;
+// Ban lãnh đạo xem được việc cả team (tasks.team) nhưng không sửa/xoá gì
+const canEdit   = (u: Actor, t: TaskRow) => !isViewer(u) && (isTaskManager(u) || t.owner_id === u.id || t.assignee_id === u.id);
+const canManage = (u: Actor, t: TaskRow) => !isViewer(u) && (isTaskManager(u) || t.owner_id === u.id);
 
 /** Việc tôi phải làm */
 const mineFilter = (userId: number): Prisma.TaskWhereInput => ({

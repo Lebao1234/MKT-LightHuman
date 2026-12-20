@@ -20,7 +20,7 @@ import * as kpiController from '../controllers/KpiController';
 import * as supportRequestController from '../controllers/SupportRequestController';
 import * as customerController from '../controllers/CustomerController';
 import { asyncHandler as h } from '../helpers/http';
-import { authenticateToken, authorizeRoles, approvedUser, requirePermission } from '../middlewares/auth';
+import { authenticateToken, authorizeRoles, approvedUser, readOnlyViewer, requirePermission } from '../middlewares/auth';
 import { validate } from '../middlewares/validate';
 import { upload } from '../middlewares/upload';
 import {
@@ -84,7 +84,7 @@ const router = Router();
 // ─── CỔNG CHẶN CHUNG ──────────────────────────────────────────────────────────
 // Mọi route dưới /api đều phải có token hợp lệ VÀ tài khoản đã được duyệt.
 // Đặt ở cấp router để không thể quên gắn cho một route mới nào.
-router.use(authenticateToken, approvedUser);
+router.use(authenticateToken, approvedUser, readOnlyViewer);
 
 
 // --- USERS ROUTERS (Admin/Manager) ---

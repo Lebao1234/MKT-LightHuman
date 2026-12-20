@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useReadOnly } from '../../../hooks/useReadOnly';
 import { EditorContent, useEditor, useEditorState, type Editor, type JSONContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Placeholder } from '@tiptap/extensions';
@@ -13,6 +14,7 @@ import {
   CloudOff,
   Copy,
   ExternalLink,
+  Eye,
   Heading1,
   Heading2,
   Italic,
@@ -304,6 +306,8 @@ export const NotebookWorkspace: React.FC<{
   doc: ChannelDocument;
   onReload: () => void;
 }> = ({ channel, year, month, doc, onReload }) => {
+  // Ban lãnh đạo: chỉ đọc văn bản, không soạn / lưu / đồng bộ
+  const readOnly = useReadOnly();
   const qc = useQueryClient();
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [meta, setMeta] = useState<ChannelDocumentMeta>(doc);
@@ -358,6 +362,7 @@ export const NotebookWorkspace: React.FC<{
   const [parsed, setParsed] = useState<ParsedNotebook | null>(null);
 
   const editor = useEditor({
+    editable: !readOnly,
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
@@ -565,7 +570,13 @@ export const NotebookWorkspace: React.FC<{
           </div>
         )}
         <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_32px_-12px_rgba(0,0,0,0.12)]">
-          <NotebookToolbar editor={editor} onAddPost={addPost} saveSlot={saveSlot} />
+          {readOnly ? (
+            <div className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-[12.5px] text-fg-subtle">
+              <Eye className="h-3.5 w-3.5" /> Chế độ xem — Ban lãnh đạo chỉ đọc được văn bản này
+            </div>
+          ) : (
+            <NotebookToolbar editor={editor} onAddPost={addPost} saveSlot={saveSlot} />
+          )}
           <div className="nb-paper">
             <EditorContent editor={editor} />
           </div>
@@ -602,7 +613,7 @@ export const NotebookWorkspace: React.FC<{
             <Stat value={counts.issue} label="Cần sửa" tone="text-danger" />
           </div>
 
-          <button
+          {!readOnly && <button
             type="button"
             onClick={() => void runSync()}
             disabled={pending === 0 || syncing || !previewFresh}
@@ -615,9 +626,9 @@ export const NotebookWorkspace: React.FC<{
             ) : (
               <><CheckCircle2 className="h-4 w-4" /> {items.length > 0 ? 'Đã đồng bộ hết' : 'Chưa có bài có link'}</>
             )}
-          </button>
+          </button>}
 
-          {!headerOk && posts.length > 0 && (
+          {!readOnly && !headerOk && posts.length > 0 && (
             <button
               type="button"
               onClick={fixHeader}

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useReadOnly } from '../../hooks/useReadOnly';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Calendar, ChevronLeft, ChevronRight, Copy, Download, Pencil, Plus, QrCode, Trash2, Users, X } from 'lucide-react';
@@ -588,7 +589,9 @@ const UserTasksPlanPanel: React.FC<{
 const KpisPage: React.FC = () => {
   const { user } = useAuth();
   const { users } = useUsers();
-  const isManager = isManagerRole(user?.role) || (user?.permissions ?? []).includes('media.kpi');
+  const readOnly = useReadOnly();
+  // Ban lãnh đạo xem KPI cả team như quản lý, nhưng không sửa được
+  const isManager = isManagerRole(user?.role) || (user?.permissions ?? []).includes('media.kpi') || readOnly;
   const [searchParams, setSearchParams] = useSearchParams();
   const memberParam = Number(searchParams.get('member')) || null;
 
@@ -650,7 +653,7 @@ const KpisPage: React.FC = () => {
     ? Math.round((withTarget.reduce((acc, i) => acc + Math.min(100, i.progress_pct ?? 0), 0) / withTarget.length) * 10) / 10
     : null;
 
-  const canEditItem = (item: KpiItem) => isManager || (user?.id !== undefined && item.owner_id === user.id);
+  const canEditItem = (item: KpiItem) => !readOnly && (isManager || (user?.id !== undefined && item.owner_id === user.id));
 
   const selection = useRowSelection(items.filter(canEditItem).map((i) => i.id));
   const bulkDelete = useBulkDelete({ path: '/kpis/bulk-delete', noun: 'KPI', invalidate: ['kpis'] });
@@ -784,7 +787,7 @@ const KpisPage: React.FC = () => {
               </button>
             )}
 
-            <button type="button" className={primaryButton} onClick={() => setEditing(null)}>
+            <button type="button" className={primaryButton} hidden={readOnly} onClick={() => setEditing(null)}>
               <Plus className="h-4 w-4" />
               Thêm KPI
             </button>
@@ -1014,7 +1017,7 @@ const KpisPage: React.FC = () => {
               </button>
             )}
 
-            <button type="button" className={primaryButton} onClick={() => setEditing(null)}>
+            <button type="button" className={primaryButton} hidden={readOnly} onClick={() => setEditing(null)}>
                   <Plus className="h-4 w-4" />
                   Tạo KPI mới
                 </button>

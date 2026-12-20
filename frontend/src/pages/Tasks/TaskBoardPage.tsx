@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { TaskViewControl } from './TaskViewControl';
+import { useReadOnly } from '../../hooks/useReadOnly';
 import { MapPin } from 'lucide-react';
 import { useTasks } from '../../hooks/useTasks';
 import { notify } from '../../lib/notify';
@@ -31,7 +32,7 @@ const TaskCard: React.FC<{ task: Task; onOpen: (t: Task) => void; onDragStart: (
   return (
     <button
       type="button"
-      draggable
+      draggable={task.can_edit !== false}
       onDragStart={(e) => {
         e.dataTransfer.setData('text/plain', String(task.id));
         e.dataTransfer.effectAllowed = 'move';
@@ -58,7 +59,8 @@ const TaskCard: React.FC<{ task: Task; onOpen: (t: Task) => void; onDragStart: (
 };
 
 export const TaskBoardPage: React.FC = () => {
-  const { tasks, loading, updateTask, filters, setFilters } = useTasks({ scope: 'all', limit: 500, view: 'mine' });
+  const readOnly = useReadOnly();
+  const { tasks, loading, updateTask, filters, setFilters } = useTasks({ scope: 'all', limit: 500, view: readOnly ? 'team' : 'mine' });
   const [dragId, setDragId] = useState<number | null>(null);
   const [overStatus, setOverStatus] = useState<TaskStatus | null>(null);
 

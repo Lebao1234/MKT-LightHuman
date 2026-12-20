@@ -95,10 +95,25 @@ export const MANAGER_ROLES = ['admin', 'leader'] as const;
 export const isManager = (user: { role: string }): boolean =>
   (MANAGER_ROLES as readonly string[]).includes(user.role);
 
+/**
+ * Ban lãnh đạo (`viewer`): CHỈ XEM. Mọi thao tác ghi bị chặn tập trung ở
+ * middleware `readOnlyViewer` (cổng API), nên tính năng mới thêm sau này cũng
+ * tự động bị chặn mà không cần nhớ kiểm tra riêng.
+ */
+export const isViewer = (user: { role: string }): boolean => user.role === 'viewer';
+
+/**
+ * Quyền "xem" cấp cho Ban lãnh đạo: xem được phạm vi CẢ TEAM (tasks.team cho
+ * thấy việc của mọi người). Không cấp các quyền …manage / admin.* để cờ
+ * can_edit trả về false và giao diện ẩn nút sửa.
+ */
+export const VIEWER_PERMISSIONS: PermissionKey[] = ['media.view', 'media.kpi', 'tasks.view', 'tasks.team', 'resources.view', 'customers.view'];
+
 /** Kiểm tra một quyền tính năng cụ thể. Admin luôn có mọi quyền; Leader mặc định có quyền ngoài admin.*. */
 export const hasPermission = (user: Pick<AuthUser, 'role' | 'permissions'>, perm: PermissionKey): boolean => {
   if (user.role === 'admin') return true;
   if (user.role === 'leader' && !perm.startsWith('admin.')) return true;
+  if (user.role === 'viewer') return VIEWER_PERMISSIONS.includes(perm);
   return Boolean(user.permissions?.includes(perm));
 };
 

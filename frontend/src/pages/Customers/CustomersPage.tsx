@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { useReadOnly } from '../../hooks/useReadOnly';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ExternalLink, FileText, Mail, Paperclip, Pencil, Phone, Plus, Search, Star, Trash2, Upload } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
@@ -298,6 +299,7 @@ const CustomerDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
 // ─── Danh sách ───────────────────────────────────────────────────────────────
 
 const CustomersPage: React.FC = () => {
+  const readOnly = useReadOnly();
   const [params, setParams] = useSearchParams();
   const selectedId = Number(params.get('id')) || null;
   const [search, setSearch] = useState('');
@@ -350,7 +352,7 @@ const CustomersPage: React.FC = () => {
               <h1 className={pageTitle}>Khách hàng</h1>
               <p className="mt-1 text-sm text-fg-subtle">Thông tin doanh nghiệp, người liên hệ và hồ sơ của từng khách hàng.</p>
             </div>
-            <button type="button" className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Thêm khách hàng</button>
+            {!readOnly && <button type="button" className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Thêm khách hàng</button>}
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -387,7 +389,7 @@ const CustomersPage: React.FC = () => {
               <EmptyState
                 title="Chưa có khách hàng nào"
                 description="Thêm khách hàng đầu tiên cùng người liên hệ chính."
-                action={<button className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Thêm khách hàng</button>}
+                action={readOnly ? undefined : <button className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Thêm khách hàng</button>}
               />
             )
           ) : (

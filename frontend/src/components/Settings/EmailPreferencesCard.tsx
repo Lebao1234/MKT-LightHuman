@@ -2,6 +2,7 @@ import React from 'react';
 import { Mail } from 'lucide-react';
 import { Toggle } from '../common/Toggle';
 import { notify } from '../../lib/notify';
+import { useReadOnly } from '../../hooks/useReadOnly';
 import {
   EMAIL_KIND_OPTIONS,
   useEmailPreferences,
@@ -11,8 +12,12 @@ import {
 
 /** Thẻ bật/tắt từng loại email — lưu ngay vào tài khoản. */
 export const EmailPreferencesCard: React.FC = () => {
+  const readOnly = useReadOnly();
   const { data, isLoading, isError } = useEmailPreferences();
   const save = useSaveEmailPreferences();
+
+  // Ban lãnh đạo không nhận email nào nên không cần thẻ này
+  if (readOnly) return null;
 
   const toggle = (key: EmailKind, on: boolean) => {
     if (!data) return;
