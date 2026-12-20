@@ -98,7 +98,7 @@ export interface ChannelMetric {
   unique_visitors?: number | null;
   clicks?: number | null;
   searches?: number | null;
-  extra?: Record<string, number> | null;
+  extra?: Record<string, number | Record<string, string>> | null;
   note?: string | null;
 }
 

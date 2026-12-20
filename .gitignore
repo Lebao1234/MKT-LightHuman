@@ -32,3 +32,6 @@ Thumbs.db
 backups/
 .backups/
 
+
+# Ảnh chụp / log của công cụ Playwright MCP
+.playwright-mcp/

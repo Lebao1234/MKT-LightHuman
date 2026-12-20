@@ -5,7 +5,7 @@ import { AppLayout } from '../../components/Layout/AppLayout';
 import { ChartCard } from '../../components/reports/ChartCard';
 import { EngagementAreaChart } from '../../components/Media/EngagementAreaChart';
 import { CampaignProgressPanel, PipelineCard } from '../../components/Media/OverviewExtras';
-import { ChangeBadge, formatCompactNumber } from '../../components/Media/MediaUi';
+import { ChangeBadge, ChannelOptions, formatCompactNumber } from '../../components/Media/MediaUi';
 import { AnimatedCounter } from '../../components/common/AnimatedCounter';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { iconButton, toolbarSelect } from '../../constants/ui';
@@ -118,7 +118,7 @@ const OverviewPage: React.FC = () => {
             </select>
             <select className={toolbarSelect} value={channelId} onChange={(e) => setChannelId(e.target.value ? Number(e.target.value) : '')} aria-label="Kênh">
               <option value="">Mọi kênh</option>
-              {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              <ChannelOptions channels={channels} />
             </select>
             <select className={toolbarSelect} value={campaignId} onChange={(e) => setCampaignId(e.target.value ? Number(e.target.value) : '')} aria-label="Chiến dịch">
               <option value="">Mọi chiến dịch</option>

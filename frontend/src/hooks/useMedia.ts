@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../services/api';
 import { withErrorMessage } from '../lib/errors';
 import { useAuth } from '../context/AuthContext';
@@ -88,6 +88,23 @@ export const useChannelMetrics = (channelId: number | null) =>
         async () => (await api.get<ChannelMetric[]>(`/channels/${channelId}/metrics`)).data,
         'Không tải được số liệu kênh.'
       ),
+  });
+
+/** Số liệu của nhiều kênh trong một khoảng ngày — để so với file trước khi nhập. */
+export const useChannelMetricsInRange = (channelIds: number[], from: string, to: string) =>
+  useQueries({
+    queries: channelIds.map((id) => ({
+      queryKey: ['channelMetrics', id, from, to],
+      queryFn: () =>
+        withErrorMessage(
+          async () => (await api.get<ChannelMetric[]>(`/channels/${id}/metrics${qs({ from, to })}`)).data,
+          'Không tải được số liệu kênh.'
+        ),
+    })),
+    combine: (results) => ({
+      byChannel: new Map(channelIds.map((id, i) => [id, results[i]?.data ?? []])),
+      isLoading: results.some((r) => r.isLoading),
+    }),
   });
 
 // ─── CHIẾN DỊCH ───────────────────────────────────────────────────────────────
@@ -343,7 +360,7 @@ export type ChannelMetricInput = {
   unique_visitors?: number | string | null;
   clicks?: number | string | null;
   searches?: number | string | null;
-  extra?: Record<string, number> | null;
+  extra?: Record<string, number | Record<string, string>> | null;
   note?: string | null;
 };
 

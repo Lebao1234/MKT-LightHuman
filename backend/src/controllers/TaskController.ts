@@ -1,5 +1,5 @@
 import { Response } from 'express';
-import { Prisma, TaskStatus } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { AuthRequest } from '../middlewares/auth';
 import { validBody, validQuery } from '../middlewares/validate';
 import { prisma } from '../config/db';
@@ -12,6 +12,9 @@ import type { CreateTaskInput, UpdateTaskInput, ListTasksQuery } from '../schema
 import type { BulkIdsInput } from '../schemas/common';
 import { forbidden, HttpError, notFound } from '../helpers/http';
 import { runBulkDelete } from '../helpers/bulk';
+import { OPEN_TASK_STATUSES, overdueAt, taskDeadline } from '../helpers/taskDeadline';
+import { emailUsers, formatVnDateTime, type EmailRow } from '../helpers/mailer';
+import { TASK_TYPE_LABEL } from '../schemas/task';
 
 /* ==========================================================================
    CÔNG VIỆC — QUYỀN
@@ -100,9 +103,57 @@ const invalidAssignee = async (assigneeId: number | null | undefined): Promise<s
   return null;
 };
 
-/** Báo cho người được giao — lỗi thông báo không làm hỏng thao tác chính. */
-const notifyAssignee = async (actor: Actor, task: { id: number; title: string; assignee_id: number | null }) => {
+/** Thông tin việc đủ để dựng email (bản ghi trả về từ create/update có sẵn hết). */
+type TaskForMail = {
+  id: number;
+  title: string;
+  description?: string | null;
+  type: string;
+  priority?: string;
+  start_at: Date | null;
+  end_at: Date | null;
+  due_at: Date | null;
+  all_day: boolean;
+  location?: string | null;
+  assignee_id: number | null;
+  campaign?: { name: string } | null;
+  post?: { title: string } | null;
+};
+
+const PRIORITY_LABEL: Record<string, string> = { LOW: 'Thấp', NORMAL: 'Bình thường', HIGH: 'Cao' };
+
+const taskMailRows = (task: TaskForMail, actorName?: string): EmailRow[] => {
+  const rows: EmailRow[] = [];
+  rows.push({ label: 'Loại', value: TASK_TYPE_LABEL[task.type as keyof typeof TASK_TYPE_LABEL] ?? 'Công việc' });
+  const due = task.due_at ?? task.end_at;
+  if (task.start_at) rows.push({ label: 'Bắt đầu', value: formatVnDateTime(task.start_at, task.all_day) });
+  if (due) rows.push({ label: 'Hạn', value: formatVnDateTime(due, task.all_day) });
+  else if (!task.start_at) rows.push({ label: 'Hạn', value: 'Chưa đặt' });
+  if (task.priority && task.priority !== 'NORMAL') rows.push({ label: 'Ưu tiên', value: PRIORITY_LABEL[task.priority] ?? task.priority, danger: task.priority === 'HIGH' });
+  if (task.location) rows.push({ label: 'Địa điểm', value: task.location });
+  if (task.campaign) rows.push({ label: 'Chiến dịch', value: task.campaign.name });
+  else if (task.post) rows.push({ label: 'Bài đăng', value: task.post.title });
+  if (actorName) rows.push({ label: 'Người giao', value: actorName });
+  if (task.description) rows.push({ label: 'Mô tả', value: task.description.length > 300 ? `${task.description.slice(0, 300)}…` : task.description });
+  return rows;
+};
+
+/** Báo cho người được giao (chuông + email) — lỗi thông báo không làm hỏng thao tác chính. */
+const notifyAssignee = async (actor: Actor, task: TaskForMail) => {
   if (!task.assignee_id || task.assignee_id === actor.id) return;
+  const actorName = actor.name || 'Một đồng nghiệp';
+  // Email chạy nền, không chặn phản hồi
+  void emailUsers([task.assignee_id], 'task_assigned', () => ({
+    subject: `[LightHuman] ${actorName} giao việc cho bạn: ${task.title}`,
+    template: {
+      tag: 'Giao việc',
+      heading: 'Bạn được giao một công việc mới',
+      highlight: task.title,
+      intro: `${actorName} vừa giao cho bạn công việc dưới đây.`,
+      rows: taskMailRows(task, actorName),
+      cta: { label: 'Mở công việc', path: '/tasks/my-tasks' },
+    },
+  }));
   try {
     const n = await prisma.notification.create({
       data: {
@@ -125,11 +176,23 @@ const notifyAssignee = async (actor: Actor, task: { id: number; title: string; a
 
 const notifyCollaborators = async (
   actor: Actor,
-  task: { id: number; title: string },
+  task: TaskForMail,
   userIds: number[]
 ) => {
   const targets = userIds.filter((uid) => uid !== actor.id);
   if (targets.length === 0) return;
+  const actorName = actor.name || 'Một đồng nghiệp';
+  void emailUsers(targets, 'task_assigned', () => ({
+    subject: `[LightHuman] ${actorName} thêm bạn phối hợp: ${task.title}`,
+    template: {
+      tag: 'Phối hợp',
+      heading: 'Bạn được thêm làm người phối hợp',
+      highlight: task.title,
+      intro: `${actorName} vừa thêm bạn phối hợp cho công việc dưới đây.`,
+      rows: taskMailRows(task, actorName),
+      cta: { label: 'Mở công việc', path: '/tasks/my-tasks' },
+    },
+  }));
   try {
     const created = await prisma.notification.createManyAndReturn({
       data: targets.map((uid) => ({
@@ -163,22 +226,12 @@ const invalidCollaborators = async (ids: number[] | undefined): Promise<string |
   return null;
 };
 
-const OPEN_STATUSES: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'REVIEW'];
+const OPEN_STATUSES = OPEN_TASK_STATUSES;
 
 // Việc có thể gắn giờ (start_at) hoặc chỉ có hạn chót (due_at). Khi lọc theo
 // khoảng thời gian phải xét cả hai, nếu không việc chỉ có hạn chót sẽ biến mất
-// khỏi lịch.
-/**
- * Việc trễ hạn tại thời điểm `at` (dùng chung với báo cáo QR team / lịch tuần):
- * có hạn chót thì so với hạn chót; không có hạn chót thì đã qua giờ bắt đầu và
- * giờ kết thúc (nếu có). Việc đã bắt đầu nhưng chưa tới hạn KHÔNG tính là trễ.
- */
-const overdueAt = (at: Date): Prisma.TaskWhereInput => ({
-  OR: [
-    { due_at: { lt: at } },
-    { due_at: null, start_at: { lt: at }, OR: [{ end_at: null }, { end_at: { lt: at } }] },
-  ],
-});
+// khỏi lịch. Quy tắc "trễ hạn" (overdueAt) nằm ở helpers/taskDeadline.ts, dùng
+// chung với job email quá hạn.
 
 const withinRange = (from: Date, to: Date): Prisma.TaskWhereInput => ({
   OR: [
@@ -401,6 +454,23 @@ export const Update = async (req: AuthRequest, res: Response) => {
     if (sent('status')) {
       payload.status = data.status;
       payload.completed_at = data.status === 'DONE' ? new Date() : null;
+    }
+
+    // Báo quá hạn lại từ đầu khi hạn THẬT SỰ đổi hoặc việc được mở lại. Form sửa
+    // gửi đủ mọi trường mỗi lần lưu, nên phải so giá trị chứ không xét "có gửi".
+    const pick = <K extends 'due_at' | 'end_at' | 'start_at'>(k: K): Date | null =>
+      sent(k) ? (data[k] ? new Date(data[k] as string) : null) : existing[k];
+    const oldDeadline = taskDeadline(existing)?.getTime() ?? null;
+    const newDeadline = taskDeadline({
+      due_at: pick('due_at'),
+      end_at: pick('end_at'),
+      start_at: pick('start_at'),
+      all_day: sent('all_day') ? Boolean(data.all_day) : existing.all_day,
+    })?.getTime() ?? null;
+    const reopened = sent('status') && data.status !== undefined
+      && OPEN_TASK_STATUSES.includes(data.status) && !OPEN_TASK_STATUSES.includes(existing.status);
+    if (existing.overdue_notified_at && (oldDeadline !== newDeadline || reopened)) {
+      payload.overdue_notified_at = null;
     }
 
     if (sent('post_id')) {

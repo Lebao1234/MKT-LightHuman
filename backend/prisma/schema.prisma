@@ -33,6 +33,10 @@ model User {
   // sau khi nạn nhân đã đổi mật khẩu.
   password_changed_at DateTime?
 
+  // Các loại email người này đã TẮT (khoá trong helpers/mailer.ts: EMAIL_KINDS).
+  // Mặc định rỗng = nhận mọi email.
+  email_opt_out String[] @default([])
+
   // Mã bí mật trong QR "Lịch công việc tuần". Ai có mã này (quét QR) tải được
   // file DOCX việc trong tuần của người này mà không cần đăng nhập — nên mã
   // dài, ngẫu nhiên (uuid v4 bỏ gạch, 32 ký tự). DB tự sinh khi tạo user, nên
@@ -56,6 +60,7 @@ model User {
   campaignPlanShares CampaignPlanShare[] @relation("CampaignPlanShareCreator")
   customers          Customer[]          @relation("CustomerOwner")
   customerDocuments  CustomerDocument[]  @relation("CustomerDocumentUploader")
+  channelDocuments   ChannelDocument[]   @relation("ChannelDocumentEditor")
 
   @@index([approved])
   @@map("users")
@@ -88,6 +93,7 @@ model Channel {
   postChannels PostChannel[]
   metrics      ChannelMetric[]
   adminTools   AdminTool[]
+  documents    ChannelDocument[]
 
   @@index([platform])
   @@index([owner_id])
@@ -276,6 +282,29 @@ enum PostStatus {
   CANCELLED
 }
 
+// Sổ bài đăng: văn bản soạn thảo (JSON của Tiptap) ghi lại các bài đã đăng của
+// MỘT kênh trong MỘT tháng. Bài nhận ra từ văn bản được đồng bộ sang bảng posts
+// (khớp theo link). `version` tăng mỗi lần lưu để chặn hai người ghi đè nhau.
+model ChannelDocument {
+  id            Int      @id @default(autoincrement())
+  channel_id    Int
+  year          Int
+  month         Int
+  content       Json
+  post_count    Int      @default(0)
+  version       Int      @default(1)
+  updated_by_id Int?
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  channel    Channel @relation(fields: [channel_id], references: [id], onDelete: Cascade)
+  updated_by User?   @relation("ChannelDocumentEditor", fields: [updated_by_id], references: [id], onDelete: SetNull)
+
+  @@unique([channel_id, year, month])
+  @@index([year, month])
+  @@map("channel_documents")
+}
+
 // Một bài đăng lên nhiều kênh ("Facebook, Threads, Instagram"). Mỗi kênh có
 // link bài và thời điểm đăng riêng.
 model PostChannel {
@@ -436,6 +465,10 @@ model Task {
   // Nhắc trước bao nhiêu phút; reminded_at là chốt chặn để không nhắc lặp
   remind_before_minutes Int?
   reminded_at           DateTime?
+
+  // Đã báo "quá hạn" (chuông + email) lúc nào; null = chưa báo. Dời hạn hoặc
+  // mở lại việc thì đặt về null để lần trễ mới được báo tiếp.
+  overdue_notified_at DateTime?
 
   post_id      Int?
   campaign_id  Int?
@@ -796,6 +829,19 @@ model Notification {
   @@index([user_id, is_read, created_at(sort: Desc)])
   @@index([ref_type, ref_id])
   @@map("notifications")
+}
+
+// Chốt "đã chạy" của job định kỳ (vd. mail tóm tắt việc quá hạn 8h sáng).
+// Unique (job, run_key): instance nào chèn được dòng trước thì chạy, các
+// instance khác / lần khởi động lại trong cùng ngày gặp P2002 thì bỏ qua.
+model JobRun {
+  id         Int      @id @default(autoincrement())
+  job        String
+  run_key    String
+  created_at DateTime @default(now())
+
+  @@unique([job, run_key])
+  @@map("job_runs")
 }
 
 // ─── QR BÁO CÁO TEAM ──────────────────────────────────────────────────────────

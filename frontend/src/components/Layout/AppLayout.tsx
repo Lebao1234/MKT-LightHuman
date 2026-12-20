@@ -15,8 +15,8 @@ interface AppLayoutProps {
 // tên tài khoản (đã có ở đáy sidebar). Sắp xếp từ cụ thể → tổng quát.
 const ROUTE_TITLES: readonly [string, string][] = [
   ['/kpis',            'Kế hoạch KPI'],
+  ['/media/posts/notebook', 'Sổ bài đăng'],
   ['/media/posts',     'Bài đăng'],
-  ['/media/videos',    'Video'],
   ['/media/metrics',   'Số liệu'],
   ['/media/campaigns', 'Chiến dịch'],
   ['/media/channels',  'Kênh truyền thông'],

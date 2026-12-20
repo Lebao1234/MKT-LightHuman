@@ -147,7 +147,6 @@ export const Sidebar: React.FC = () => {
                         ...(canMedia
                           ? [
                               { title: 'Bài đăng', path: '/media/posts', activeCheck: (p: string) => p.startsWith('/media/posts') },
-                              { title: 'Video', path: '/media/videos', activeCheck: (p: string) => p === '/media/videos' },
                               { title: 'Số liệu', path: '/media/metrics', activeCheck: (p: string) => p === '/media/metrics' },
                               { title: 'Chiến dịch', path: '/media/campaigns', activeCheck: (p: string) => p === '/media/campaigns' },
                               { title: 'Kênh', path: '/media/channels', activeCheck: (p: string) => p === '/media/channels' },

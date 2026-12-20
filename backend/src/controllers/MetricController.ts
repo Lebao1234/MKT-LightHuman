@@ -207,7 +207,7 @@ const CHANNEL_BIGINT_FIELDS = [
 type ChannelMetricPayload = Partial<
   Record<(typeof CHANNEL_INT_FIELDS)[number] | (typeof CHANNEL_BIGINT_FIELDS)[number], number | null>
 > & {
-  extra?: Record<string, number> | null;
+  extra?: Record<string, number | Record<string, string>> | null;
   note?: string | null;
 };
 

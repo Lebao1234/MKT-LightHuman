@@ -37,8 +37,10 @@ import {
   updateKpiSchema,
   updateSupportRequestSchema,
 } from '../../schemas/management';
+import { channelDocumentListQuerySchema, saveChannelDocumentSchema, syncChannelDocumentSchema } from '../../schemas/channelDocument';
 import { bulkCreateAssetsSchema, bulkDeleteAssetsSchema, createAssetSchema, recordUsageSchema, updateAssetSchema } from '../../schemas/asset';
 import { bulkIdsSchema } from '../../schemas/common';
+import { emailPreferencesSchema } from '../../schemas/notification';
 import {
   createContactSchema,
   createCustomerSchema,
@@ -277,6 +279,10 @@ export const API_SECTIONS: ApiSection[] = [
       'GET /channels/:id/metrics': { summary: 'Số liệu theo ngày của một kênh', query: metricRangeQuerySchema },
       'GET /channels/:id/metrics/aggregate': { summary: 'Tổng hợp số liệu của một kênh', query: channelMetricAggregateQuerySchema },
       'GET /metrics/channels/summary': { summary: 'Tổng hợp số liệu mọi kênh', query: channelMetricAggregateQuerySchema },
+      'GET /channel-documents': { summary: 'Sổ bài đăng: tóm tắt văn bản các kênh trong một tháng', query: channelDocumentListQuerySchema },
+      'GET /channels/:id/documents/:year/:month': { summary: 'Sổ bài đăng: văn bản của một kênh trong một tháng' },
+      'PUT /channels/:id/documents/:year/:month': { summary: 'Sổ bài đăng: lưu văn bản (409 nếu người khác đã lưu bản mới hơn)', body: saveChannelDocumentSchema },
+      'POST /channels/:id/documents/:year/:month/sync': { summary: 'Sổ bài đăng: đồng bộ các bài nhận ra sang Bài đăng (khớp theo link)', body: syncChannelDocumentSchema },
       'POST /metrics/posts': { summary: 'Nhập số liệu cho một bài', body: createPostMetricSchema, status: 201 },
       'POST /metrics/posts/bulk': { summary: 'Nhập số liệu nhiều bài', body: bulkPostMetricsSchema },
       'DELETE /metrics/posts/:metricId': { summary: 'Xoá một dòng số liệu bài' },
@@ -428,6 +434,8 @@ export const API_SECTIONS: ApiSection[] = [
     routes: {
       'GET /notifications': { summary: 'Thông báo của tôi' },
       'PUT /notifications/read-all': { summary: 'Đánh dấu tất cả đã đọc' },
+      'GET /notifications/email-preferences': { summary: 'Tuỳ chọn nhận email của tôi' },
+      'PUT /notifications/email-preferences': { summary: 'Lưu các loại email muốn tắt', body: emailPreferencesSchema },
       'PUT /notifications/:id/read': { summary: 'Đánh dấu một thông báo đã đọc' },
     },
   },

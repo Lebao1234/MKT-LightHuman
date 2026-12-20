@@ -37,6 +37,7 @@ const AdminProfilePage   = lazy(() => import('./pages/Admin/Profile'));
 const MediaOverview      = lazy(() => import('./pages/Media/OverviewPage'));
 const HomeDashboard      = lazy(() => import('./pages/Dashboard/HomeDashboardPage'));
 const PostsPage          = lazy(() => import('./pages/Media/PostsPage'));
+const PostNotebookPage   = lazy(() => import('./pages/Media/PostNotebookPage'));
 const PostDetailPage     = lazy(() => import('./pages/Media/PostDetailPage'));
 const MetricsPage        = lazy(() => import('./pages/Media/MetricsPage'));
 const CampaignsPage      = lazy(() => import('./pages/Media/CampaignsPage'));
@@ -85,6 +86,7 @@ const PrivateRoute = ({ children, allowedRoles, requiredPermissions }: {
 // Chuẩn hoá các route động để Speed Insights gom nhóm chỉ số theo mẫu route
 // thay vì tách lẻ theo từng ID bài đăng / chiến dịch / nhân sự.
 const PARAMETERIZED_ROUTES = [
+  '/media/posts/notebook',
   '/media/posts/:id',
   '/media/campaigns/:id/doc',
   '/kpis/plan/:userId',
@@ -120,16 +122,17 @@ function App() {
               </PrivateRoute>
             }/>
 
-            {/* Bài đăng và Video là cùng một trang, khác bộ lọc loại nội dung.
-                `key` để đổi qua lại giữa hai mục thì trang dựng lại từ đầu. */}
+            {/* Bài đăng gồm mọi loại nội dung (cả video/reel). Mục "Video" riêng đã bỏ:
+                link cũ /media/videos chuyển sang Bài đăng lọc sẵn loại Video. */}
             <Route path="/media/posts" element={
               <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['media.view', 'media.manage']}>
-                <PostsPage key="all" variant="all" />
+                <PostsPage />
               </PrivateRoute>
             }/>
-            <Route path="/media/videos" element={
+            <Route path="/media/videos" element={<Navigate to="/media/posts?type=VIDEO" replace />} />
+            <Route path="/media/posts/notebook" element={
               <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['media.view', 'media.manage']}>
-                <PostsPage key="video" variant="video" />
+                <PostNotebookPage />
               </PrivateRoute>
             }/>
             <Route path="/media/posts/:id" element={

@@ -58,7 +58,7 @@ export const PERMISSION_GROUPS: PermissionGroupDef[] = [
     label: 'Truyền thông',
     description: 'Quản lý bài đăng, video, chiến dịch, kênh, số liệu và KPI.',
     items: [
-      { key: 'media.view', label: 'Xem Truyền thông', description: 'Xem Tổng quan, Bài đăng, Video, Chiến dịch, Kênh' },
+      { key: 'media.view', label: 'Xem Truyền thông', description: 'Xem Tổng quan, Bài đăng (gồm video), Số liệu, Chiến dịch, Kênh' },
       { key: 'media.manage', label: 'Quản lý Truyền thông', description: 'Duyệt bài (APPROVED), quản lý mọi bài đăng, chiến dịch, kênh & nhập số liệu' },
       { key: 'media.kpi', label: 'Quản lý KPI tháng', description: 'Xem và thêm/sửa/xoá bảng KPI tháng' },
     ],

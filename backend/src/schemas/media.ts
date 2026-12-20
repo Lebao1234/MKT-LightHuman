@@ -206,7 +206,8 @@ const channelMetricCounts = {
   unique_visitors:    optionalCount,
   clicks:             optionalCount,
   searches:           optionalCount,
-  extra:              z.record(z.string(), z.number()).nullable().optional(),
+  // Chỉ số riêng { tên: số }, hoặc một nhóm chữ ngắn như change_vs_prev: { impressions: "+29.7%" }
+  extra:              z.record(z.string(), z.union([z.number(), z.record(z.string(), z.string().max(50))])).nullable().optional(),
   note:               optionalText(2000),
 };
 
