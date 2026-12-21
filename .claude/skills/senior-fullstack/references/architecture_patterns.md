@@ -41,7 +41,7 @@ Express Middleware (backend/src/index.ts)
   - Personal Tasks lock strictly to owner/assignee even for admins unless explicitly scoped under team task rules.
 
 ## 4. Realtime, Timezone & Background Jobs
-- **Socket.io (`sockets/socketManager.ts`)**: Optional `@socket.io/redis-adapter` when `REDIS_URL` is configured; pushes `Notification` events and live chat updates.
+- **Socket.io (`sockets/socketManager.ts`)**: Optional `@socket.io/redis-adapter` when `REDIS_URL` is configured; pushes `Notification` events only (chat đã gỡ hẳn).
 - **Scheduled Jobs (`jobs/taskReminder.ts`)**: Runs on a 60s interval, acquires a distributed Redis lock (`acquireJobLock`) so scaled instances do not send duplicate reminders, and computes business dates in `Asia/Ho_Chi_Minh` (`helpers/vnTime.ts`).
 - **Graceful Shutdown**: Stops intervals, closes HTTP/Socket server, disconnects Prisma and Redis within a 10s timeout.
 

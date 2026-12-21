@@ -3,7 +3,7 @@
 ## 1. Backend Stack (`backend/`)
 - **Express 4 + TypeScript**: Entry point `backend/src/index.ts` wires `helmet`, `compression`, `cors` (`config/cors.ts`), `express.json({ limit: '1mb' })`, a global `json replacer` for `BigInt`, rate limiters, `authRoute`, `apiRoute`, and centralized error middleware.
 - **PostgreSQL + Prisma 6 (`backend/prisma/schema.prisma`)**:
-  - Relational models (`User`, `Channel`, `Campaign`, `Post`, `PostChannel`, `PostAssignee`, `PostMetric`, `Tag`, `PostTag`, `PostDocument`, `Exchange`, `NoteMention`, `Task`, `TaskCollaborator`, `Asset`, `AssetUsage`, `Kpi`, `AdminTool`, `SupportRequest`) plus session/notification models (`RefreshSession`, `Notification`).
+  - Relational models (`User`, `Channel`, `Campaign`, `Post`, `PostChannel`, `PostAssignee`, `PostMetric`, `Tag`, `PostTag`, `PostDocument`, `Exchange`, `Task`, `TaskCollaborator`, `Asset`, `AssetUsage`, `Customer`, `CustomerContact`, `CustomerDocument`, `TeamReportShare`, `CampaignPlanShare`, `ChannelMetric`, `Kpi`, `AdminTool`, `SupportRequest`) plus session/notification models (`RefreshSession`, `Notification`).
   - **BigInt rule**: Metric counters (`views`, `reach`, `impressions`, etc.) are `BigInt`. Express `res.json` converts them safely via `app.set('json replacer', ...)`. Never call raw `JSON.stringify(row)` outside `res.json` without converting `BigInt`.
 - **OOP & Helper Classes (`backend/src/helpers/`)**:
   - `HttpError` (`helpers/http.ts`) + `badRequest`/`forbidden`/`notFound` + `asyncHandler` (`h`) for consistent error propagation.
@@ -22,9 +22,9 @@
   - Light-only paths (`LIGHT_ONLY_PATHS = ['/login', '/register']`) handled by both `ThemeProvider` and `themeBootScript()`.
 - **Data & Realtime**:
   - **TanStack Query v5 (`src/hooks/`)**: Server state fetching, pagination, optimistic/invalidated mutations.
-  - **Zustand v5 (`src/store/`)**: Client/chat state.
+  - **Zustand v5**: chỉ dùng trong `src/lib/notify.ts` (toast/thông báo). Không có `src/store/`.
   - **Axios (`src/services/api.ts`)**: Single shared client holding access token strictly in memory and handling 401 refresh rotation + Web Locks.
-  - **Socket.io-client**: Realtime chat, online presence, and notifications; always clean up socket listeners on React unmount.
+  - **Socket.io-client**: Chỉ nhận thông báo realtime (chat và trạng thái online đã gỡ); always clean up socket listeners on React unmount.
 
 ## 3. Anti-Patterns to Avoid
 - Creating a second axios/fetch instance for authenticated requests or saving JWTs in `localStorage`.

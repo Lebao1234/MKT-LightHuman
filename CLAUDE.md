@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 LightHuman: hệ thống nội bộ cho đội Truyền thông (Media) — quản lý kênh, chiến dịch, bài đăng, số liệu, công việc/lịch, ghi chú, kho tài nguyên, thông báo realtime. Chat nội bộ và MongoDB **đã bỏ hoàn toàn** — đừng thêm lại. Monorepo npm workspaces (`backend`, `frontend`), Node `22.15.0` (xem `.nvmrc`). UI, thông báo lỗi và comment đều bằng **tiếng Việt** — giữ nguyên quy ước này.
 
+Quy trình code (Spec-Driven) và toàn bộ rào chắn bảo mật/phân quyền/rate-limit gom ở agent `.claude/agents/lighthuman-coder.md`; `.claude/rules/` là bản tóm tắt luôn bật, `.claude/skills/` là kỹ thuật chuyên sâu.
+
 Lưu ý: `README.md` đã lỗi thời (còn mô tả module CRM/Customer cũ đã bị gỡ ở commit `960cfd2` — bảng khách hàng hiện tại là thiết kế mới, xem `schema.prisma` — và tham chiếu `DATABASE_SETUP.md` không tồn tại). Hãy tin code hơn README.
 
 ## Lệnh thường dùng
@@ -23,7 +25,7 @@ Backend (`cd backend`):
 
 Frontend (`cd frontend`): `npm run lint` (ESLint), `npm run build` (`tsc -b && vite build`).
 
-Dự án **không có test** (không có test runner hay script test nào). Kiểm tra bằng `tsc`/lint và chạy thử app.
+Test API (Playwright, không mở trình duyệt) ở `backend/tests/api/` — xem README ở đó: `npm run test:api:db` (tạo Postgres test Docker cổng 55433, một lần) rồi `npm run test:api` trong `backend`. Test xoá sạch và dựng lại DB test mỗi lần chạy, từ chối mọi DB không phải localhost — không bao giờ trỏ vào Supabase. Frontend chưa có test: kiểm tra bằng `tsc`/lint và chạy thử app.
 
 ## Môi trường
 

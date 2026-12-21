@@ -1,7 +1,6 @@
 ---
 name: frontend-design
 description: Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.
-license: Complete terms in LICENSE.txt
 ---
 
 # Frontend Design
@@ -72,13 +71,11 @@ Keep the tone conversational: plain verbs, sentence case, no filler, with tone m
 
 ## Project Context & Guardrails (LightHuman)
 
-When working inside `e:\MKT-LightHuman`, apply the design principles above within the existing architecture and design system:
+> Rào chắn dự án (xác thực, phân quyền, rate-limit, tiếng Việt, lệnh kiểm chứng) nằm ở **`.claude/agents/lighthuman-coder.md`** — nguồn chuẩn duy nhất. Phần dưới chỉ giữ ghi chú riêng của skill này.
 
-- **Stack & Icons**: React 19 + TypeScript + Vite + Tailwind CSS v4 (`@tailwindcss/postcss`), `lucide-react` for icons, TanStack Query (`src/hooks/`) for server state, Zustand (`src/store/`) for client/chat state. Keep new pages lazy-loaded via `React.lazy()` in `src/App.tsx`.
-- **Language & Copy**: All UI labels, CTAs, empty states, validation/error messages, and code comments must be written in **Vietnamese** (`<html lang="vi">`), matching the user-facing tone already used across LightHuman.
-- **Typography**: `frontend/index.html` loads **Inter** (`400`, `500`, `600`, `700`) for full Vietnamese diacritic support (`--font-sans`, `--font-mono`). Use the existing scale tokens (`--text-2xs`, `--text-xs`, `--text-sm`, `--text-md`, `--text-title`, `--text-kpi`) and `.tnum` for tabular numbers in KPIs/tables instead of introducing unbundled web fonts.
-- **Color Tokens & Light/Dark Themes**: Reuse the Luxury Black & Gold + Ivory tokens defined in `frontend/src/index.css` (`#000000`, `#202020`, `#e0c060`, `#000040`, `--color-canvas`, `--color-panel`, `--color-surface`, `--color-brand`, `--color-ok`/`--color-warn`/`--color-danger`/`--color-info`, `--series-1/2/3`) and respect Light-only routes (`LIGHT_ONLY_PATHS = ['/login', '/register']` in `frontend/src/lib/themeConfig.ts`) plus `.dark .bg-brand` WCAG contrast rules. Do not hardcode light-only or dark-only hex colors that break theme switching.
-- **Reuse Shared Primitives**: Check `frontend/src/components/common/`, `Button/`, `Layout/`, `Media/MediaUi.tsx`, and `reports/` before building duplicate UI components.
-- **Security & Auth Integrity**: Never bypass `frontend/src/services/api.ts` (the single axios client with in-memory JWT, httpOnly refresh cookie rotation, and Web Locks), never store access tokens in `localStorage`, and preserve `PrivateRoute` role checks (`admin | leader | user` synced with `frontend/src/constants/roles.ts`).
-- **Verification**: Verify UI changes with `npm run lint` and `npm run build` in `frontend/`.
-
+Áp dụng nguyên tắc thiết kế ở trên **bên trong** design system hiện có:
+- **Stack**: React 19 + Vite + Tailwind CSS v4, icon `lucide-react`; trang mới `React.lazy()` + `PrivateRoute` trong `src/App.tsx`.
+- **Chữ**: Inter (`400/500/600/700`, đủ dấu tiếng Việt) và thang token (`--text-2xs` … `--text-kpi`), `.tnum` cho số trong KPI/bảng; không thêm web font ngoài.
+- **Màu & theme**: dùng token Luxury Black & Gold + Ivory trong `frontend/src/index.css` (`--color-canvas`, `--color-panel`, `--color-surface`, `--color-brand`, `--color-ok/warn/danger/info`, `--series-1/2/3`, navy `#000040`); tôn trọng `LIGHT_ONLY_PATHS` (`src/lib/themeConfig.ts`) và tương phản `.dark .bg-brand`. Không hardcode màu chỉ đúng ở một chế độ.
+- **Tái dùng** `src/components/common/`, `Button/`, `Layout/`, `Media/MediaUi.tsx`, `reports/` trước khi tạo component mới.
+- **Ngôn từ**: mọi nhãn, CTA, trạng thái rỗng, thông báo lỗi bằng tiếng Việt.

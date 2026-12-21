@@ -246,6 +246,11 @@ const start = async () => {
       return res.status(prismaError.status).json({ error: prismaError.error });
     }
 
+    // Body JSON vượt giới hạn express.json (1MB) -> 413 thay vì 500
+    if ((err as { type?: string }).type === 'entity.too.large') {
+      return res.status(413).json({ error: 'Dữ liệu gửi lên quá lớn (tối đa 1MB).' });
+    }
+
     // Body JSON hỏng
     if (err instanceof SyntaxError && 'body' in err) {
       return res.status(400).json({ error: 'Dữ liệu gửi lên không phải JSON hợp lệ.' });

@@ -32,3 +32,7 @@ Thumbs.db
 backups/
 .backups/
 
+
+# Kết quả test API Playwright
+backend/tests/api/.report/
+backend/tests/api/.results/

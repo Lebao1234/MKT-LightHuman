@@ -5,6 +5,8 @@ description: "Optimize website and web application performance including loading
 
 # Web Performance Optimization
 
+> Rào chắn dự án (xác thực, phân quyền, rate-limit, tiếng Việt, lệnh kiểm chứng) nằm ở **`.claude/agents/lighthuman-coder.md`** — nguồn chuẩn duy nhất.
+
 ## Overview
 
 Help developers optimize website and web application performance to improve user experience, Core Web Vitals, bundle efficiency, and API latency. This skill provides a systematic workflow to measure, analyze, and improve loading speed and runtime responsiveness without weakening security, authorization, or rate limiting.
@@ -54,7 +56,7 @@ Focus on high-impact improvements:
 
 Apply improvements cleanly:
 - Optimize assets (WebP/AVIF, explicit dimensions, non-blocking font loading)
-- Split heavy libraries (`exceljs`, `emoji-picker-react`, `socket.io-client`) away from core entry chunks
+- Split heavy libraries (`exceljs`, `file-saver`, `socket.io-client`) away from core entry chunks
 - Tune TanStack Query `staleTime` / invalidations and avoid duplicate requests
 - Add pagination/`take` limits and selective Prisma projections
 
@@ -99,7 +101,7 @@ Measure impact after changes:
 
 - **Keep the initial entry lean:** Only statically import the immediate landing/auth screens (`Login`, `Register`) and core React runtime (`react`, `react-dom`, `react-router`, `react-router-dom`, `scheduler`).
 - **Match `manualChunks` by exact package name, not substring:** Substring checks like `id.includes('react')` accidentally drag packages such as `emoji-picker-react`, `react-mentions`, `lucide-react`, or `@tanstack/react-query` into the critical chunk.
-- **Dynamic imports for heavy one-off dependencies:** Libraries like `exceljs` (~930KB), `file-saver`, `emoji-picker-react`, or `socket.io-client` should stay out of the main vendor chunk and load only when the feature/route mounts or is triggered.
+- **Dynamic imports for heavy one-off dependencies:** Libraries like `exceljs` (~930KB), `file-saver`, or `socket.io-client` should stay out of the main vendor chunk and load only when the feature/route mounts or is triggered.
 - **Selective imports & native APIs:** Prefer tree-shakeable ESM imports or native JS (`Set`, `Intl.DateTimeFormat`, `Intl.NumberFormat`) instead of heavy utility bundles (`moment`, full `lodash`).
 
 ```ts
@@ -122,7 +124,7 @@ const handleExportExcel = async () => {
 When optimizing performance in `e:\MKT-LightHuman`, align with the existing architecture and preserve every security/rate-limit invariant:
 
 - **Vite Bundle & Splitting (`frontend/vite.config.ts`, `frontend/src/App.tsx`)**:
-  - Preserve the package-name `manualChunks` logic: keep core React in `vendor-react`, keep `exceljs`, `emoji-picker-react`, `file-saver`, `socket.io-client`, and `engine.io-client` out of `vendor` so Rollup splits them dynamically.
+  - Preserve the package-name `manualChunks` logic: keep core React in `vendor-react`, keep `exceljs`, `file-saver`, `socket.io-client`, and `engine.io-client` out of `vendor` so Rollup splits them dynamically.
   - Keep `Login` and `Register` statically imported and all other pages lazy-loaded via `React.lazy()` inside `<Suspense fallback={<RouteFallback />}>` + `PrivateRoute`.
 - **Theme Boot & Fonts (`frontend/index.html`, `frontend/src/index.css`, `frontend/src/lib/themeConfig.ts`)**:
   - Keep `Inter` (`400/500/600/700`) loaded non-blockingly (`preload` + `media="print" onload="this.media='all'"`) and keep `themeBootScript()` (`<!--theme-boot-->`) injecting `.dark`/`.light` before first paint to prevent FOUC and CLS.
@@ -156,7 +158,7 @@ When optimizing performance in `e:\MKT-LightHuman`, align with the existing arch
 
 ### Frontend & Assets
 - [ ] Initial entry chunk stays lean (`vendor-react` + entry only)
-- [ ] Heavy dependencies (`exceljs`, `emoji-picker-react`, charts, etc.) dynamically imported
+- [ ] Heavy dependencies (`exceljs`, charts, etc.) dynamically imported
 - [ ] Non-auth routes use `React.lazy()` + `PrivateRoute`
 - [ ] Images compressed, modern formats used where appropriate, dimensions specified
 - [ ] Non-blocking font loading (`Inter`) and pre-paint theme boot intact
@@ -189,10 +191,9 @@ cd frontend && npm run preview
 
 ## Related Skills
 
-- `@react-best-practices` — React rendering, waterfall elimination, and re-render optimization
-- `@performance-optimizer` — Vercel rendering, caching, image, and bundle optimization
-- `@frontend-design` — Intentional UI structure, typography, and LightHuman CSS tokens
-- `@senior-fullstack` — End-to-end architecture, Prisma queries, and security invariants
+- `react-vite-best-practices` — component boundaries, data fetching, bundle splitting
+- `frontend-design` — Intentional UI structure, typography, and LightHuman CSS tokens
+- `senior-fullstack` — End-to-end architecture, Prisma queries, and security invariants
 - `@code-reviewer` — Auditing diffs for performance regressions and correctness bugs
 
 ## Additional Resources
