@@ -65,7 +65,6 @@ async function runBackup() {
       { name: 'post_tags', fetch: () => prisma.postTag.findMany() },
       { name: 'post_documents', fetch: () => prisma.postDocument.findMany() },
       { name: 'exchanges', fetch: () => prisma.exchange.findMany() },
-      { name: 'note_mentions', fetch: () => prisma.noteMention.findMany() },
       { name: 'tasks', fetch: () => prisma.task.findMany() },
       { name: 'task_collaborators', fetch: () => prisma.taskCollaborator.findMany() },
       { name: 'assets', fetch: () => prisma.asset.findMany() },
