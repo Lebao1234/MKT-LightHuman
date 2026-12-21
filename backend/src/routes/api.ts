@@ -7,6 +7,9 @@ import * as teamReportController from '../controllers/TeamReportController';
 import { createTeamReportSchema, previewTeamReportQuerySchema } from '../schemas/teamReport';
 import * as assetController from '../controllers/AssetController';
 import * as channelController from '../controllers/ChannelController';
+import * as channelDocumentController from '../controllers/ChannelDocumentController';
+import { channelDocumentListQuerySchema, saveChannelDocumentSchema, syncChannelDocumentSchema } from '../schemas/channelDocument';
+import { emailPreferencesSchema } from '../schemas/notification';
 import * as campaignController from '../controllers/CampaignController';
 import * as campaignPlanShareController from '../controllers/CampaignPlanShareController';
 import * as postController from '../controllers/PostController';
@@ -17,7 +20,7 @@ import * as kpiController from '../controllers/KpiController';
 import * as supportRequestController from '../controllers/SupportRequestController';
 import * as customerController from '../controllers/CustomerController';
 import { asyncHandler as h } from '../helpers/http';
-import { authenticateToken, authorizeRoles, approvedUser, requirePermission } from '../middlewares/auth';
+import { authenticateToken, authorizeRoles, approvedUser, readOnlyViewer, requirePermission } from '../middlewares/auth';
 import { validate } from '../middlewares/validate';
 import { upload } from '../middlewares/upload';
 import {
@@ -81,7 +84,7 @@ const router = Router();
 // ─── CỔNG CHẶN CHUNG ──────────────────────────────────────────────────────────
 // Mọi route dưới /api đều phải có token hợp lệ VÀ tài khoản đã được duyệt.
 // Đặt ở cấp router để không thể quên gắn cho một route mới nào.
-router.use(authenticateToken, approvedUser);
+router.use(authenticateToken, approvedUser, readOnlyViewer);
 
 
 // --- USERS ROUTERS (Admin/Manager) ---
@@ -119,6 +122,11 @@ router.put('/channels/:id', requirePermission('media.view', 'media.manage'), val
 router.delete('/channels/:id', requirePermission('media.view', 'media.manage'), h(channelController.remove));
 router.get('/channels/:id/metrics', requirePermission('media.view', 'media.manage'), validate({ query: metricRangeQuerySchema }), h(metricController.listChannelMetrics));
 router.get('/channels/:id/metrics/aggregate', requirePermission('media.view', 'media.manage'), validate({ query: channelMetricAggregateQuerySchema }), h(metricController.aggregateChannelMetrics));
+// Sổ bài đăng (văn bản theo kênh × tháng) và đồng bộ sang bài đăng
+router.get('/channel-documents', requirePermission('media.view', 'media.manage'), validate({ query: channelDocumentListQuerySchema }), h(channelDocumentController.list));
+router.get('/channels/:id/documents/:year/:month', requirePermission('media.view', 'media.manage'), h(channelDocumentController.get));
+router.put('/channels/:id/documents/:year/:month', requirePermission('media.view', 'media.manage'), validate({ body: saveChannelDocumentSchema }), h(channelDocumentController.save));
+router.post('/channels/:id/documents/:year/:month/sync', requirePermission('media.view', 'media.manage'), validate({ body: syncChannelDocumentSchema }), h(channelDocumentController.sync));
 
 // Chiến dịch
 router.get('/campaigns', requirePermission('media.view', 'media.manage'), validate({ query: listCampaignsQuerySchema }), h(campaignController.list));
@@ -214,6 +222,8 @@ router.delete('/note-images', requirePermission('resources.view', 'resources.man
 // --- NOTIFICATIONS ROUTERS ---
 router.get('/notifications', notificationController.getNotifications);
 router.put('/notifications/read-all', notificationController.markAllAsRead);
+router.get('/notifications/email-preferences', notificationController.getEmailPreferences);
+router.put('/notifications/email-preferences', validate({ body: emailPreferencesSchema }), notificationController.updateEmailPreferences);
 router.put('/notifications/:id/read', notificationController.markNotificationAsRead);
 
 // --- ASSETS & GOOGLE DRIVE RESOURCES ROUTERS ---

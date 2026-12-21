@@ -1,10 +1,11 @@
 ﻿import React, { useMemo, useState } from 'react';
+import { useReadOnly } from '../../hooks/useReadOnly';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Columns3, ExternalLink, List, Plus, Search } from 'lucide-react';
+import { Columns3, ExternalLink, List, NotebookPen, Plus, Search } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
 import { PostFormModal } from '../../components/Media/PostFormModal';
 import { PostKanban } from '../../components/Media/PostKanban';
-import { Avatar, EmptyState, engagementOf, formatCompactNumber } from '../../components/Media/MediaUi';
+import { Avatar, ChannelOptions, EmptyState, engagementOf, formatCompactNumber } from '../../components/Media/MediaUi';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { pageTitle, primaryButton, toolbarButton, toolbarSearch, toolbarSelect } from '../../constants/ui';
 import { Pagination } from '../../components/ui/pagination';
@@ -21,7 +22,6 @@ import {
   POST_STATUS_LABEL,
   POST_TYPES,
   POST_TYPE_LABEL,
-  VIDEO_TYPES,
   type PostStatus,
   type PostType,
 } from '../../types/media';
@@ -29,8 +29,8 @@ import {
 /* ==========================================================================
    DANH SÁCH BÀI ĐĂNG
    --------------------------------------------------------------------------
-   Dùng chung cho hai mục menu: "Bài đăng" (mọi loại) và "Video" (lọc sẵn
-   VIDEO + REEL). Bộ lọc nằm trên URL để gửi link cho đồng nghiệp là thấy
+   Một trang cho mọi loại nội dung (bài viết, video, reel…): lọc loại bằng
+   ô "Loại". Bộ lọc nằm trên URL để gửi link cho đồng nghiệp là thấy
    đúng danh sách đang xem.
    ========================================================================== */
 
@@ -45,7 +45,8 @@ const readView = (): ViewMode => {
   }
 };
 
-const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' }) => {
+const PostsPage: React.FC = () => {
+  const readOnly = useReadOnly();
   const [params, setParams] = useSearchParams();
   const [view, setView] = useState<ViewMode>(readView);
   const [creating, setCreating] = useState(false);
@@ -55,7 +56,6 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
   const { data: campaigns } = useCampaigns({ limit: 200 });
   const { data: tags = [] } = useTags();
 
-  const presetTypes: PostType[] | undefined = variant === 'video' ? VIDEO_TYPES : undefined;
   const typeParam = params.get('type') as PostType | null;
   const statusParam = params.get('status') as PostStatus | null;
   const page = Number(params.get('page') ?? 1);
@@ -63,7 +63,7 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
   const filters: PostFilters = {
     page: view === 'kanban' ? 1 : page,
     limit: view === 'kanban' ? 500 : 20,
-    type: typeParam ? [typeParam] : presetTypes,
+    type: typeParam ? [typeParam] : undefined,
     status: statusParam ? [statusParam] : undefined,
     channel_id: params.get('channel_id') ? Number(params.get('channel_id')) : '',
     campaign_id: params.get('campaign_id') ? Number(params.get('campaign_id')) : '',
@@ -103,8 +103,8 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
     }
   };
 
-  const typeOptions = presetTypes ?? [...POST_TYPES];
-  const title = variant === 'video' ? 'Video & Reel' : 'Bài đăng';
+  const typeOptions = POST_TYPES;
+  const title = 'Bài đăng';
 
   return (
     <AppLayout>
@@ -125,9 +125,14 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
                 <Columns3 className="h-3.5 w-3.5" /> Kanban
               </button>
             </div>
-            <button type="button" className={primaryButton} onClick={() => setCreating(true)}>
-              <Plus className="h-3.5 w-3.5" /> Tạo {variant === 'video' ? 'video' : 'bài đăng'}
-            </button>
+            <Link to="/media/posts/notebook" className={toolbarButton} title="Ghi nhanh các bài đã đăng của từng kênh như viết Word">
+              <NotebookPen className="h-3.5 w-3.5" /> Sổ bài đăng
+            </Link>
+            {!readOnly && (
+              <button type="button" className={primaryButton} onClick={() => setCreating(true)}>
+                <Plus className="h-3.5 w-3.5" /> Tạo bài đăng
+              </button>
+            )}
           </div>
         </div>
 
@@ -145,7 +150,7 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
           </form>
 
           <select className={toolbarSelect} value={typeParam ?? ''} onChange={(e) => setParam('type', e.target.value)} aria-label="Loại nội dung">
-            <option value="">{variant === 'video' ? 'Video + Reel' : 'Mọi loại'}</option>
+            <option value="">Mọi loại</option>
             {typeOptions.map((t) => <option key={t} value={t}>{POST_TYPE_LABEL[t]}</option>)}
           </select>
 
@@ -158,7 +163,7 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
 
           <select className={toolbarSelect} value={params.get('channel_id') ?? ''} onChange={(e) => setParam('channel_id', e.target.value)} aria-label="Kênh">
             <option value="">Mọi kênh</option>
-            {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            <ChannelOptions channels={channels} />
           </select>
 
           <select className={toolbarSelect} value={params.get('campaign_id') ?? ''} onChange={(e) => setParam('campaign_id', e.target.value)} aria-label="Chiến dịch">
@@ -194,7 +199,7 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
           <EmptyState
             title="Chưa có nội dung nào khớp bộ lọc"
             description="Thử bỏ bớt bộ lọc, hoặc tạo bài mới từ một ý tưởng."
-            action={<button type="button" className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Tạo nội dung</button>}
+            action={readOnly ? undefined : <button type="button" className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Tạo nội dung</button>}
           />
         ) : view === 'kanban' ? (
           <div className={isPlaceholderData ? 'opacity-60' : ''}>
@@ -220,6 +225,7 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
                     <TableHead>Ngày đăng</TableHead>
                     <TableHead>Kênh</TableHead>
                     <TableHead>Người làm</TableHead>
+                    <TableHead>Link</TableHead>
                     <TableHead className="text-right" title="Lượt xem · Tương tác">Xem · T.tác</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -244,11 +250,6 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
                             </Link>
                           )}
                           {p.tags.slice(0, 2).map((t) => <span key={t.id}>#{t.name}</span>)}
-                          {p.url && (
-                            <a href={p.url} target="_blank" rel="noopener noreferrer" aria-label="Mở bài trên nền tảng" title="Mở bài trên nền tảng" className="-m-2 inline-flex p-2 text-fg-faint transition hover:text-fg">
-                              <ExternalLink className="h-3 w-3" />
-                            </a>
-                          )}
                         </div>
                       </TableCell>
                       <TableCell><StatusBadge label={POST_STATUS_LABEL[p.status]} color={POST_STATUS_COLOR[p.status]} /></TableCell>
@@ -268,6 +269,19 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
                           {p.owner && <Avatar name={p.owner.name} src={p.owner.avatar_url} />}
                           {p.assignees.slice(0, 3).map((a) => <Avatar key={a.user_id} name={a.user.name} src={a.user.avatar_url} />)}
                         </div>
+                      </TableCell>
+                      <TableCell>
+                        {p.url ? (
+                          <a
+                            href={p.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={p.url}
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-chip border border-line px-2 py-1 text-xs font-medium text-fg-muted transition hover:border-brand hover:text-brand-text"
+                          >
+                            <ExternalLink className="h-3 w-3" /> Mở bài
+                          </a>
+                        ) : <EmptyCell />}
                       </TableCell>
                       <TableCell className="tnum whitespace-nowrap text-right">
                         {p.latest_metric ? (
@@ -292,7 +306,7 @@ const PostsPage: React.FC<{ variant?: 'all' | 'video' }> = ({ variant = 'all' })
 
       {creating && (
         <PostFormModal
-          defaults={{ type: typeParam ?? presetTypes?.[0] }}
+          defaults={{ type: typeParam ?? undefined }}
           onClose={() => setCreating(false)}
         />
       )}

@@ -53,7 +53,8 @@ const PEOPLE: Record<Person, { email: string; name: string; create?: boolean }> 
 const PERSON_NAMES = Object.keys(PEOPLE) as Person[];
 
 // ─── KÊNH (sheet "Trang quản trị") ────────────────────────────────────────────
-const FB_MAIN = 'Tuyendunglighthuman';
+// Mục A "Giải Pháp Ánh Sáng Nhân Sự" — KHÔNG phải trang con Tuyendunglighthuman
+const FB_MAIN = 'Giải Pháp Nhân Sự Ánh Sáng - Light Human';
 const FB_TV   = 'LightHuman TV';
 const CH_LI   = 'Giải Pháp Nhân Sự Ánh Sáng (Light Human)';
 const CH_YT   = 'Light Human (YouTube)';

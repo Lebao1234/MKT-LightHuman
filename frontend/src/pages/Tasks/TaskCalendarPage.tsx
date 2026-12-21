@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { TasksShell } from './TasksShell';
 import { TaskCalendar } from './TaskCalendar';
 import { TaskViewControl } from './TaskViewControl';
+import { useReadOnly } from '../../hooks/useReadOnly';
 import type { TaskView } from '../../types/task';
 
 /**
@@ -9,7 +10,8 @@ import type { TaskView } from '../../types/task';
  * Thêm / sửa đều qua cùng TaskFormModal với các trang công việc khác.
  */
 export const TaskCalendarPage: React.FC = () => {
-  const [view, setView] = useState<TaskView>('mine');
+  const readOnly = useReadOnly();
+  const [view, setView] = useState<TaskView>(readOnly ? 'team' : 'mine');
   const [assigneeId, setAssigneeId] = useState<number | undefined>();
 
   return (

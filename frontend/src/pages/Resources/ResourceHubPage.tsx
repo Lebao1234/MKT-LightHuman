@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import type { AssetScope } from '../../hooks/useResourceAssets';
 import { AssetScopeToggle } from '../../components/Resources/AssetScopeToggle';
 import { AppLayout } from '../../components/Layout/AppLayout';
+import { useReadOnly } from '../../hooks/useReadOnly';
 import {
   Search,
   Plus,
@@ -34,7 +35,9 @@ import { notify, confirmDialog } from '../../lib/notify';
 const ALL = 'Tất cả';
 
 export const ResourceHubPage: React.FC = () => {
-  const [scope, setScope] = useState<AssetScope>('mine');
+  const readOnly = useReadOnly();
+  // Ban lãnh đạo không có kho riêng: mở sẵn kho cả team
+  const [scope, setScope] = useState<AssetScope>(readOnly ? 'team' : 'mine');
   const { assets, isLoading, createAsset, uploadAsset, updateAsset, deleteAsset } = useResourceAssets(scope);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>(ALL);
@@ -242,6 +245,7 @@ export const ResourceHubPage: React.FC = () => {
             </div>
 
             <button
+              hidden={readOnly}
               onClick={() => {
                 setEditingAsset(null);
                 setIsModalOpen(true);
@@ -393,6 +397,7 @@ export const ResourceHubPage: React.FC = () => {
                     {/* Nút Sửa */}
                     <button
                       type="button"
+                      hidden={readOnly}
                       onClick={() => {
                         setEditingAsset(asset);
                         setIsModalOpen(true);
@@ -496,6 +501,7 @@ export const ResourceHubPage: React.FC = () => {
                             </button>
                             <button
                               type="button"
+                              hidden={readOnly}
                               onClick={() => {
                                 setEditingAsset(asset);
                                 setIsModalOpen(true);

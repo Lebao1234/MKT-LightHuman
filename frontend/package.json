@@ -12,6 +12,10 @@
   "dependencies": {
     "@tanstack/react-query": "^5.100.14",
     "@tanstack/react-query-devtools": "^5.100.14",
+    "@tiptap/extensions": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
     "@types/react-mentions": "^4.4.1",
     "@vercel/speed-insights": "^2.1.1",
     "axios": "^1.16.1",

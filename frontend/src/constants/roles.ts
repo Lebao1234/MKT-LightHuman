@@ -4,23 +4,32 @@
  *   leader : trưởng nhóm — toàn quyền nội dung, xem việc & kho của cả team,
  *            KHÔNG quản trị tài khoản
  *   user   : nhân viên
+ *   viewer : Ban lãnh đạo — CHỈ XEM mọi thứ của team, không sửa gì, không nhận email
  */
 export enum ROLE {
   ADMIN = 'admin',
   LEADER = 'leader',
   USER = 'user',
+  VIEWER = 'viewer',
 }
 
 /** Mọi vai trò đã đăng nhập — dùng cho các trang ai cũng vào được. */
-export const ALL_ROLES: string[] = [ROLE.ADMIN, ROLE.LEADER, ROLE.USER];
+export const ALL_ROLES: string[] = [ROLE.ADMIN, ROLE.LEADER, ROLE.USER, ROLE.VIEWER];
 
 export const ROLE_LABEL: Record<string, string> = {
   [ROLE.ADMIN]: 'Quản trị viên',
   [ROLE.LEADER]: 'Trưởng nhóm',
   [ROLE.USER]: 'Nhân viên',
+  [ROLE.VIEWER]: 'Ban lãnh đạo',
 };
 
 export const roleLabel = (role?: string | null) => ROLE_LABEL[role?.toLowerCase() ?? ''] ?? 'Nhân viên';
+
+/** Ban lãnh đạo: chỉ xem (backend chặn mọi thao tác ghi). Dùng để ẩn nút tạo/sửa/xoá. */
+export const isViewerRole = (role?: string | null) => role?.toLowerCase() === ROLE.VIEWER;
+
+/** Quyền xem cấp cho Ban lãnh đạo — khớp VIEWER_PERMISSIONS ở backend/src/helpers/permissions.ts. */
+export const VIEWER_PERMISSIONS: string[] = ['media.view', 'media.kpi', 'tasks.view', 'tasks.team', 'resources.view', 'customers.view'];
 
 /** Quản trị tài khoản (duyệt, xoá, đổi vai trò). */
 export const isAdminRole = (role?: string | null) => role?.toLowerCase() === ROLE.ADMIN;
@@ -58,7 +67,7 @@ export const PERMISSION_GROUPS: PermissionGroupDef[] = [
     label: 'Truyền thông',
     description: 'Quản lý bài đăng, video, chiến dịch, kênh, số liệu và KPI.',
     items: [
-      { key: 'media.view', label: 'Xem Truyền thông', description: 'Xem Tổng quan, Bài đăng, Video, Chiến dịch, Kênh' },
+      { key: 'media.view', label: 'Xem Truyền thông', description: 'Xem Tổng quan, Bài đăng (gồm video), Số liệu, Chiến dịch, Kênh' },
       { key: 'media.manage', label: 'Quản lý Truyền thông', description: 'Duyệt bài (APPROVED), quản lý mọi bài đăng, chiến dịch, kênh & nhập số liệu' },
       { key: 'media.kpi', label: 'Quản lý KPI tháng', description: 'Xem và thêm/sửa/xoá bảng KPI tháng' },
     ],
@@ -109,6 +118,7 @@ export const hasPermission = (
   const r = user.role?.toLowerCase();
   if (r === ROLE.ADMIN) return true;
   if (r === ROLE.LEADER && !perm.startsWith('admin.')) return true;
+  if (r === ROLE.VIEWER) return VIEWER_PERMISSIONS.includes(perm);
   return Boolean(user.permissions?.includes(perm));
 };
 

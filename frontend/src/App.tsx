@@ -9,7 +9,7 @@ import { GlobalToast } from './components/GlobalToast';
 import { FeedbackHost } from './components/common/FeedbackHost';
 import { RouteFallback } from './components/RouteFallback';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { ROLE, ALL_ROLES, hasAnyPermission, isManagerRole, type PermissionKey } from './constants/roles';
+import { ROLE, ALL_ROLES, hasAnyPermission, isManagerRole, isViewerRole, type PermissionKey } from './constants/roles';
 
 /*
  * Mỗi màn hình là một chunk riêng, tải khi người dùng thực sự đi tới đó.
@@ -37,6 +37,7 @@ const AdminProfilePage   = lazy(() => import('./pages/Admin/Profile'));
 const MediaOverview      = lazy(() => import('./pages/Media/OverviewPage'));
 const HomeDashboard      = lazy(() => import('./pages/Dashboard/HomeDashboardPage'));
 const PostsPage          = lazy(() => import('./pages/Media/PostsPage'));
+const PostNotebookPage   = lazy(() => import('./pages/Media/PostNotebookPage'));
 const PostDetailPage     = lazy(() => import('./pages/Media/PostDetailPage'));
 const MetricsPage        = lazy(() => import('./pages/Media/MetricsPage'));
 const CampaignsPage      = lazy(() => import('./pages/Media/CampaignsPage'));
@@ -56,7 +57,7 @@ const HomeRoute = () => {
   if (!user) return <Navigate to="/login" replace />;
   // Admin / trưởng nhóm: dashboard tổng (truyền thông + công việc + kế hoạch).
   // Số liệu truyền thông chi tiết nằm ở Truyền thông → Tổng quan (/media).
-  if (isManagerRole(user.role)) return <HomeDashboard />;
+  if (isManagerRole(user.role) || isViewerRole(user.role)) return <HomeDashboard />;
   if (hasAnyPermission(user, ['media.view', 'media.manage'])) return <Navigate to="/media/posts" replace />;
   if (hasAnyPermission(user, ['tasks.view', 'tasks.team'])) return <Navigate to="/tasks/my-tasks" replace />;
   if (hasAnyPermission(user, ['resources.view', 'resources.manage'])) return <Navigate to="/resources" replace />;
@@ -85,6 +86,7 @@ const PrivateRoute = ({ children, allowedRoles, requiredPermissions }: {
 // Chuẩn hoá các route động để Speed Insights gom nhóm chỉ số theo mẫu route
 // thay vì tách lẻ theo từng ID bài đăng / chiến dịch / nhân sự.
 const PARAMETERIZED_ROUTES = [
+  '/media/posts/notebook',
   '/media/posts/:id',
   '/media/campaigns/:id/doc',
   '/kpis/plan/:userId',
@@ -115,21 +117,22 @@ function App() {
               <Route key={path} path={path} element={<HomeRoute />} />
             ))}
             <Route path="/media" element={
-              <PrivateRoute allowedRoles={[ROLE.ADMIN]}>
+              <PrivateRoute allowedRoles={[ROLE.ADMIN, ROLE.VIEWER]}>
                 <MediaOverview />
               </PrivateRoute>
             }/>
 
-            {/* Bài đăng và Video là cùng một trang, khác bộ lọc loại nội dung.
-                `key` để đổi qua lại giữa hai mục thì trang dựng lại từ đầu. */}
+            {/* Bài đăng gồm mọi loại nội dung (cả video/reel). Mục "Video" riêng đã bỏ:
+                link cũ /media/videos chuyển sang Bài đăng lọc sẵn loại Video. */}
             <Route path="/media/posts" element={
               <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['media.view', 'media.manage']}>
-                <PostsPage key="all" variant="all" />
+                <PostsPage />
               </PrivateRoute>
             }/>
-            <Route path="/media/videos" element={
+            <Route path="/media/videos" element={<Navigate to="/media/posts?type=VIDEO" replace />} />
+            <Route path="/media/posts/notebook" element={
               <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['media.view', 'media.manage']}>
-                <PostsPage key="video" variant="video" />
+                <PostNotebookPage />
               </PrivateRoute>
             }/>
             <Route path="/media/posts/:id" element={

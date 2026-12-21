@@ -1,5 +1,5 @@
 import { Response } from 'express';
-import { isManager } from '../helpers/permissions';
+import { isManager, isViewer } from '../helpers/permissions';
 import { Prisma } from '@prisma/client';
 import { AuthRequest } from '../middlewares/auth';
 import { prisma } from '../config/db';
@@ -34,7 +34,8 @@ export const getAssets = async (req: AuthRequest, res: Response) => {
     // scope=team: quản lý (admin, trưởng nhóm) xem toàn bộ kho của team — họ có
     // quyền sửa/xoá tài nguyên của người khác nên phải nhìn thấy được chúng.
     // Nhân viên luôn chỉ thấy kho của mình, kể cả khi gửi scope=team.
-    const teamView = scope === 'team' && isManager(user);
+    // Ban lãnh đạo cũng xem được kho cả team (chỉ xem, ghi bị chặn ở cổng API)
+    const teamView = scope === 'team' && (isManager(user) || isViewer(user));
 
     const whereClause: any = {
       ...(teamView ? {} : { owner_id: user.id }),

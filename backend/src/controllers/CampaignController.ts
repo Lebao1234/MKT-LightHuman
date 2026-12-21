@@ -7,11 +7,80 @@ import { prisma } from '../config/db';
 import { parseId } from '../helpers/parseId';
 import { formatPaginated } from '../helpers/pagination';
 import { badRequest, forbidden, HttpError, notFound } from '../helpers/http';
-import { assertCanEditCampaign, isManager, isManagerOrOwner } from '../helpers/permissions';
+import { assertCanEditCampaign, hasAnyPermission, isManager, isManagerOrOwner } from '../helpers/permissions';
 import { USER_SUMMARY_SELECT } from '../helpers/userSelect';
 import type { CreateCampaignInput, ListCampaignsQuery, UpdateCampaignInput } from '../schemas/media';
 import type { BulkIdsInput } from '../schemas/common';
 import { runBulkDelete } from '../helpers/bulk';
+import { emailUsers, formatVnDateTime, type EmailRow } from '../helpers/mailer';
+import { sendRealtimeNotification } from '../sockets/socketManager';
+
+/**
+ * Báo cả team (chuông + email) khi có chiến dịch mới: mọi tài khoản đã duyệt
+ * có quyền xem Truyền thông, trừ người tạo. Chạy nền, lỗi không ảnh hưởng
+ * việc tạo chiến dịch.
+ */
+const notifyTeamNewCampaign = async (
+  actor: { id: number; name?: string },
+  campaign: {
+    id: number; code: string | null; name: string; category: string | null; objective: string | null;
+    start_date: Date | null; end_date: Date | null; budget: Prisma.Decimal | number | null;
+    owner: { name: string | null } | null;
+  }
+) => {
+  try {
+    const users = await prisma.user.findMany({
+      where: { approved: true, id: { not: actor.id } },
+      select: { id: true, role: true, permissions: true },
+    });
+    const team = users.filter((u) => hasAnyPermission(u, ['media.view', 'media.manage'])).map((u) => u.id);
+    if (team.length === 0) return;
+
+    const actorName = actor.name || 'Một đồng nghiệp';
+    const created = await prisma.notification.createManyAndReturn({
+      data: team.map((uid) => ({
+        user_id: uid,
+        type: 'assignment',
+        title: `${actorName} tạo chiến dịch mới`,
+        content: `Chiến dịch "${campaign.name}" vừa được tạo.`,
+        author_name: actor.name || null,
+        ref_type: 'campaign',
+        ref_id: campaign.id,
+        ref_title: campaign.name,
+        is_read: false,
+      })),
+    });
+    for (const n of created) sendRealtimeNotification(n.user_id, n);
+
+    const rows: EmailRow[] = campaign.code ? [{ label: 'Mã', value: campaign.code }] : [];
+    if (campaign.category) rows.push({ label: 'Hạng mục', value: campaign.category });
+    if (campaign.start_date || campaign.end_date) {
+      const fmt = (d: Date | null) => (d ? formatVnDateTime(d, true) : '…');
+      rows.push({ label: 'Thời gian', value: `${fmt(campaign.start_date)} → ${fmt(campaign.end_date)}` });
+    }
+    if (campaign.owner?.name) rows.push({ label: 'Phụ trách', value: campaign.owner.name });
+    if (campaign.budget != null && Number(campaign.budget) > 0) {
+      rows.push({ label: 'Ngân sách', value: `${Number(campaign.budget).toLocaleString('vi-VN')} đ` });
+    }
+    if (campaign.objective) {
+      rows.push({ label: 'Mục tiêu', value: campaign.objective.length > 300 ? `${campaign.objective.slice(0, 300)}…` : campaign.objective });
+    }
+
+    await emailUsers(team, 'campaign_new', () => ({
+      subject: `[LightHuman] Chiến dịch mới: ${campaign.name}`,
+      template: {
+        tag: 'Chiến dịch mới',
+        heading: 'Team vừa có chiến dịch mới',
+        highlight: campaign.name,
+        intro: `${actorName} vừa tạo chiến dịch dưới đây.`,
+        rows,
+        cta: { label: 'Xem chiến dịch', path: `/media/campaigns?id=${campaign.id}` },
+      },
+    }));
+  } catch (err) {
+    console.error('Không báo được chiến dịch mới cho team:', err);
+  }
+};
 
 const campaignInclude = {
   owner:  { select: USER_SUMMARY_SELECT },
@@ -148,6 +217,7 @@ export const create = async (req: AuthRequest, res: Response) => {
   });
 
   res.status(201).json(withStats(campaign, 0, true));
+  void notifyTeamNewCampaign(user, campaign);
 };
 
 export const update = async (req: AuthRequest, res: Response) => {

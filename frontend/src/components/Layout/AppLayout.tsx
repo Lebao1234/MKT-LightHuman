@@ -4,7 +4,8 @@ import { NotificationBell } from '../NotificationBell';
 import { TaskDock } from './TaskDock';
 import { useTheme } from '../ThemeProvider';
 import { useSidebar } from '../../context/SidebarContext';
-import { Sun, Moon, Search, PanelLeftClose, PanelLeftOpen, Menu } from 'lucide-react';
+import { Sun, Moon, Search, PanelLeftClose, PanelLeftOpen, Menu, Eye } from 'lucide-react';
+import { useReadOnly } from '../../hooks/useReadOnly';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 interface AppLayoutProps {
@@ -15,8 +16,8 @@ interface AppLayoutProps {
 // tên tài khoản (đã có ở đáy sidebar). Sắp xếp từ cụ thể → tổng quát.
 const ROUTE_TITLES: readonly [string, string][] = [
   ['/kpis',            'Kế hoạch KPI'],
+  ['/media/posts/notebook', 'Sổ bài đăng'],
   ['/media/posts',     'Bài đăng'],
-  ['/media/videos',    'Video'],
   ['/media/metrics',   'Số liệu'],
   ['/media/campaigns', 'Chiến dịch'],
   ['/media/channels',  'Kênh truyền thông'],
@@ -40,6 +41,7 @@ const pageTitle = (pathname: string): string =>
 
 export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const { theme, toggleTheme } = useTheme();
+  const readOnly = useReadOnly();
   const navigate = useNavigate();
   const location = useLocation();
   const { collapsed, toggleSidebar, isMobile, mobileOpen } = useSidebar();
@@ -106,6 +108,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             </div>
 
             <div className="ml-auto flex items-center gap-2">
+              {readOnly && (
+                <span
+                  className="hidden items-center gap-1.5 rounded-full border border-brand/30 bg-brand-soft px-3 py-1 text-xs font-medium text-brand-text sm:inline-flex"
+                  title="Tài khoản Ban lãnh đạo: xem được mọi thứ của team, không thêm, sửa hay xoá dữ liệu"
+                >
+                  <Eye className="h-3.5 w-3.5" /> Chế độ xem
+                </span>
+              )}
               <button
                 onClick={toggleTheme}
                 title={isDark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}

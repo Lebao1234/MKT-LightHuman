@@ -19,7 +19,7 @@ import { renderCampaignPlanPage, type CampaignPlanData } from '../templates/qr/c
    chú trao đổi.
    ========================================================================== */
 
-const planUrl = (req: Request, token: string) => `${publicBase(req)}/api/public/campaign-plan/${token}`;
+const planUrl = (req: Request, token: string) => `${publicBase(req)}/public/campaign-plan/${token}`;
 
 const creatorInclude = { creator: { select: { name: true, email: true } } } as const;
 type ShareRow = Prisma.CampaignPlanShareGetPayload<{ include: typeof creatorInclude }>;

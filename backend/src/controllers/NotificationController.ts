@@ -3,6 +3,9 @@ import { AuthRequest } from '../middlewares/auth';
 import { prisma } from '../config/db';
 import { parseId } from '../helpers/parseId';
 import { MSG } from '../constants/messages';
+import { validBody } from '../middlewares/validate';
+import { mailProvider } from '../helpers/mailer';
+import { EMAIL_KINDS, type EmailKind, type EmailPreferencesInput } from '../schemas/notification';
 
 // ─── GET NOTIFICATIONS (PostgreSQL) ──────────────────────────────────────────
 
@@ -70,6 +73,46 @@ export const markAllAsRead = async (req: AuthRequest, res: Response) => {
     return res.json({ message: MSG.NOTIFICATION_ALL_READ });
   } catch (err) {
     console.error('Lỗi đánh dấu đọc tất cả:', err);
+    return res.status(500).json({ error: MSG.SYSTEM_ERROR });
+  }
+};
+
+// ─── TUỲ CHỌN EMAIL ──────────────────────────────────────────────────────────
+// Người dùng tự tắt/bật từng loại email (giao việc, quá hạn, tóm tắt 8h, chiến dịch mới).
+
+export const getEmailPreferences = async (req: AuthRequest, res: Response) => {
+  const user = req.user;
+  if (!user) return res.status(401).json({ error: MSG.UNAUTHORIZED });
+
+  try {
+    const row = await prisma.user.findUnique({ where: { id: user.id }, select: { email: true, email_opt_out: true } });
+    if (!row) return res.status(404).json({ error: MSG.UNAUTHORIZED });
+    return res.json({
+      email: row.email,
+      opt_out: row.email_opt_out.filter((k): k is EmailKind => (EMAIL_KINDS as readonly string[]).includes(k)),
+      // Cho giao diện biết server đã cấu hình gửi mail chưa
+      mail_enabled: mailProvider() !== null && Boolean(process.env.MAIL_FROM),
+    });
+  } catch (err) {
+    console.error('Lỗi lấy tuỳ chọn email:', err);
+    return res.status(500).json({ error: MSG.SYSTEM_ERROR });
+  }
+};
+
+export const updateEmailPreferences = async (req: AuthRequest, res: Response) => {
+  const user = req.user;
+  if (!user) return res.status(401).json({ error: MSG.UNAUTHORIZED });
+
+  const { opt_out } = validBody<EmailPreferencesInput>(req);
+  try {
+    const row = await prisma.user.update({
+      where: { id: user.id },
+      data: { email_opt_out: [...new Set(opt_out)] },
+      select: { email_opt_out: true },
+    });
+    return res.json({ opt_out: row.email_opt_out });
+  } catch (err) {
+    console.error('Lỗi lưu tuỳ chọn email:', err);
     return res.status(500).json({ error: MSG.SYSTEM_ERROR });
   }
 };

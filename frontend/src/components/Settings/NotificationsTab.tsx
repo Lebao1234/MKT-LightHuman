@@ -1,6 +1,7 @@
 ﻿import React from 'react';
 import { Bell } from 'lucide-react';
 import { Toggle } from '../common/Toggle';
+import { EmailPreferencesCard } from './EmailPreferencesCard';
 import {
   NOTIFICATION_PREFERENCES,
   type NotificationPreferenceKey,
@@ -13,6 +14,8 @@ interface NotificationsTabProps {
 }
 
 export const NotificationsTab: React.FC<NotificationsTabProps> = ({ preferences, onChange }) => (
+  <div className="flex flex-col gap-4">
+  <EmailPreferencesCard />
   <div className="flex flex-col bg-surface dark:bg-panel border border-line dark:border-line rounded-lg overflow-hidden shadow-2xs">
     <div className="flex flex-col gap-0.5 px-4 py-3.5 border-b border-divider dark:border-divider">
       <div className="text-[13px] font-semibold text-fg dark:text-white flex items-center gap-2">
@@ -41,5 +44,6 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({ preferences,
         hình thông báo theo tài khoản.
       </p>
     </div>
+  </div>
   </div>
 );

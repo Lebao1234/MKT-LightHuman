@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { hasAnyPermission, isAdminRole } from '../../constants/roles';
+import { hasAnyPermission, isAdminRole, isViewerRole } from '../../constants/roles';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useSidebar } from '../../context/SidebarContext';
@@ -97,6 +97,8 @@ export const Sidebar: React.FC = () => {
 
   // Mục quản trị tài khoản chỉ dành cho admin (trưởng nhóm không có)
   const isAdmin = isAdminRole(user?.role);
+  // Trang chủ + Tổng quan truyền thông: admin và Ban lãnh đạo (chỉ xem)
+  const canOverview = isAdmin || isViewerRole(user?.role);
 
   const toggleDropdown = (path: string) => {
     setOpenMenus((prev) => {
@@ -123,7 +125,7 @@ export const Sidebar: React.FC = () => {
           {
             groupTitle: 'Tổng quan',
             items: [
-              ...(isAdmin
+              ...(canOverview
                 ? [
                     {
                       title: 'Trang chủ',
@@ -141,13 +143,12 @@ export const Sidebar: React.FC = () => {
                       icon: Megaphone,
                       activeCheck: (p: string) => p.startsWith('/media') && !p.startsWith('/media/kpis'),
                       children: [
-                        ...(isAdmin
+                        ...(canOverview
                           ? [{ title: 'Tổng quan', path: '/media', activeCheck: (p: string) => p === '/media' }]
                           : []),
                         ...(canMedia
                           ? [
                               { title: 'Bài đăng', path: '/media/posts', activeCheck: (p: string) => p.startsWith('/media/posts') },
-                              { title: 'Video', path: '/media/videos', activeCheck: (p: string) => p === '/media/videos' },
                               { title: 'Số liệu', path: '/media/metrics', activeCheck: (p: string) => p === '/media/metrics' },
                               { title: 'Chiến dịch', path: '/media/campaigns', activeCheck: (p: string) => p === '/media/campaigns' },
                               { title: 'Kênh', path: '/media/channels', activeCheck: (p: string) => p === '/media/channels' },

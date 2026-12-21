@@ -55,7 +55,8 @@ Quy ước controller mới (module Media): bọc bằng `asyncHandler` (alias `
 - Rate limit (`index.ts`) dùng `HybridRateLimitStore` (Redis nếu có, không thì bộ nhớ); API nghiệp vụ khoá theo user id đã xác minh chữ ký, không theo IP.
 
 ### Phân quyền (đọc kỹ trước khi sửa route)
-Role enum `admin | leader | user` — phải đồng bộ giữa `schema.prisma`, `backend/src/helpers/permissions.ts` và `frontend/src/constants/roles.ts`.
+Role enum `admin | leader | user | viewer` — phải đồng bộ giữa `schema.prisma`, `backend/src/helpers/permissions.ts` và `frontend/src/constants/roles.ts`.
+- `viewer` (Ban lãnh đạo): CHỈ XEM mọi thứ của team (`VIEWER_PERMISSIONS`), không nhận email. Mọi thao tác ghi bị chặn tập trung ở middleware `readOnlyViewer` (`middlewares/auth.ts`, gắn ở cấp router) — route ghi mới tự bị chặn; chỉ mở thêm vào whitelist ở đó nếu là thao tác cá nhân. Frontend ẩn nút ghi qua `useReadOnly()`.
 - `admin`: quản trị tài khoản (duyệt/tạo/xoá user, đổi vai trò) + toàn quyền nội dung.
 - `leader`: toàn quyền nội dung của team, **không** quản trị tài khoản. `isManager` = admin hoặc leader.
 - `user`: sửa nội dung mình sở hữu/được giao.

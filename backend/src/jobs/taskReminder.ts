@@ -2,6 +2,7 @@ import { prisma } from '../config/db';
 import { TASK_TYPE_LABEL } from '../schemas/task';
 import { sendRealtimeNotification } from '../sockets/socketManager';
 import { acquireJobLock } from '../config/redis';
+import { runOverdueDigestTick, runOverdueTick } from './taskOverdue';
 
 /**
  * Nhắc trước giờ bắt đầu công việc (buổi quay, giờ đăng bài...).
@@ -109,13 +110,19 @@ export const startTaskReminderJob = () => {
     // Giành khoá trước khi quét: nếu không, chạy hai instance là mỗi cuộc họp
     // bị nhắc hai lần, và người dùng nhận hai thông báo giống hệt nhau.
     acquireJobLock(LOCK_KEY, LOCK_TTL_MS)
-      .then((acquired) => (acquired ? runTaskReminderTick() : 0))
-      .catch((err) => console.error('Lỗi vòng chạy nhắc lịch:', err));
+      .then(async (acquired) => {
+        if (!acquired) return;
+        await runTaskReminderTick().catch((err) => console.error('Lỗi vòng chạy nhắc lịch:', err));
+        // Báo việc quá hạn (chuông + email) và mail tóm tắt 8h sáng — xem jobs/taskOverdue.ts
+        await runOverdueTick().catch((err) => console.error('Lỗi vòng báo quá hạn:', err));
+        await runOverdueDigestTick().catch((err) => console.error('Lỗi mail tóm tắt quá hạn:', err));
+      })
+      .catch((err) => console.error('Lỗi giành khoá job nhắc lịch:', err));
   }, TICK_MS);
 
   // Không giữ tiến trình sống chỉ vì bộ đếm này
   timer.unref?.();
-  console.log('  Nhắc lịch công việc : đang chạy (mỗi 60 giây)');
+  console.log('  Nhắc lịch công việc : đang chạy (mỗi 60 giây, kèm báo quá hạn + mail tóm tắt 8h)');
 };
 
 export const stopTaskReminderJob = () => {

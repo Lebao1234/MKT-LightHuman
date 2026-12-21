@@ -1,6 +1,6 @@
 ﻿import React from 'react';
 import { toolbarSelect } from '../../constants/ui';
-import { isManagerRole } from '../../constants/roles';
+import { isManagerRole, isViewerRole } from '../../constants/roles';
 import { useAuth } from '../../context/AuthContext';
 import { useUsers } from '../../hooks/useUsers';
 import { TASK_VIEW_LABEL, type TaskView } from '../../types/task';
@@ -16,9 +16,11 @@ export const TaskViewControl: React.FC<{
   onAssigneeChange?: (id: number | undefined) => void;
 }> = ({ view, onViewChange, assigneeId, onAssigneeChange }) => {
   const { user } = useAuth();
-  const manager = isManagerRole(user?.role);
+  const viewer = isViewerRole(user?.role);
+  const manager = isManagerRole(user?.role) || viewer;
   const { users } = useUsers();
-  const views: TaskView[] = manager ? ['mine', 'assigned_by_me', 'team'] : ['mine', 'assigned_by_me'];
+  // Ban lãnh đạo không có việc riêng: chỉ còn phạm vi "Cả team"
+  const views: TaskView[] = viewer ? ['team'] : manager ? ['mine', 'assigned_by_me', 'team'] : ['mine', 'assigned_by_me'];
 
   return (
     <div className="flex flex-wrap items-center gap-2">

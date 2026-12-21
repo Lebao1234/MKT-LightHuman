@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye } from 'lucide-react';
+import { ExternalLink, Eye } from 'lucide-react';
 import { Avatar, formatCompactNumber } from './MediaUi';
 import { notify } from '../../lib/notify';
 import { useSavePost } from '../../hooks/useMedia';
@@ -58,6 +58,22 @@ const KanbanCard: React.FC<{ post: Post; onDragStart: (id: number) => void }> = 
           {post.assignees.slice(0, 3).map((a) => <Avatar key={a.user_id} name={a.user.name} src={a.user.avatar_url} size={20} />)}
         </div>
         <div className="flex items-center gap-2">
+          {post.url && (
+            // Thẻ là <Link> nên không lồng <a> được: mở tab mới bằng window.open
+            <button
+              type="button"
+              title={`Mở bài trên ${post.channel ? PLATFORM_LABEL[post.channel.platform] : 'nền tảng'}`}
+              aria-label="Mở bài trên nền tảng"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (post.url) window.open(post.url, '_blank', 'noopener,noreferrer');
+              }}
+              className="-m-1 inline-flex items-center gap-0.5 rounded p-1 text-fg-subtle transition hover:bg-raised hover:text-brand-text"
+            >
+              <ExternalLink className="h-3 w-3" /> Mở
+            </button>
+          )}
           {post.latest_metric?.views != null && (
             <span className="tnum inline-flex items-center gap-0.5"><Eye className="h-3 w-3" />{formatCompactNumber(post.latest_metric.views)}</span>
           )}

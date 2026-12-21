@@ -1,4 +1,5 @@
 ﻿import React, { useState } from 'react';
+import { useReadOnly } from '../../hooks/useReadOnly';
 import { isManagerRole } from '../../constants/roles';
 import { Link } from 'react-router-dom';
 import { ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -15,6 +16,7 @@ import { PLATFORM_LABEL, type Channel } from '../../types/media';
 
 const ChannelsPage: React.FC = () => {
   const { user } = useAuth();
+  const readOnly = useReadOnly();
   const { data: channels = [], isLoading } = useChannels();
   const remove = useDeleteChannel();
   const [editing, setEditing] = useState<Channel | null | 'new'>(null);
@@ -29,13 +31,13 @@ const ChannelsPage: React.FC = () => {
             <h1 className={pageTitle}>Kênh truyền thông</h1>
             <p className="mt-1 text-sm text-fg-subtle">Fanpage, TikTok, YouTube, website… mà LightHuman đang vận hành.</p>
           </div>
-          <button type="button" className={primaryButton} onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" /> Thêm kênh</button>
+          {!readOnly && <button type="button" className={primaryButton} onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" /> Thêm kênh</button>}
         </div>
 
         {isLoading ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-36" />)}</div>
         ) : channels.length === 0 ? (
-          <EmptyState title="Chưa có kênh nào" description="Thêm kênh trước để gắn bài đăng và nhập số liệu follower." action={<button className={primaryButton} onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" /> Thêm kênh</button>} />
+          <EmptyState title="Chưa có kênh nào" description="Thêm kênh trước để gắn bài đăng và nhập số liệu follower." action={readOnly ? undefined : <button className={primaryButton} onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" /> Thêm kênh</button>} />
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {channels.map((c) => (

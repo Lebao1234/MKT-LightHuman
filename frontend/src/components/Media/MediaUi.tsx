@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { cn } from '../../lib/cn';
+import { PLATFORMS, PLATFORM_LABEL, type Channel } from '../../types/media';
 
 /* ==========================================================================
    MẢNH GIAO DIỆN DÙNG CHUNG CHO MODULE TRUYỀN THÔNG
@@ -122,4 +123,22 @@ export const Avatar: React.FC<{ name?: string | null; src?: string | null; size?
       ((name ?? '?').trim().split(/\s+/).pop() || '?').charAt(0).toUpperCase()
     )}
   </span>
+);
+
+/**
+ * Danh sách <option> kênh, nhóm theo nền tảng (Facebook, LinkedIn…) để phân biệt
+ * các trang trùng tên trên nhiều nền tảng. Đặt trong <select>, sau option "Mọi kênh".
+ */
+export const ChannelOptions: React.FC<{ channels: Pick<Channel, 'id' | 'name' | 'platform'>[] }> = ({ channels }) => (
+  <>
+    {PLATFORMS.map((pf) => {
+      const list = channels.filter((c) => c.platform === pf);
+      if (list.length === 0) return null;
+      return (
+        <optgroup key={pf} label={PLATFORM_LABEL[pf]}>
+          {list.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </optgroup>
+      );
+    })}
+  </>
 );

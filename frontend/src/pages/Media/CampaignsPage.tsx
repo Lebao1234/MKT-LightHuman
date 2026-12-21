@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
+import { useReadOnly } from '../../hooks/useReadOnly';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Pencil, Plus, QrCode, Search, Trash2 } from 'lucide-react';
+import { ArrowLeft, Columns3, List, Pencil, Plus, QrCode, Search, Trash2 } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
 import { Panel } from '../../components/reports/Panel';
 import { CampaignFormModal } from '../../components/Media/CampaignFormModal';
@@ -8,6 +9,7 @@ import { NoteTimeline } from '../../components/Media/NoteTimeline';
 import { PostFormModal } from '../../components/Media/PostFormModal';
 import { EmptyState, formatCompactNumber } from '../../components/Media/MediaUi';
 import { CampaignQrModal } from '../../components/Media/CampaignQrModal';
+import { CampaignKanban } from '../../components/Media/CampaignKanban';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { iconButton, pageTitle, primaryButton, toolbarButton, toolbarSearch, toolbarSelect } from '../../constants/ui';
 import { EmptyCell, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '../../components/ui/table';
@@ -117,7 +119,7 @@ const CampaignDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
           <Panel title="Ngân sách"><BudgetBar campaign={campaign} /></Panel>
           <Panel
             title="Bài đăng trong chiến dịch"
-            actions={<button type="button" className={toolbarButton} onClick={() => setAddingPost(true)}><Plus className="h-3.5 w-3.5" /> Thêm bài</button>}
+            actions={campaign.can_edit ? <button type="button" className={toolbarButton} onClick={() => setAddingPost(true)}><Plus className="h-3.5 w-3.5" /> Thêm bài</button> : undefined}
             bodyClassName=""
           >
             {(posts?.data ?? []).length === 0 ? (
@@ -150,9 +152,22 @@ const CampaignDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
 
 // ─── Danh sách ───────────────────────────────────────────────────────────────
 
+type ViewMode = 'table' | 'kanban';
+
+const VIEW_KEY = 'lh_campaigns_view';
+const readView = (): ViewMode => {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'kanban' ? 'kanban' : 'table';
+  } catch {
+    return 'table';
+  }
+};
+
 const CampaignsPage: React.FC = () => {
+  const readOnly = useReadOnly();
   const [params, setParams] = useSearchParams();
   const selectedId = Number(params.get('id')) || null;
+  const [view, setView] = useState<ViewMode>(readView);
   const [status, setStatus] = useState<CampaignStatus | ''>('');
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
@@ -179,6 +194,16 @@ const CampaignsPage: React.FC = () => {
     setParams(next);
   };
 
+  const changeView = (mode: ViewMode) => {
+    setView(mode);
+    selection.clear();
+    try {
+      localStorage.setItem(VIEW_KEY, mode);
+    } catch {
+      /* chế độ riêng tư: bỏ qua */
+    }
+  };
+
   return (
     <AppLayout>
       {selectedId ? (
@@ -188,9 +213,22 @@ const CampaignsPage: React.FC = () => {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h1 className={pageTitle}>Chiến dịch</h1>
-              <p className="mt-1 text-sm text-fg-subtle">Gom bài đăng theo mục tiêu, theo dõi ngân sách và chi phí trên lượt xem.</p>
+              <p className="mt-1 text-sm text-fg-subtle">
+                Gom bài đăng theo mục tiêu, theo dõi ngân sách và chi phí trên lượt xem
+                {view === 'kanban' && ' · kéo thẻ sang cột khác để đổi trạng thái'}.
+              </p>
             </div>
-            <button type="button" className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Tạo chiến dịch</button>
+            <div className="flex gap-2">
+              <div className="flex h-9 rounded-control border border-line bg-surface p-0.5" role="group" aria-label="Kiểu hiển thị">
+                <button type="button" onClick={() => changeView('table')} aria-pressed={view === 'table'} className={`flex cursor-pointer items-center gap-1 rounded-chip px-2.5 text-xs transition ${view === 'table' ? 'bg-raised font-medium text-fg' : 'text-fg-subtle hover:bg-raised/60 hover:text-fg'}`}>
+                  <List className="h-3.5 w-3.5" /> Bảng
+                </button>
+                <button type="button" onClick={() => changeView('kanban')} aria-pressed={view === 'kanban'} className={`flex cursor-pointer items-center gap-1 rounded-chip px-2.5 text-xs transition ${view === 'kanban' ? 'bg-raised font-medium text-fg' : 'text-fg-subtle hover:bg-raised/60 hover:text-fg'}`}>
+                  <Columns3 className="h-3.5 w-3.5" /> Kanban
+                </button>
+              </div>
+              {!readOnly && <button type="button" className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Tạo chiến dịch</button>}
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -207,7 +245,9 @@ const CampaignsPage: React.FC = () => {
           {isLoading ? (
             <div className="skeleton h-40 w-full" />
           ) : campaigns.length === 0 ? (
-            <EmptyState title="Chưa có chiến dịch nào" description="Tạo chiến dịch để gom bài đăng theo một mục tiêu chung." action={<button className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Tạo chiến dịch</button>} />
+            <EmptyState title="Chưa có chiến dịch nào" description="Tạo chiến dịch để gom bài đăng theo một mục tiêu chung." action={readOnly ? undefined : <button className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Tạo chiến dịch</button>} />
+          ) : view === 'kanban' ? (
+            <CampaignKanban campaigns={campaigns} onOpen={open} />
           ) : (
             <div className="flex flex-col gap-3">
             <BulkActionBar

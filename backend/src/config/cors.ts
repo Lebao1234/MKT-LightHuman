@@ -4,8 +4,7 @@ dotenv.config();
 
 const DEFAULT_ORIGINS = ['https://mkt-lighthuman.vercel.app'];
 
-// FRONTEND_URL có thể chứa nhiều origin, phân tách bởi dấu phẩy.
-// VD: FRONTEND_URL=https://portal.sidcorp.vn,https://sidcorp.vercel.app
+// FRONTEND_URL có thể chứa nhiều origin, phân tách bởi dấu phẩy
 export const allowedOrigins: string[] = Array.from(
   new Set([
     ...DEFAULT_ORIGINS,

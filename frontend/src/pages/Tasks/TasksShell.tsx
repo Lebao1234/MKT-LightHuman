@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useReadOnly } from '../../hooks/useReadOnly';
 import { NavLink } from 'react-router-dom';
 import { Plus, List, UserCheck, Columns3, CalendarDays, BarChart3 } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
@@ -41,12 +42,14 @@ interface Props {
 }
 
 export const TasksShell: React.FC<Props> = ({ title, description, actions, children }) => {
+  const readOnly = useReadOnly();
   const [editing, setEditing] = useState<Partial<Task> | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const { createTask, updateTask } = useTaskMutations();
 
   const editor: TaskEditor = {
-    openCreate: (preset) => { setEditing(preset ?? null); setIsFormOpen(true); },
+    // Ban lãnh đạo không tạo việc (vd. bấm ô trống trên lịch thì bỏ qua)
+    openCreate: (preset) => { if (readOnly) return; setEditing(preset ?? null); setIsFormOpen(true); },
     openEdit: (task) => { setEditing(task); setIsFormOpen(true); },
   };
 
@@ -75,9 +78,11 @@ export const TasksShell: React.FC<Props> = ({ title, description, actions, child
           </div>
           <div className="flex items-center gap-2">
             {actions}
-            <button type="button" className={primaryButton} onClick={() => editor.openCreate()}>
-              <Plus className="h-3.5 w-3.5" strokeWidth={2.1} /> Thêm công việc
-            </button>
+            {!readOnly && (
+              <button type="button" className={primaryButton} onClick={() => editor.openCreate()}>
+                <Plus className="h-3.5 w-3.5" strokeWidth={2.1} /> Thêm công việc
+              </button>
+            )}
           </div>
         </div>
 
