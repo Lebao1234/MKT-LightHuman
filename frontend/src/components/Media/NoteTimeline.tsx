@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { isManagerRole } from '../../constants/roles';
 import { Clock, MessageSquare, Pencil, Send, Trash2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useReadOnly } from '../../hooks/useReadOnly';
 import { confirmDialog, notify } from '../../lib/notify';
 import {
   useDeleteTimelineNote,
@@ -71,7 +72,8 @@ export const NoteTimeline: React.FC<{ target: NoteTarget; className?: string }> 
   const [content, setContent] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
 
-  // Quản lý (admin, trưởng nhóm) sửa / xoá được ghi chú của người khác
+  // Quản lý (admin, trưởng nhóm) sửa / xoá được ghi chú của người khác; viewer chỉ đọc
+  const readOnly = useReadOnly();
   const isAdmin = isManagerRole(user?.role);
 
   const submit = async () => {
@@ -117,7 +119,7 @@ export const NoteTimeline: React.FC<{ target: NoteTarget; className?: string }> 
               <NoteItem
                 key={note.id}
                 note={note}
-                canModify={isAdmin || note.writer_id === user?.id}
+                canModify={!readOnly && (isAdmin || note.writer_id === user?.id)}
                 onEdit={() => {
                   setEditingId(note.id);
                   setContent(note.content);
@@ -129,42 +131,44 @@ export const NoteTimeline: React.FC<{ target: NoteTarget; className?: string }> 
         )}
       </div>
 
-      <form
-        className="relative mt-auto shrink-0 border-t border-divider pt-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        {editingId && (
-          <div className="mb-2 flex items-center justify-between text-2xs text-fg-subtle">
-            <span>Đang sửa ghi chú</span>
-            <button type="button" className="hover:text-fg" onClick={() => { setEditingId(null); setContent(''); }}>Huỷ sửa</button>
-          </div>
-        )}
-        <textarea
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              submit();
-            }
+      {!readOnly && (
+        <form
+          className="relative mt-auto shrink-0 border-t border-divider pt-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
           }}
-          placeholder="Nhập ghi chú…"
-          rows={2}
-          className="w-full resize-none rounded-2xl border border-line bg-surface px-4 py-3 pr-12 text-xs leading-relaxed text-fg shadow-2xs transition placeholder:text-fg-faint focus:border-line-strong focus:outline-none dark:border-line dark:bg-panel dark:text-fg dark:placeholder:text-fg-subtle dark:focus:border-gray-500"
-        />
-        <button
-          type="submit"
-          disabled={!content.trim() || saveNote.isPending}
-          aria-label="Gửi ghi chú"
-          className="absolute right-3 top-[26px] rounded-control bg-brand p-2 text-white transition hover:bg-brand-hover disabled:opacity-40"
         >
-          <Send className="h-4 w-4" />
-        </button>
-        <p className="ml-1 mt-1.5 text-2xs text-fg-faint">Enter để gửi · Shift+Enter xuống dòng</p>
-      </form>
+          {editingId && (
+            <div className="mb-2 flex items-center justify-between text-2xs text-fg-subtle">
+              <span>Đang sửa ghi chú</span>
+              <button type="button" className="hover:text-fg" onClick={() => { setEditingId(null); setContent(''); }}>Huỷ sửa</button>
+            </div>
+          )}
+          <textarea
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+            placeholder="Nhập ghi chú…"
+            rows={2}
+            className="w-full resize-none rounded-2xl border border-line bg-surface px-4 py-3 pr-12 text-xs leading-relaxed text-fg shadow-2xs transition placeholder:text-fg-faint focus:border-line-strong focus:outline-none dark:border-line dark:bg-panel dark:text-fg dark:placeholder:text-fg-subtle dark:focus:border-gray-500"
+          />
+          <button
+            type="submit"
+            disabled={!content.trim() || saveNote.isPending}
+            aria-label="Gửi ghi chú"
+            className="absolute right-3 top-[26px] rounded-control bg-brand p-2 text-white transition hover:bg-brand-hover disabled:opacity-40"
+          >
+            <Send className="h-4 w-4" />
+          </button>
+          <p className="ml-1 mt-1.5 text-2xs text-fg-faint">Enter để gửi · Shift+Enter xuống dòng</p>
+        </form>
+      )}
     </section>
   );
 };

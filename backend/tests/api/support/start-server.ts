@@ -31,6 +31,12 @@ Object.assign(process.env, {
   FRONTEND_URL: FRONTEND_ORIGIN,
   PUBLIC_API_URL: BASE_URL,
   COOKIE_SAMESITE: 'lax',
+  // Tắt gửi mail thật (Brevo/Resend) và job nền trong lúc chạy test API
+  BREVO_API_KEY: '',
+  RESEND_API_KEY: '',
+  MAIL_FROM: '',
+  MAIL_REDIRECT_TO: '',
+  DISABLE_JOBS: '1',
 });
 
 const resetSchema = async () => {

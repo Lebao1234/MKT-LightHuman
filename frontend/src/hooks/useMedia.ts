@@ -580,3 +580,54 @@ export const useDeleteSupportRequest = () => {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['supportRequests'] }),
   });
 };
+
+// ─── MÃ QR KẾ HOẠCH CHIẾN DỊCH ──────────────────────────────────────────────
+
+export interface CampaignPlanShare {
+  id: number;
+  campaign_id: number;
+  created_at: string;
+  created_by: string | null;
+  revoked: boolean;
+  qr: string | null;
+}
+
+export const useCampaignPlanShares = (campaignId: number) =>
+  useQuery({
+    queryKey: ['campaignPlanShares', campaignId],
+    queryFn: () =>
+      withErrorMessage(
+        async () => (await api.get<CampaignPlanShare[]>(`/campaigns/${campaignId}/plan-shares`)).data,
+        'Không tải được danh sách mã QR.'
+      ),
+  });
+
+export const useCreateCampaignPlanShare = (campaignId: number) => {
+  const qc = useQueryClient();
+  const key = ['campaignPlanShares', campaignId];
+  return useMutation({
+    mutationFn: () =>
+      withErrorMessage(
+        async () => (await api.post<CampaignPlanShare>(`/campaigns/${campaignId}/plan-shares`)).data,
+        'Không tạo được mã QR.'
+      ),
+    onSuccess: (s) => {
+      qc.setQueryData<CampaignPlanShare[]>(key, (old) => [s, ...(old ?? [])]);
+    },
+  });
+};
+
+export const useRevokeCampaignPlanShare = (campaignId: number) => {
+  const qc = useQueryClient();
+  const key = ['campaignPlanShares', campaignId];
+  return useMutation({
+    mutationFn: (id: number) =>
+      withErrorMessage(
+        async () => (await api.delete<CampaignPlanShare>(`/campaign-plan-shares/${id}`)).data,
+        'Không thu hồi được mã QR.'
+      ),
+    onSuccess: (s) => {
+      qc.setQueryData<CampaignPlanShare[]>(key, (old) => old?.map((x) => (x.id === s.id ? s : x)));
+    },
+  });
+};

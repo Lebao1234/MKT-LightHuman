@@ -194,8 +194,10 @@ const start = async () => {
   // Socket.io
   await initSocket(server);
 
-  // Nhắc trước giờ bắt đầu công việc
-  startTaskReminderJob();
+  // Nhắc trước giờ bắt đầu công việc (tắt khi chạy test API với DISABLE_JOBS=1)
+  if (process.env.DISABLE_JOBS !== '1') {
+    startTaskReminderJob();
+  }
 
   // Routes
   app.use('/api/auth', authLimiter);

@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Luồng gửi email qua Brevo</title>
+<meta name="claude:search" content="Sơ đồ BPMN giải thích luồng gửi email thông báo của hệ thống nội bộ qua Brevo: từ thao tác người dùng và job nền 60 giây, qua bước lọc người nhận và dựng nội dung, tới API Brevo và hộp thư cá nhân. Kèm bảng các loại email, điều kiện lọc, biến môi trường và các điểm cần lưu ý. Giống một tài liệu kỹ thuật dạng swimlane diagram.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#141210,#ece8e2);--mute:light-dark(#5d5750,#a59e95);--panel:light-dark(#ffffff,#221f1c);--line:light-dark(#cfcac2,#3a3531);--acc:light-dark(#c8371e,#ef6a4f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:28px 20px 64px}
+h1{font-size:clamp(30px,4.4vw,48px);line-height:1.05;margin:0 0 14px;font-weight:700;letter-spacing:-.01em}
+h2{font-size:24px;line-height:1.15;margin:44px 0 12px}
+p{max-width:70ch;margin:0 0 12px}
+.lead{font-size:18px;color:var(--ink)}
+.lead b{color:var(--acc)}
+pre,.scroll{overflow-x:auto}
+code{font-size:.92em;overflow-wrap:anywhere;background:var(--panel);padding:1px 5px;border-radius:4px}
+figure{margin:22px 0 0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+figure svg{display:block;width:100%;min-width:980px;height:auto;color:var(--ink);font-family:"Schibsted Grotesk",system-ui,sans-serif}
+figcaption{font-size:14px;color:var(--mute);margin-top:10px;max-width:none}
+svg text{fill:currentColor;font-size:12px}
+svg .sm{font-size:11px;fill:var(--mute)}
+svg .lab{font-size:12px;font-weight:700}
+svg .t{fill:var(--panel);stroke:currentColor;stroke-width:1.4}
+svg .ln{fill:none;stroke:currentColor;stroke-width:1.4}
+svg .msg{fill:none;stroke:var(--acc);stroke-width:1.6;stroke-dasharray:6 5}
+svg .msgt{fill:var(--acc);font-size:11px}
+svg .pool{fill:none;stroke:currentColor;stroke-width:1.2}
+svg .lane{stroke:var(--line);stroke-width:1}
+svg .gw{fill:var(--panel);stroke:currentColor;stroke-width:1.4}
+svg .ev{fill:var(--panel);stroke:currentColor;stroke-width:1.4}
+svg .end{fill:var(--panel);stroke:currentColor;stroke-width:3.2}
+svg .hot{stroke:var(--acc)}
+table{border-collapse:collapse;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:700;background:light-dark(#f3f1ed,#1c1a17)}
+tr:last-child td{border-bottom:0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.card h3{margin:0 0 6px;font-size:17px}
+.card p{margin:0;font-size:15px}
+.warn h3{color:var(--acc)}
+ol.steps{padding-left:22px;max-width:75ch}
+ol.steps li{margin-bottom:8px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<main>
+<h1>Email thông báo đi từ LightHuman tới hộp thư cá nhân như thế nào</h1>
+<p class="lead">Email chỉ là <b>kênh phụ</b> chạy song song với chuông thông báo. Thao tác chính được lưu xong và trả phản hồi trước, mail gửi sau, ở chế độ nền. Gửi lỗi thì chỉ ghi log, <b>không gửi lại</b> và không làm hỏng thao tác chính.</p>
+
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 1200 820" role="img" aria-label="Sơ đồ BPMN: hai nguồn kích hoạt là thao tác API và job nền 60 giây cùng đổ vào hàm emailUsers. Hàm này lọc người nhận, dựng HTML, kiểm tra cấu hình rồi gọi API Brevo; Brevo chuyển mail tới hộp thư cá nhân.">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+<marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0L10 5L0 10z" fill="none" stroke="var(--acc)" stroke-width="1.4"/></marker>
+</defs>
+
+<!-- Pool LightHuman -->
+<rect class="pool" x="10" y="10" width="1180" height="590" rx="4"/>
+<line class="lane" x1="40" y1="10" x2="40" y2="600" style="stroke:currentColor"/>
+<line class="lane" x1="130" y1="10" x2="130" y2="600"/>
+<line class="lane" x1="40" y1="150" x2="1190" y2="150"/>
+<line class="lane" x1="40" y1="390" x2="1190" y2="390"/>
+<text class="lab" transform="translate(29 305) rotate(-90)" text-anchor="middle">Backend LightHuman</text>
+<text class="lab" x="85" y="74" text-anchor="middle">Thao tác</text>
+<text class="sm" x="85" y="90" text-anchor="middle">người dùng (API)</text>
+<text class="lab" x="85" y="262" text-anchor="middle">Job nền</text>
+<text class="sm" x="85" y="278" text-anchor="middle">jobs/taskOverdue</text>
+<text class="lab" x="85" y="488" text-anchor="middle">Mailer</text>
+<text class="sm" x="85" y="504" text-anchor="middle">helpers/mailer.ts</text>
+
+<!-- Lane A: thao tác API -->
+<circle class="ev" cx="170" cy="80" r="16"/>
+<text class="sm" x="170" y="112" text-anchor="middle">Giao việc,</text>
+<text class="sm" x="170" y="125" text-anchor="middle">thêm phối hợp,</text>
+<text class="sm" x="170" y="138" text-anchor="middle">tạo chiến dịch</text>
+<line class="ln" x1="186" y1="80" x2="218" y2="80" marker-end="url(#a)"/>
+<rect class="t" x="220" y="55" width="150" height="50" rx="10"/>
+<text x="295" y="76" text-anchor="middle">Lưu DB,</text>
+<text x="295" y="92" text-anchor="middle">trả phản hồi ngay</text>
+<line class="ln" x1="370" y1="80" x2="418" y2="80" marker-end="url(#a)"/>
+<rect class="t" x="420" y="55" width="190" height="50" rx="10"/>
+<text x="515" y="76" text-anchor="middle">Tạo chuông (socket),</text>
+<text x="515" y="92" text-anchor="middle">chọn người nhận</text>
+<path class="ln" d="M610 80H1085V418" marker-end="url(#a)"/>
+<text class="sm" x="850" y="72" text-anchor="middle">void emailUsers(…): chạy nền, không chờ</text>
+<text x="850" y="98" text-anchor="middle" style="font-weight:700">task_assigned · campaign_new</text>
+
+<!-- Lane B: job nền -->
+<circle class="ev" cx="170" cy="260" r="16"/>
+<circle class="ev" cx="170" cy="260" r="12"/>
+<path class="ln" d="M170 252V260L176 264"/>
+<text class="sm" x="170" y="295" text-anchor="middle">Mỗi 60 giây</text>
+<line class="ln" x1="186" y1="260" x2="218" y2="260" marker-end="url(#a)"/>
+<rect class="t" x="220" y="235" width="130" height="50" rx="10"/>
+<text x="285" y="256" text-anchor="middle">Giành khoá</text>
+<text x="285" y="272" text-anchor="middle">Redis (job lock)</text>
+<line class="ln" x1="350" y1="260" x2="371" y2="260" marker-end="url(#a)"/>
+<path class="gw" d="M395 238L417 260L395 282L373 260Z"/>
+<path class="ln" d="M403 252L387 268M387 252L403 268"/>
+<text class="sm" x="424" y="264">Có khoá?</text>
+<text class="sm" x="395" y="350" text-anchor="middle">không có khoá → bỏ lượt</text>
+<path class="ln" d="M395 238V205H438" marker-end="url(#a)"/>
+<path class="ln" d="M395 282V315H438" marker-end="url(#a)"/>
+
+<rect class="t" x="440" y="182" width="160" height="46" rx="10"/>
+<text x="520" y="201" text-anchor="middle">runOverdueTick:</text>
+<text x="520" y="217" text-anchor="middle">việc vừa quá hạn</text>
+<line class="ln" x1="600" y1="205" x2="616" y2="205" marker-end="url(#a)"/>
+<path class="gw" d="M640 183L662 205L640 227L618 205Z"/>
+<path class="ln" d="M648 197L632 213M632 197L648 213"/>
+<text class="sm" x="640" y="176" text-anchor="middle">Trễ ≤ 24 giờ?</text>
+<path class="ln" d="M640 227V248" marker-end="url(#a)"/>
+<circle class="end" cx="640" cy="260" r="11"/>
+<text class="sm" x="658" y="264">không: chỉ đóng dấu, không gửi</text>
+<line class="ln" x1="662" y1="205" x2="1085" y2="205"/>
+<circle cx="1085" cy="205" r="3.5" fill="currentColor"/>
+<text x="880" y="197" text-anchor="middle" style="font-weight:700">có · task_overdue</text>
+
+<rect class="t" x="440" y="292" width="160" height="46" rx="10"/>
+<text x="520" y="311" text-anchor="middle">runOverdueDigestTick:</text>
+<text x="520" y="327" text-anchor="middle">tóm tắt 8h sáng</text>
+<line class="ln" x1="600" y1="315" x2="616" y2="315" marker-end="url(#a)"/>
+<path class="gw" d="M640 293L662 315L640 337L618 315Z"/>
+<path class="ln" d="M648 307L632 323M632 307L648 323"/>
+<path class="ln" d="M640 337V356" marker-end="url(#a)"/>
+<circle class="end" cx="640" cy="368" r="11"/>
+<text class="sm" x="658" y="372">ngoài 8h–11h hoặc hôm nay đã chạy → dừng</text>
+<line class="ln" x1="662" y1="315" x2="688" y2="315" marker-end="url(#a)"/>
+<rect class="t" x="690" y="290" width="200" height="50" rx="10"/>
+<text x="790" y="311" text-anchor="middle">Quản lý: 1 mail cả team</text>
+<text x="790" y="327" text-anchor="middle">Người khác: mail riêng</text>
+<line class="ln" x1="890" y1="315" x2="1085" y2="315"/>
+<circle cx="1085" cy="315" r="3.5" fill="currentColor"/>
+<text x="988" y="307" text-anchor="middle" style="font-weight:700">overdue_digest</text>
+
+<!-- Lane C: mailer (chạy từ phải sang trái) -->
+<rect class="t" x="1000" y="420" width="170" height="54" rx="10"/>
+<text x="1085" y="443" text-anchor="middle">emailUsers:</text>
+<text x="1085" y="459" text-anchor="middle">lọc người nhận</text>
+<text class="sm" x="1085" y="496" text-anchor="middle">đã duyệt, không phải viewer,</text>
+<text class="sm" x="1085" y="510" text-anchor="middle">chưa tắt loại mail này</text>
+<line class="ln" x1="1000" y1="447" x2="952" y2="447" marker-end="url(#a)"/>
+<rect class="t" x="800" y="422" width="150" height="50" rx="10"/>
+<text x="875" y="443" text-anchor="middle">renderEmail:</text>
+<text x="875" y="459" text-anchor="middle">HTML + bản text</text>
+<line class="ln" x1="800" y1="447" x2="759" y2="447" marker-end="url(#a)"/>
+<path class="gw" d="M735 425L757 447L735 469L713 447Z"/>
+<path class="ln" d="M743 439L727 455M727 439L743 455"/>
+<text class="sm" x="735" y="405" text-anchor="middle">Có API key</text>
+<text class="sm" x="735" y="418" text-anchor="middle">+ MAIL_FROM?</text>
+<path class="ln" d="M735 469V519" marker-end="url(#a)"/>
+<circle class="end" cx="735" cy="531" r="11"/>
+<text class="sm" x="753" y="535">không: chỉ ghi log [mail]</text>
+<line class="ln" x1="713" y1="447" x2="682" y2="447" marker-end="url(#a)"/>
+<rect class="t hot" x="480" y="420" width="200" height="54" rx="10"/>
+<text x="580" y="442" text-anchor="middle">sendMail → POST</text>
+<text class="sm" x="580" y="459" text-anchor="middle">api.brevo.com/v3/smtp/email</text>
+<line class="ln" x1="480" y1="447" x2="434" y2="447" marker-end="url(#a)"/>
+<path class="gw" d="M410 425L432 447L410 469L388 447Z"/>
+<path class="ln" d="M418 439L402 455M402 439L418 455"/>
+<text class="sm" x="410" y="415" text-anchor="middle">Brevo trả 2xx?</text>
+<line class="ln" x1="388" y1="447" x2="324" y2="447" marker-end="url(#a)"/>
+<circle class="end" cx="312" cy="447" r="11"/>
+<text class="sm" x="312" y="477" text-anchor="middle">có: đếm đã gửi</text>
+<path class="ln" d="M410 469V519" marker-end="url(#a)"/>
+<circle class="end" cx="410" cy="531" r="11"/>
+<text class="sm" x="410" y="560" text-anchor="middle">không / quá 10s:</text>
+<text class="sm" x="410" y="574" text-anchor="middle">ghi log, không gửi lại</text>
+
+<!-- Message flow ra ngoài -->
+<circle cx="580" cy="480" r="4" fill="var(--panel)" stroke="var(--acc)" stroke-width="1.4"/>
+<line class="msg" x1="580" y1="484" x2="580" y2="636" marker-end="url(#m)"/>
+<text class="msgt" x="592" y="560">HTTPS, header api-key</text>
+<text class="msgt" x="592" y="574">chờ tối đa 10 giây</text>
+
+<!-- Pool Brevo -->
+<rect class="pool" x="10" y="620" width="1180" height="85" rx="4"/>
+<line class="lane" x1="130" y1="620" x2="130" y2="705"/>
+<text class="lab" x="70" y="667" text-anchor="middle">Brevo</text>
+<rect class="t hot" x="480" y="638" width="200" height="50" rx="10"/>
+<text x="580" y="659" text-anchor="middle">Nhận mail, gửi đi</text>
+<text x="580" y="675" text-anchor="middle">từ địa chỉ MAIL_FROM</text>
+<text class="sm" x="700" y="659">Gói free: 300 mail/ngày</text>
+<text class="sm" x="700" y="674">Sender phải được xác thực trong Brevo</text>
+<circle cx="580" cy="692" r="4" fill="var(--panel)" stroke="var(--acc)" stroke-width="1.4"/>
+<line class="msg" x1="580" y1="696" x2="580" y2="738" marker-end="url(#m)"/>
+
+<!-- Pool hộp thư -->
+<rect class="pool" x="10" y="725" width="1180" height="85" rx="4"/>
+<line class="lane" x1="130" y1="725" x2="130" y2="810"/>
+<text class="lab" x="70" y="764" text-anchor="middle">Hộp thư</text>
+<text class="sm" x="70" y="780" text-anchor="middle">cá nhân</text>
+<rect class="t" x="480" y="743" width="200" height="50" rx="10"/>
+<text x="580" y="764" text-anchor="middle">Mail tới Gmail/Outlook</text>
+<text x="580" y="780" text-anchor="middle">của nhân viên</text>
+<text class="sm" x="700" y="764">Logo tải từ APP_URL/brand/…, nút bấm mở đúng trang</text>
+<text class="sm" x="700" y="779">Chân mail có link tắt loại email này (Cài đặt → Thông báo)</text>
+</svg>
+</div>
+<figcaption>Hai nguồn kích hoạt (hàng trên) cùng đổ vào một hàm gửi chung <code>emailUsers</code>. Làn Mailer đọc từ phải sang trái. Đường nét đứt màu đỏ là bước duy nhất dữ liệu rời khỏi hệ thống. Kéo ngang để xem hết trên màn hình nhỏ.</figcaption>
+</figure>
+
+<h2>Đi từng bước</h2>
+<ol class="steps">
+<li><b>Có sự kiện.</b> Người dùng giao việc, thêm người phối hợp hoặc tạo chiến dịch (controller), hoặc job nền phát hiện việc quá hạn và tới giờ gửi tóm tắt sáng.</li>
+<li><b>Thao tác chính xong trước.</b> Dữ liệu đã lưu và API đã trả phản hồi. Chuông thông báo được tạo trong DB và đẩy qua socket, độc lập với mail.</li>
+<li><b><code>emailUsers(ids, kind, build)</code></b> bỏ id trùng rồi lọc người nhận: tài khoản đã duyệt, không phải vai trò <code>viewer</code> (Ban lãnh đạo), và không có <code>kind</code> trong <code>users.email_opt_out</code>.</li>
+<li><b><code>renderEmail</code></b> dựng từng mail riêng cho mỗi người: lời chào theo tên, khung chi tiết, nút bấm dẫn về <code>APP_URL</code>. Mỗi mail có cả bản HTML (bảng + style inline) lẫn bản text thuần.</li>
+<li><b><code>sendMail</code></b> kiểm tra cấu hình: thiếu <code>BREVO_API_KEY</code> (hoặc <code>RESEND_API_KEY</code>) hay <code>MAIL_FROM</code> thì chỉ ghi log, không gửi. Có <code>MAIL_REDIRECT_TO</code> thì mọi mail bị đổi về hộp thư đó, tiêu đề thêm <code>[→ người nhận gốc]</code>.</li>
+<li><b>Gọi API Brevo</b> bằng HTTPS (<code>POST /v3/smtp/email</code>, không dùng SMTP vì Render chặn cổng SMTP), chờ tối đa 10 giây. Brevo trả 2xx nghĩa là đã nhận; mail tới hộp thư cá nhân lúc nào là việc của Brevo.</li>
+</ol>
+
+<h2>Bốn loại email</h2>
+<table class="stack">
+<thead><tr><th>Loại</th><th>Khi nào gửi</th><th>Ai nhận</th><th>Nút trong mail</th></tr></thead>
+<tbody>
+<tr><td><code>task_assigned</code>, giao việc</td><td>Tạo công việc có người được giao, hoặc đổi người được giao</td><td>Người được giao, trừ khi đó chính là người thao tác</td><td>Mở công việc</td></tr>
+<tr><td><code>task_assigned</code>, phối hợp</td><td>Tạo việc có người phối hợp, hoặc thêm người phối hợp mới</td><td>Những người vừa được thêm, trừ người thao tác</td><td>Mở công việc</td></tr>
+<tr><td><code>campaign_new</code></td><td>Tạo chiến dịch</td><td>Mọi tài khoản đã duyệt có quyền <code>media.view</code> hoặc <code>media.manage</code>, trừ người tạo</td><td>Xem chiến dịch</td></tr>
+<tr><td><code>task_overdue</code></td><td>Job 60 giây thấy việc vừa trễ hạn. Mỗi việc chỉ báo một lần (cột <code>overdue_notified_at</code>)</td><td>Người làm và người giao (nếu là người khác)</td><td>Mở công việc</td></tr>
+<tr><td><code>overdue_digest</code></td><td>8h sáng giờ VN (cửa sổ 8h–11h), một lần mỗi ngày nhờ bảng <code>job_runs</code></td><td>Admin, leader: một mail tổng hợp cả team. Người khác: mail liệt kê việc của mình (tối đa 40 dòng)</td><td>Xem công việc</td></tr>
+</tbody>
+</table>
+<p style="margin-top:10px;color:var(--mute);font-size:14px">Người dùng tắt từng loại trong Cài đặt → Thông báo. Tắt <code>task_assigned</code> là tắt cả mail giao việc lẫn mail phối hợp. Chuông thông báo vẫn hiện bình thường.</p>
+
+<h2>Cấu hình cần có (<code>backend/.env</code> / Render)</h2>
+<table class="stack">
+<thead><tr><th>Biến</th><th>Vai trò</th><th>Thiếu thì sao</th></tr></thead>
+<tbody>
+<tr><td><code>BREVO_API_KEY</code></td><td>Khoá API Brevo (SMTP &amp; API → API Keys). Ưu tiên hơn <code>RESEND_API_KEY</code></td><td>Không gửi, chỉ log. Trang Cài đặt báo email chưa bật</td></tr>
+<tr><td><code>MAIL_FROM</code></td><td>Người gửi, dạng <code>LightHuman &lt;noreply@…&gt;</code>. Phải là sender đã xác thực trong Brevo</td><td>Không gửi. Sai sender thì Brevo từ chối (4xx), log ghi lỗi</td></tr>
+<tr><td><code>APP_URL</code></td><td>Gốc của link và logo trong mail</td><td>Lấy origin https đầu tiên trong <code>FRONTEND_URL</code></td></tr>
+<tr><td><code>MAIL_LOGO_URL</code></td><td>Ghi đè đường dẫn logo (PNG công khai, vì Gmail không hiện SVG)</td><td>Dùng <code>APP_URL/brand/lh-logo-full.png</code></td></tr>
+<tr><td><code>MAIL_REDIRECT_TO</code></td><td>Chỉ dùng ở máy dev: dồn mọi mail về một hộp thư</td><td>Không đặt trên production, nếu không cả team mất mail</td></tr>
+</tbody>
+</table>
+
+<h2>Những điểm dễ bị bất ngờ</h2>
+<div class="cols">
+<div class="card warn"><h3>Lỗi là mất, không gửi lại</h3><p>Không có hàng đợi hay retry. Brevo lỗi, hết quota hay quá 10 giây thì mail đó chỉ còn trong log <code>[mail]</code>.</p></div>
+<div class="card warn"><h3>Mail quá hạn đóng dấu trước khi gửi</h3><p><code>overdue_notified_at</code> được ghi trước khi gọi Brevo, nên một lần gửi lỗi sẽ không được thử lại. Việc đó chỉ xuất hiện lại trong mail tóm tắt sáng hôm sau.</p></div>
+<div class="card warn"><h3>Quota 300 mail/ngày</h3><p>Ở gói free, một chiến dịch mới gửi cho cả team cộng với mail tóm tắt sáng có thể ăn quota nhanh khi team đông.</p></div>
+<div class="card"><h3>Gửi lần lượt từng người</h3><p>Mỗi người nhận là một lần gọi API, nối tiếp nhau. Vì chạy nền nên người thao tác không phải chờ.</p></div>
+<div class="card"><h3>Việc trễ hơn 24 giờ không gửi ngay</h3><p>Ví dụ khi server tắt lâu: việc chỉ được đóng dấu, không gửi mail ngay, và sẽ có trong mail tóm tắt 8h.</p></div>
+<div class="card"><h3>Server bật sau 11h thì bỏ tóm tắt hôm đó</h3><p>Job chỉ gửi trong cửa sổ 8h–11h giờ VN. Khoá Redis và bảng <code>job_runs</code> giúp nhiều instance không gửi trùng.</p></div>
+</div>
+</main>
+</body>
+</html>

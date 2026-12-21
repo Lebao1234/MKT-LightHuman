@@ -13,7 +13,7 @@ import {
   assertCanEditPost,
   assertRefsExist,
   canEditPostRecord,
-  isManager,
+  isMediaManager,
   isManagerOrOwner,
 } from '../helpers/permissions';
 import { USER_MINIMAL_SELECT, USER_SUMMARY_SELECT } from '../helpers/userSelect';
@@ -208,16 +208,24 @@ const assertChannelsExist = async (channelIds: number[]) => {
 };
 
 const assertStatusTransitionAllowed = (
-  user: { role: string; permissions?: string[] },
+  user: AuthRequest['user'] & {},
   nextStatus: string | undefined,
   currentStatus?: string
 ) => {
   if (!nextStatus) return;
-  const canApprove = isManager(user) || Boolean(user.permissions?.includes('media.manage'));
-  if (nextStatus === 'APPROVED' && !canApprove) {
+  const canApprove = isMediaManager(user);
+  if (canApprove) return;
+
+  if (nextStatus === 'APPROVED') {
     throw new HttpError(403, 'Chỉ quản lý (admin, trưởng nhóm) hoặc người có quyền Quản lý Truyền thông mới được duyệt bài.');
   }
-  if (nextStatus === 'PUBLISHED' && !canApprove) {
+  if (nextStatus === 'SCHEDULED') {
+    const allowedFrom = currentStatus === 'APPROVED' || currentStatus === 'SCHEDULED';
+    if (!allowedFrom) {
+      throw new HttpError(403, 'Bài đăng cần được duyệt (APPROVED) trước khi lên lịch.');
+    }
+  }
+  if (nextStatus === 'PUBLISHED') {
     const allowedFrom = currentStatus === 'APPROVED' || currentStatus === 'SCHEDULED' || currentStatus === 'PUBLISHED';
     if (!allowedFrom) {
       throw new HttpError(403, 'Bài đăng cần được duyệt (APPROVED) trước khi đăng.');
@@ -283,7 +291,13 @@ export const update = async (req: AuthRequest, res: Response) => {
 
   const current = await prisma.post.findUnique({
     where:  { id },
-    select: { status: true, published_at: true, channels: { select: { channel_id: true } } },
+    select: {
+      status: true,
+      title: true,
+      content: true,
+      published_at: true,
+      channels: { select: { channel_id: true } },
+    },
   });
   if (!current) throw notFound('Không tìm thấy bài đăng.');
 
@@ -299,10 +313,26 @@ export const update = async (req: AuthRequest, res: Response) => {
     nextChannelIds = data.channel_id ? [data.channel_id] : [];
   }
 
+  // Q1: Người không có quyền duyệt sửa tiêu đề/nội dung/kênh của bài APPROVED/SCHEDULED → tự đưa về REVIEW
+  let nextStatus = data.status;
+  if (!isMediaManager(user) && (current.status === 'APPROVED' || current.status === 'SCHEDULED')) {
+    const titleChanged = data.title !== undefined && data.title !== current.title;
+    const contentChanged = data.content !== undefined && data.content !== current.content;
+    const existingSet = new Set(current.channels.map((c) => c.channel_id));
+    const channelsChanged =
+      nextChannelIds !== undefined &&
+      (nextChannelIds.length !== existingSet.size || nextChannelIds.some((cid) => !existingSet.has(cid)));
+    const isEarlierStage =
+      nextStatus === 'IDEA' || nextStatus === 'SCRIPTING' || nextStatus === 'PRODUCING' || nextStatus === 'REVIEW' || nextStatus === 'CANCELLED';
+    if ((titleChanged || contentChanged || channelsChanged) && !isEarlierStage) {
+      nextStatus = 'REVIEW';
+    }
+  }
+
   const payload: Prisma.PostUncheckedUpdateInput = {
     title:         data.title,
     type:          data.type,
-    status:        data.status,
+    status:        nextStatus,
     content:       data.content,
     url:           data.url,
     thumbnail_url: data.thumbnail_url,

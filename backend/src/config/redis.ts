@@ -152,6 +152,15 @@ export const acquireJobLock = async (key: string, ttlMs: number): Promise<boolea
   }
 };
 
+export const releaseJobLock = async (key: string): Promise<void> => {
+  if (!pubClient?.isOpen) return;
+  try {
+    await pubClient.del(key);
+  } catch (err) {
+    console.error('Redis: không giải phóng được khoá công việc.', err);
+  }
+};
+
 export const disconnectRedis = async (): Promise<void> => {
   await Promise.allSettled([
     pubClient?.isOpen ? pubClient.quit() : Promise.resolve(),
