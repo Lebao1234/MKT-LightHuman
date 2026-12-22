@@ -13,6 +13,7 @@ import {
   type Post,
   type PostStatus,
 } from '../../types/media';
+import { formatDayMonth } from '../../utils/datetime';
 
 /* ==========================================================================
    KANBAN THEO TRẠNG THÁI
@@ -23,7 +24,7 @@ import {
    ========================================================================== */
 
 const formatShortDate = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) : null;
+  iso ? formatDayMonth(iso) : null;
 
 const KanbanCard: React.FC<{ post: Post; onDragStart: (id: number) => void }> = ({ post, onDragStart }) => {
   const date = post.published_at ?? post.scheduled_at;

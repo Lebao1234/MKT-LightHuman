@@ -14,7 +14,7 @@ import { iconButton, primaryButton, toolbarButton } from '../../constants/ui';
 import { confirmDialog, notify } from '../../lib/notify';
 import { useDeletePost, useDeletePostMetric, usePost, usePostMetrics } from '../../hooks/useMedia';
 import { useTasks } from '../../hooks/useTasks';
-import { formatDateTime } from '../../utils/datetime';
+import { formatDateTime, formatDayMonth } from '../../utils/datetime';
 import { PLATFORM_LABEL, POST_STATUS_COLOR, POST_STATUS_LABEL, POST_TYPE_LABEL } from '../../types/media';
 import { TASK_STATUS_LABEL } from '../../types/task';
 
@@ -63,7 +63,7 @@ const PostDetailPage: React.FC = () => {
   const latest = post.latest_metric;
   const points = metrics.map((m) => ({
     key: String(m.id),
-    label: new Date(m.captured_at).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }),
+    label: formatDayMonth(m.captured_at),
     title: formatDateTime(m.captured_at),
     value: m.views ?? 0,
     detail: `${formatNumber(m.views)} lượt xem · ${formatNumber(engagementOf(m))} tương tác`,

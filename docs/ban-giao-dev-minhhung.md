@@ -56,11 +56,13 @@ Không có biến mới nào cho Vercel.
 
 ## 6. Còn tồn / lưu ý cho lần sau
 
-- `npm audit` còn **9 lỗ hổng mức high** có từ trước (đáng chú ý: `engine.io` của Socket.IO). CI chỉ chặn critical nên chưa chặn — nên xử lý riêng một lần.
-- Cài đặt → Thông báo còn công tắc **"Khi được nhắc tên (@)"** dù @mention đã gỡ — nên bỏ.
-- Ghi chú dự án (timeline) hiện giờ dạng `21:30 22-12` vì `toLocaleDateString('vi-VN')` của Chrome ra dấu gạch — nên tự ghép `dd/mm` như `PostCalendar.tsx`.
+- ~~9 lỗ hổng mức high~~ — **đã xử lý** (commit "chore: vá lỗ hổng…"): nâng Socket.IO (engine.io 6.6.13, ws 8.23), react-router 7.18.8; gỡ `exceljs` / `file-saver` (không còn code nào dùng từ commit `c651d9e`). `npm audit --omit=dev --audit-level=high` = 0. Còn vài lỗi **moderate** trong `swagger-jsdoc` (vá cần nâng major, để sau).
+- ~~Công tắc "Khi được nhắc tên" / "Nhắc lịch hẹn"~~ — **đã bỏ**: chúng chỉ là trạng thái trong bộ nhớ, không có tác dụng. Điều khiển thật: email (lưu trên server) + thông báo đẩy theo thiết bị.
+- ~~Ngày dạng `22-12`~~ — **đã sửa** bằng `formatDayMonth` (`utils/datetime.ts`) ở ghi chú, kanban bài / chiến dịch, biểu đồ chi tiết bài. Đừng dùng `toLocaleDateString('vi-VN', { day, month })` nữa.
+- Chunk `vendor` của frontend ~760KB (tải ở mọi trang) — có thể tách thêm theo route nếu cần nhanh hơn.
+- ⚠️ Đừng chạy `npm audit fix --omit=dev`: nó gỡ luôn devDependencies (TypeScript, Prisma CLI…) khỏi `node_modules`. Dùng `npm audit fix` rồi `npm install`.
 - Việc lặp **Hằng tháng** ngày 31: lần sau về cuối tháng (31/1 → 28/2) rồi giữ ngày 28 cho các lần tiếp (không "nhớ" ngày 31 gốc).
-- `components/Reports/TodayPanel.tsx` hiện không trang nào dùng (trang "Hôm nay của tôi" đã bỏ theo yêu cầu).
+- ~~`TodayPanel.tsx` không dùng~~ — **đã xoá**.
 - iPhone chỉ nhận thông báo đẩy khi đã **cài app ra màn hình chính** (iOS 16.4+) — giới hạn của Apple.
 
 ## 7. Dành cho AI: khi Bảo nhờ "đưa / push / gộp dev/minhhung lên main"

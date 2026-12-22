@@ -12,6 +12,7 @@ import {
   type Campaign,
   type CampaignStatus,
 } from '../../types/media';
+import { formatDayMonth } from '../../utils/datetime';
 
 /* ==========================================================================
    KANBAN CHIẾN DỊCH THEO TRẠNG THÁI
@@ -24,7 +25,7 @@ import {
 const OPEN: CampaignStatus[] = ['PLANNED', 'PENDING_REVIEW', 'ACTIVE', 'PAUSED'];
 
 const shortDate = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) : null;
+  iso ? formatDayMonth(iso) : null;
 
 /** Đã qua ngày kết thúc mà vẫn chưa xong / chưa huỷ */
 const isOverdue = (c: Campaign) => {

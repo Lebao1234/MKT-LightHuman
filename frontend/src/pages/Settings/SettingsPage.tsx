@@ -12,7 +12,6 @@ import {
   type ProfileFormValues,
 } from '../../hooks/useProfile';
 import {
-  useNotificationPreferences,
   AccountSidebar,
   AppearanceTab,
   NotificationsTab,
@@ -59,7 +58,6 @@ export const SettingsPage: React.FC = () => {
   const { theme, setTheme } = useTheme();
   const { updateProfile, changePassword, uploadAvatar, removeAvatar } = useProfile();
   const { data: assignedCount } = useAssignedPostCount();
-  const { preferences, setPreference } = useNotificationPreferences();
   const { feedback, showSuccess, showErrorFrom, clear } = useFeedback();
 
   const location = useLocation();
@@ -184,7 +182,7 @@ export const SettingsPage: React.FC = () => {
             {activeTab === 'notifications' && (
               <>
                 <PushNotificationCard />
-                <NotificationsTab preferences={preferences} onChange={setPreference} />
+                <NotificationsTab />
               </>
             )}
           </div>
@@ -193,8 +191,6 @@ export const SettingsPage: React.FC = () => {
             role={user?.role}
             approved={user?.approved}
             assignedCount={assignedCount ?? null}
-            preferences={preferences}
-            onPreferenceChange={setPreference}
           />
         </div>
         )}

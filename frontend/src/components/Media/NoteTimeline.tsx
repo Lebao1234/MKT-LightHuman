@@ -11,6 +11,7 @@ import {
   type NoteTarget,
 } from '../../hooks/useMedia';
 import type { TimelineNote } from '../../types/media';
+import { formatTime, formatDayMonth } from '../../utils/datetime';
 
 /* ==========================================================================
    GHI CHÚ DỰ ÁN (bài đăng / chiến dịch)
@@ -43,7 +44,7 @@ const NoteItem: React.FC<{
         <div className="flex items-center gap-1">
           <span className="flex items-center gap-1 text-2xs text-fg-faint">
             <Clock className="h-3 w-3" />
-            {new Date(note.created_at).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}
+            {formatTime(note.created_at)} {formatDayMonth(note.created_at)}
             {note.updated_at !== note.created_at && ' · đã sửa'}
           </span>
           {canModify && (

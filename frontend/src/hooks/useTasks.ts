@@ -108,7 +108,7 @@ export const taskSummaryQuery = queryOptions({
   queryKey: ['taskSummary'],
   queryFn: async () => (await api.get('/tasks/summary')).data as TaskSummary,
   // Để bản tải sẵn lúc khởi động (xem prefetchHomeSummary) không bị gọi lại
-  // ngay khi TodayPanel gắn vào.
+  // ngay khi TaskDock (thanh việc nổi) gắn vào.
   staleTime: 60 * 1000,
 });
 

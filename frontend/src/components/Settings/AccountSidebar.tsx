@@ -1,19 +1,11 @@
 ﻿import React from 'react';
 import { roleLabel } from '../../constants/roles';
 import { Monitor } from 'lucide-react';
-import { Toggle } from '../common/Toggle';
-import {
-  NOTIFICATION_PREFERENCES,
-  type NotificationPreferenceKey,
-  type NotificationPreferences,
-} from '../../lib/notificationPreferences';
 
 interface AccountSidebarProps {
   role?: string;
   approved?: boolean;
   assignedCount: number | null;
-  preferences: NotificationPreferences;
-  onPreferenceChange: (key: NotificationPreferenceKey, value: boolean) => void;
 }
 
 const CARD_CLASS =
@@ -58,8 +50,6 @@ export const AccountSidebar: React.FC<AccountSidebarProps> = ({
   role,
   approved,
   assignedCount,
-  preferences,
-  onPreferenceChange,
 }) => (
   <div className="flex flex-col gap-3">
     {/* Quyền hạn */}
@@ -128,25 +118,6 @@ export const AccountSidebar: React.FC<AccountSidebarProps> = ({
           Hệ thống chưa theo dõi các phiên đăng nhập khác và chưa hỗ trợ đăng xuất từ xa. Nếu nghi
           ngờ tài khoản bị lộ, hãy đổi mật khẩu và báo quản trị viên.
         </div>
-      </div>
-    </div>
-
-    {/* Thông báo nhanh — cùng nguồn dữ liệu với tab Thông báo */}
-    <div className={CARD_CLASS}>
-      <div className={CARD_HEADER_CLASS}>
-        <div className={CARD_TITLE_CLASS}>Thông báo</div>
-      </div>
-      <div className="flex flex-col gap-3 p-4">
-        {NOTIFICATION_PREFERENCES.map((pref) => (
-          <Toggle
-            key={pref.key}
-            checked={preferences[pref.key]}
-            onChange={(value) => onPreferenceChange(pref.key, value)}
-            label={pref.shortLabel}
-            description={pref.shortDescription}
-            variant="plain"
-          />
-        ))}
       </div>
     </div>
   </div>

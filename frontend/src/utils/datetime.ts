@@ -49,6 +49,14 @@ export const formatTime = (value: string | Date | null | undefined): string => {
     : d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 };
 
+// "dd/mm" tự ghép: toLocaleDateString('vi-VN', { day, month }) trên Chrome ra "22-12"
+const pad2 = (n: number) => String(n).padStart(2, '0');
+export const formatDayMonth = (value: string | Date | null | undefined): string => {
+  if (!value) return '';
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(d.getTime()) ? '' : `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`;
+};
+
 export const formatDateTime = (value: string | Date | null | undefined): string => {
   if (!value) return '—';
   const d = value instanceof Date ? value : new Date(value);

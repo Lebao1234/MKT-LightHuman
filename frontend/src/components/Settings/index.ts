@@ -1,4 +1,3 @@
-export * from '../../lib/notificationPreferences';
 export * from './AccountSidebar';
 export * from './AppearanceTab';
 export * from './NotificationsTab';
