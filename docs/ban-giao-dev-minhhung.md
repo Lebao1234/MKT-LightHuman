@@ -62,3 +62,40 @@ Không có biến mới nào cho Vercel.
 - Việc lặp **Hằng tháng** ngày 31: lần sau về cuối tháng (31/1 → 28/2) rồi giữ ngày 28 cho các lần tiếp (không "nhớ" ngày 31 gốc).
 - `components/Reports/TodayPanel.tsx` hiện không trang nào dùng (trang "Hôm nay của tôi" đã bỏ theo yêu cầu).
 - iPhone chỉ nhận thông báo đẩy khi đã **cài app ra màn hình chính** (iOS 16.4+) — giới hạn của Apple.
+
+## 7. Dành cho AI: khi Bảo nhờ "đưa / push / gộp dev/minhhung lên main"
+
+Bảo nhờ là đã đồng ý gộp và push lên `main` — tự làm hết các bước dưới, **chỉ dừng lại hỏi** khi gặp ô ⛔. Nói chuyện với Bảo bằng tiếng Việt, ngắn gọn.
+
+**Bước 1 — Chuẩn bị (chỉ đọc)**
+- `git status` phải sạch. Có thay đổi chưa commit → ⛔ hỏi Bảo commit hay cất (`git stash`) trước, không tự xoá.
+- `git fetch origin` rồi xem `git log --oneline origin/main..origin/dev/minhhung` (phải thấy các commit ở mục 1) và `git log --oneline origin/dev/minhhung..origin/main` (commit Bảo đã thêm vào `main` sau ngày bàn giao — ghi lại để báo).
+
+**Bước 2 — Gộp**
+- `git switch main && git pull --ff-only origin main`
+- `git merge --no-ff origin/dev/minhhung -m "Merge dev/minhhung: lịch nội dung, duyệt bài, trang chủ mới, việc lặp lại, báo cáo tháng, PWA, thông báo đẩy"`
+- Có xung đột: giữ thay đổi của **cả hai** bên; tuyệt đối giữ nguyên hai dòng `router.use(authenticateToken, approvedUser);` và `router.use(readOnlyViewer, auditContext);` trong `backend/src/routes/api.ts` (CI kiểm nguyên văn). Không chắc nên giữ bên nào → ⛔ dừng, `git merge --abort`, báo Bảo file + đoạn xung đột.
+
+**Bước 3 — Kiểm tra trước khi push** (đều phải qua; hỏng thì sửa đúng nguyên nhân, không tắt kiểm tra)
+- `npm install` (gốc repo) → `cd backend && npx prisma generate && npx tsc --noEmit`
+- `cd frontend && npm run lint && npm run build`
+- `npm audit --omit=dev --audit-level=critical` (gốc repo — giống chốt CI)
+- `cd backend && npx prisma migrate status` (chỉ đọc): phải "up to date" vì migration đã chạy trên Supabase. Báo còn migration chưa áp → ⛔ hỏi Bảo trước khi làm gì.
+- Có Docker thì chạy thêm test API (mục Test API trong `CLAUDE.md`). Không có Docker thì ghi rõ "chưa chạy test API" khi báo cáo.
+- ⛔ KHÔNG chạy `npm run build` trong `backend` với `.env` thật (nó chạy `prisma migrate deploy` lên Supabase).
+
+**Bước 4 — Push và theo dõi**
+- `git push origin main`
+- CI: `gh run list --branch main --limit 3` / `gh run watch` — chờ "LightHuman CI" xanh. Đỏ → đọc log, sửa, commit lên `main`, push lại.
+- Render tự deploy (~5 phút): gọi `https://mkt-lighthuman.onrender.com/healthz` đến khi ra `{"status":"ok","db":"ok"}`.
+- Vercel tự deploy frontend: mở `https://mkt-lighthuman.vercel.app/manifest.webmanifest` phải ra JSON (chứng tỏ bản mới đã lên).
+
+**Bước 5 — Báo cho Bảo** (mẫu)
+
+> Đã đưa dev/minhhung lên main (commit `<sha>`).
+> - CI: ✅ / ❌ (…) · Render `/healthz`: ✅ · Vercel: ✅
+> - Kiểm tra trước push: backend tsc ✅, frontend lint + build ✅, audit critical ✅, migrate status: up to date, test API: ✅ N/N | chưa chạy (không có Docker)
+> - Có xung đột không: không / có ở … (đã giữ cả hai bên)
+> - Việc Bảo cần làm: (1) thêm 3 biến `VAPID_*` trên Render nếu chưa có (mục 3); (2) thử nhanh 8 bước ở mục 4.
+
+Sau khi gộp xong, **không xoá** nhánh `dev/minhhung` (Minh Hùng còn làm tiếp trên đó).

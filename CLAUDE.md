@@ -8,6 +8,8 @@ LightHuman: hệ thống nội bộ cho đội Truyền thông (Media) — quả
 
 Quy trình code (Spec-Driven) và toàn bộ rào chắn bảo mật/phân quyền/rate-limit gom ở agent `.claude/agents/lighthuman-coder.md`; `.claude/rules/` là bản tóm tắt luôn bật, `.claude/skills/` là kỹ thuật chuyên sâu.
 
+**Được nhờ đưa / gộp nhánh `dev/minhhung` lên `main`**: làm theo mục 7 của `docs/ban-giao-dev-minhhung.md` (tự làm đủ các bước, chỉ dừng hỏi ở các điểm ⛔, xong thì báo lại theo mẫu).
+
 Lưu ý: `README.md` đã lỗi thời (còn mô tả module CRM/Customer cũ đã bị gỡ ở commit `960cfd2` — bảng khách hàng hiện tại là thiết kế mới, xem `schema.prisma` — và tham chiếu `DATABASE_SETUP.md` không tồn tại). Hãy tin code hơn README.
 
 ## Lệnh thường dùng
