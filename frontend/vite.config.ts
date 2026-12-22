@@ -14,8 +14,8 @@ const themeBoot = (): Plugin => ({
 export default defineConfig({
   plugins: [react(), themeBoot()],
   build: {
-    // Chunk lớn nhất là exceljs (~930KB): bản dựng sẵn một tệp nên không tách nhỏ được,
-    // và chỉ tải động khi bấm xuất Excel — không nằm trên đường tải trang.
+    // Chunk "vendor" chung hiện ~760KB (thư viện giao diện dùng ở mọi trang). Giảm
+    // được bằng cách tách thêm theo route — việc tối ưu riêng, chưa làm.
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
@@ -38,7 +38,7 @@ export default defineConfig({
 
           // Các gói nặng chỉ dùng ở một vài màn hình: để rollup tự tách theo
           // điểm import động, đừng ép vào chunk chung.
-          if (['exceljs', 'file-saver', 'socket.io-client', 'engine.io-client'].includes(pkg)) return;
+          if (['socket.io-client', 'engine.io-client'].includes(pkg)) return;
 
           return 'vendor';
         }
