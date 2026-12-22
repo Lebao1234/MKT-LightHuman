@@ -13,6 +13,7 @@ import {
 } from '../../types/task';
 import { TargetOptions } from '../../components/common/TargetOptions';
 import { Field, Modal, SelectInput, inputClass, textareaClass } from '../../components/Media/MediaUi';
+import { DateTimePicker } from '../../components/ui/date-picker';
 import { encodeTarget, decodeTarget } from '../../lib/target';
 import { cn } from '../../lib/cn';
 import { useUsers } from '../../hooks/useUsers';
@@ -368,11 +369,11 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
         {/* 4 · Hạn */}
         <Section title="Hạn" hint="Hạn chót hiện ở cột “Hạn / lịch” và tính “Trễ N ngày” trong danh sách.">
           <Field label="Hạn chót">
-            <input
-              type="datetime-local"
-              className={cn(inputClass, 'cursor-pointer')}
+            <DateTimePicker
               value={form.due_at}
-              onChange={(e) => set('due_at', e.target.value)}
+              onChange={(v) => set('due_at', v)}
+              defaultTime="23:59"
+              placeholder="Chọn hạn chót"
             />
           </Field>
           <div className="flex flex-wrap items-center gap-1.5" aria-label="Chọn nhanh hạn chót">
@@ -388,10 +389,10 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
             <div className="flex flex-col gap-3 rounded-control border border-line bg-surface-alt/50 p-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="Bắt đầu">
-                  <input type="datetime-local" className={cn(inputClass, 'cursor-pointer')} value={form.start_at} onChange={(e) => handleStartAtChange(e.target.value)} />
+                  <DateTimePicker value={form.start_at} onChange={handleStartAtChange} placeholder="Chọn giờ bắt đầu" />
                 </Field>
                 <Field label="Kết thúc">
-                  <input type="datetime-local" className={cn(inputClass, 'cursor-pointer')} value={form.end_at} onChange={(e) => set('end_at', e.target.value)} />
+                  <DateTimePicker value={form.end_at} onChange={(v) => set('end_at', v)} placeholder="Chọn giờ kết thúc" />
                 </Field>
               </div>
 

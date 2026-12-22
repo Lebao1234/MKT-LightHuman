@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Plus, UserPlus, X } from 'lucide-react';
-import { Panel } from '../reports/Panel';
+import { Panel } from '../Reports/Panel';
 import { Avatar, Field, inputClass, SelectInput } from './MediaUi';
+import { DateTimePicker } from '../ui/date-picker';
 import { primaryButton, toolbarButton } from '../../constants/ui';
 import {notify}  from '../../lib/notify';
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from '../../utils/datetime';
@@ -157,7 +158,7 @@ export const MetricEntryForm: React.FC<{ postId: number; onDone?: () => void; co
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
       <Field label="Thời điểm ghi nhận">
-        <input type="datetime-local" className={inputClass} value={capturedAt} onChange={(e) => setCapturedAt(e.target.value)} />
+        <DateTimePicker value={capturedAt} onChange={(v) => v && setCapturedAt(v)} clearable={false} />
       </Field>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {fields.map((f) => (

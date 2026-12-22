@@ -3,7 +3,7 @@ import { useReadOnly } from '../../hooks/useReadOnly';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ExternalLink, FileText, Mail, Paperclip, Pencil, Phone, Plus, Search, Star, Trash2, Upload } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
-import { Panel } from '../../components/reports/Panel';
+import { Panel } from '../../components/Reports/Panel';
 import { EmptyState } from '../../components/Media/MediaUi';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { Pagination } from '../../components/ui/pagination';

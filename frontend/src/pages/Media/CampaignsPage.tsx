@@ -5,7 +5,7 @@ import { isManagerRole } from '../../constants/roles';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Columns3, List, Pencil, Plus, QrCode, Search, Trash2 } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
-import { Panel } from '../../components/reports/Panel';
+import { Panel } from '../../components/Reports/Panel';
 import { CampaignFormModal } from '../../components/Media/CampaignFormModal';
 import { NoteTimeline } from '../../components/Media/NoteTimeline';
 import { PostFormModal } from '../../components/Media/PostFormModal';

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Field, inputClass, Modal, SelectInput } from './MediaUi';
+import { DatePicker } from '../ui/date-picker';
 import { primaryButton, toolbarButton } from '../../constants/ui';
 import { notify } from '../../lib/notify';
 import { useChannelMetrics, useChannels, useSaveChannelMetric } from '../../hooks/useMedia';
@@ -81,7 +82,7 @@ export const ManualMetricModal: React.FC<{ initialChannelId?: number | null; onC
             </SelectInput>
           </Field>
           <Field label="Ngày">
-            <input type="date" className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />
+            <DatePicker value={date} onChange={(v) => v && setDate(v)} clearable={false} />
           </Field>
         </div>
         <p className="-mt-1 text-xs text-fg-subtle">

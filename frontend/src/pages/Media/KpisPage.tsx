@@ -5,8 +5,9 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Calendar, ChevronLeft, ChevronRight, Copy, Download, Pencil, Plus, QrCode, Trash2, Users, X } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { AppLayout } from '../../components/Layout/AppLayout';
-import { Panel } from '../../components/reports/Panel';
+import { Panel } from '../../components/Reports/Panel';
 import { Field, formatNumber, inputClass, Modal, SelectInput, textareaClass } from '../../components/Media/MediaUi';
+import { DatePicker } from '../../components/ui/date-picker';
 import { pageTitle, primaryButton, toolbarButton } from '../../constants/ui';
 import { useAuth } from '../../context/AuthContext';
 import { isManagerRole, ROLE_LABEL } from '../../constants/roles';
@@ -746,11 +747,13 @@ const KpisPage: React.FC = () => {
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
-                <input
-                  type="date"
-                  className={inputClass}
+                <DatePicker
                   value={weekStart}
-                  onChange={(e) => e.target.value && setWeekStart(normalizeToMonday(e.target.value))}
+                  onChange={(v) => v && setWeekStart(normalizeToMonday(v))}
+                  clearable={false}
+                  size="sm"
+                  className="w-36"
+                  aria-label="Chọn tuần"
                 />
                 <button
                   type="button"

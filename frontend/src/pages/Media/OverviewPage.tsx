@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CalendarRange, ExternalLink, Megaphone, RefreshCw, Trophy } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
-import { ChartCard } from '../../components/reports/ChartCard';
+import { ChartCard } from '../../components/Reports/ChartCard';
 import { EngagementAreaChart } from '../../components/Media/EngagementAreaChart';
 import { CampaignProgressPanel, PipelineCard } from '../../components/Media/OverviewExtras';
 import { ChangeBadge, ChannelOptions, formatCompactNumber } from '../../components/Media/MediaUi';

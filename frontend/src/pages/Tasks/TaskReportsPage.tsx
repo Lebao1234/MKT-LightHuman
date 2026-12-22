@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { useTasks } from '../../hooks/useTasks';
-import { Panel } from '../../components/reports/Panel';
+import { Panel } from '../../components/Reports/Panel';
 import { BarTrend, BarPoint } from '../../components/Media/BarTrend';
 import {
   Task,

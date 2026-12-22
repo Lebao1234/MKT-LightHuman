@@ -1,6 +1,7 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { Field, inputClass, Modal, SelectInput, textareaClass } from './MediaUi';
+import { DateTimePicker } from '../ui/date-picker';
 import { primaryButton, toolbarButton } from '../../constants/ui';
 import { notify } from '../../lib/notify';
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from '../../utils/datetime';
@@ -148,7 +149,7 @@ export const PostFormModal: React.FC<Props> = ({ post, defaults, onClose, onSave
         </Field>
 
         <Field label="Hạn nộp duyệt">
-          <input type="datetime-local" className={inputClass} value={form.review_due_at} onChange={(e) => set('review_due_at', e.target.value)} />
+          <DateTimePicker value={form.review_due_at} onChange={(v) => set('review_due_at', v)} placeholder="Chọn hạn nộp duyệt" />
         </Field>
 
         <div className="flex flex-col gap-1.5 sm:col-span-2">
@@ -176,11 +177,11 @@ export const PostFormModal: React.FC<Props> = ({ post, defaults, onClose, onSave
         </div>
 
         <Field label="Lịch đăng dự kiến">
-          <input type="datetime-local" className={inputClass} value={form.scheduled_at} onChange={(e) => set('scheduled_at', e.target.value)} />
+          <DateTimePicker value={form.scheduled_at} onChange={(v) => set('scheduled_at', v)} placeholder="Chọn lịch đăng dự kiến" />
         </Field>
 
         <Field label="Thời điểm đã đăng" hint="Để trống khi chọn “Đã đăng” sẽ lấy thời điểm hiện tại.">
-          <input type="datetime-local" className={inputClass} value={form.published_at} onChange={(e) => set('published_at', e.target.value)} />
+          <DateTimePicker value={form.published_at} onChange={(v) => set('published_at', v)} placeholder="Chọn thời điểm đã đăng" />
         </Field>
 
         <Field label="Link bài đăng" hint="Dùng để khớp số liệu khi import CSV." className="sm:col-span-2">

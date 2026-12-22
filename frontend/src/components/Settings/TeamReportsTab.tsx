@@ -4,6 +4,7 @@ import { Ban, Download, QrCode } from 'lucide-react';
 import api from '../../services/api';
 import { Modal } from '../Media/MediaUi';
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '../ui/table';
+import { DatePicker } from '../ui/date-picker';
 import { primaryButton } from '../../constants/ui';
 import { confirmDialog, notify } from '../../lib/notify';
 
@@ -139,11 +140,12 @@ export const TeamReportsTab: React.FC = () => {
           </div>
           <label className="flex flex-col gap-1.5">
             <span className="text-xs text-fg-subtle">{period === 'DAY' ? 'Ngày' : 'Một ngày bất kỳ trong tuần'}</span>
-            <input
-              type="date"
+            <DatePicker
               value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="h-8 rounded-control border border-line bg-surface px-2.5 text-[13px] text-fg"
+              onChange={(v) => v && setDate(v)}
+              clearable={false}
+              size="sm"
+              className="w-40"
             />
           </label>
           <button

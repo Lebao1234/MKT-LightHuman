@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Check, ChevronRight, Eye, Minus, Search, ShieldCheck, UserRound, UserRoundCog, Hourglass, Users } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AppLayout } from '../../components/Layout/AppLayout';
-import { Panel } from '../../components/reports/Panel';
+import { Panel } from '../../components/Reports/Panel';
 import { Modal } from '../../components/Media/MediaUi';
 import { pageTitle, primaryButton, toolbarButton, toolbarSearch, toolbarSelect } from '../../constants/ui';
 import { StatusBadge } from '../../components/common/StatusBadge';

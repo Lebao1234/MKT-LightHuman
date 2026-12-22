@@ -1,7 +1,19 @@
+import { clsx, type ClassValue } from 'clsx';
+import { extendTailwindMerge } from 'tailwind-merge';
+
 /**
- * Ghép className, bỏ qua giá trị rỗng/false — tương đương `cn()` của shadcn/ui
- * nhưng không kèm tailwind-merge: dự án có thang chữ riêng (text-2xs, text-md,
- * text-title…) mà tailwind-merge không biết, nó sẽ nhầm `text-md` với màu chữ
- * và xoá mất `text-fg`. Vì vậy không truyền hai class cùng thuộc tính để đè nhau.
+ * Ghép className chuẩn shadcn/ui (clsx + tailwind-merge).
+ * Khai báo thêm các token chữ, bo góc và đổ bóng riêng của dự án để
+ * tailwind-merge không nhầm `text-md`/`text-title` với màu chữ.
  */
-export const cn = (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(' ');
+const twMerge = extendTailwindMerge({
+  extend: {
+    classGroups: {
+      'font-size': ['text-2xs', 'text-md', 'text-title', 'text-kpi'],
+      rounded: ['rounded-card', 'rounded-control', 'rounded-chip'],
+      shadow: ['shadow-card'],
+    },
+  },
+});
+
+export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));

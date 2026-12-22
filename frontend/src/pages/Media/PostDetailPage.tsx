@@ -2,7 +2,7 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CalendarCheck, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
-import { Panel } from '../../components/reports/Panel';
+import { Panel } from '../../components/Reports/Panel';
 import { PostFormModal } from '../../components/Media/PostFormModal';
 import { NoteTimeline } from '../../components/Media/NoteTimeline';
 import { AssigneesPanel, MetricEntryForm } from '../../components/Media/PostPanels';

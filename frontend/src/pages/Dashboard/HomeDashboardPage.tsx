@@ -4,7 +4,7 @@ import {
   CalendarClock, CheckCircle2, Flag, ListChecks, RefreshCw, Target, Users, Eye,
 } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
-import { ChartCard } from '../../components/reports/ChartCard';
+import { ChartCard } from '../../components/Reports/ChartCard';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { Avatar, formatNumber } from '../../components/Media/MediaUi';
 import { iconButton, pageTitle } from '../../constants/ui';

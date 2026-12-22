@@ -17,13 +17,13 @@ import { VN_OFFSET_MS, vnParts } from '../helpers/vnTime';
    2. Tóm tắt 8h sáng (giờ VN): mỗi người nhận danh sách việc quá hạn của mình;
       quản lý (admin, leader) nhận MỘT mail tổng hợp cả team thay cho mail cá
       nhân. Bảng job_runs chốt mỗi ngày chạy đúng một lần dù nhiều instance
-      hay khởi động lại. Server bật sau 11h thì bỏ qua ngày đó.
+      hay khởi động lại. Server bật sau 9h thì bỏ qua ngày đó.
    ========================================================================== */
 
 const MAX_INSTANT_LATE_MS = 24 * 3600_000;
 const DIGEST_JOB = 'overdue-digest';
-const DIGEST_HOUR = 8;
-const DIGEST_LAST_HOUR = 11;
+const DIGEST_HOUR = 8.5;
+const DIGEST_LAST_HOUR = 9.5;
 const DIGEST_MAX_ITEMS = 40;
 
 const personSelect = { select: { id: true, name: true } } as const;
@@ -37,9 +37,11 @@ type OverdueTask = Prisma.TaskGetPayload<{ include: typeof overdueInclude }>;
 
 export const lateLabel = (ms: number) => {
   const min = Math.max(1, Math.floor(ms / 60_000));
-  if (min < 60) return `trễ ${min} phút`;
+  if (min < 60) 
+    return `trễ ${min} phút`;
   const h = Math.floor(min / 60);
-  if (h < 24) return `trễ ${h} giờ`;
+  if (h < 24) 
+    return `trễ ${h} giờ`;
   return `trễ ${Math.floor(h / 24)} ngày`;
 };
 
@@ -144,7 +146,7 @@ const capList = (items: EmailListItem[]) =>
     : items;
 
 export const runOverdueDigestTick = async (now: Date = new Date(), force = false): Promise<number> => {
-  const hour = new Date(now.getTime() + VN_OFFSET_MS).getUTCHours();
+  const hour = new Date(now.getTime() + VN_OFFSET_MS).getUTCHours() + new Date(now.getTime() + VN_OFFSET_MS).getUTCMinutes() / 60;
   if (!force && (hour < DIGEST_HOUR || hour >= DIGEST_LAST_HOUR)) return 0;
 
   const { y, m, d } = vnParts(now);

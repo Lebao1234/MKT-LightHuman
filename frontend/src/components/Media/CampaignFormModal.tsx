@@ -1,5 +1,6 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { Field, inputClass, Modal, SelectInput, textareaClass } from './MediaUi';
+import { DatePicker } from '../ui/date-picker';
 import { primaryButton, toolbarButton } from '../../constants/ui';
 import { notify } from '../../lib/notify';
 import { toDateValue } from '../../utils/datetime';
@@ -96,10 +97,10 @@ export const CampaignFormModal: React.FC<{ campaign?: Campaign | null; onClose: 
           <input type="url" className={inputClass} value={form.doc_url} onChange={(e) => set('doc_url', e.target.value)} placeholder="https://docs.google.com/..." />
         </Field>
         <Field label="Ngày bắt đầu">
-          <input type="date" className={inputClass} value={form.start_date} onChange={(e) => set('start_date', e.target.value)} />
+          <DatePicker value={form.start_date} onChange={(v) => set('start_date', v)} placeholder="Chọn ngày bắt đầu" />
         </Field>
         <Field label="Ngày kết thúc">
-          <input type="date" className={inputClass} value={form.end_date} onChange={(e) => set('end_date', e.target.value)} />
+          <DatePicker value={form.end_date} onChange={(v) => set('end_date', v)} placeholder="Chọn ngày kết thúc" />
         </Field>
         <Field label="Ngân sách dự kiến (₫)">
           <input inputMode="numeric" className={`${inputClass} tnum`} value={form.budget} onChange={(e) => set('budget', formatMoneyInput(e.target.value))} placeholder="0" />

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { FileCheck2, GitBranch, Megaphone } from 'lucide-react';
-import { ChartCard } from '../reports/ChartCard';
+import { ChartCard } from '../Reports/ChartCard';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyCell, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { formatDate } from '../../utils/datetime';
