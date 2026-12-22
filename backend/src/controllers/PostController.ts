@@ -122,6 +122,14 @@ export const list = async (req: AuthRequest, res: Response) => {
   if (q.tag)         and.push({ tags: { some: { tag: { name: { equals: q.tag, mode: 'insensitive' } } } } });
   if (q.from)        and.push({ published_at: { gte: new Date(q.from) } });
   if (q.to)          and.push({ published_at: { lte: new Date(q.to) } });
+  if (q.cal_from || q.cal_to) {
+    const range: Prisma.DateTimeNullableFilter = {
+      ...(q.cal_from ? { gte: new Date(q.cal_from) } : {}),
+      ...(q.cal_to ? { lte: new Date(q.cal_to) } : {}),
+    };
+    and.push({ OR: [{ scheduled_at: range }, { published_at: range }, { review_due_at: range }] });
+  }
+  if (q.unscheduled) and.push({ scheduled_at: null, published_at: null });
   if (q.search) {
     and.push({
       OR: [

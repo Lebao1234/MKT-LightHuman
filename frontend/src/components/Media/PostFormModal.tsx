@@ -22,7 +22,7 @@ import {
 interface Props {
   post?: Post | null;
   /** Giá trị mặc định khi tạo mới (ví dụ tạo từ trang Video thì type = VIDEO) */
-  defaults?: Partial<Pick<Post, 'type' | 'status' | 'campaign_id' | 'channel_id'>>;
+  defaults?: Partial<Pick<Post, 'type' | 'status' | 'campaign_id' | 'channel_id' | 'scheduled_at'>>;
   onClose: () => void;
   onSaved?: (post: Post) => void;
 }
@@ -48,7 +48,7 @@ export const PostFormModal: React.FC<Props> = ({ post, defaults, onClose, onSave
     campaign_id:   String(post?.campaign_id ?? defaults?.campaign_id ?? ''),
     url:           post?.url ?? '',
     thumbnail_url: post?.thumbnail_url ?? '',
-    scheduled_at:  toDateTimeLocalValue(post?.scheduled_at),
+    scheduled_at:  toDateTimeLocalValue(post?.scheduled_at ?? defaults?.scheduled_at),
     published_at:  toDateTimeLocalValue(post?.published_at),
     review_due_at: toDateTimeLocalValue(post?.review_due_at),
     note:          post?.note ?? '',

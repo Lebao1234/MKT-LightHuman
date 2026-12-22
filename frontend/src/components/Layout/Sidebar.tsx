@@ -23,7 +23,8 @@ type IconType = React.ComponentType<{ className?: string; strokeWidth?: number }
 interface NavChild {
   title: string;
   path: string;
-  activeCheck: (p: string) => boolean;
+  /** `search` để phân biệt hai mục cùng trang (Bài đăng / Lịch nội dung) */
+  activeCheck: (p: string, search: string) => boolean;
 }
 
 interface NavItem {
@@ -150,7 +151,8 @@ export const Sidebar: React.FC = () => {
                           : []),
                         ...(canMedia
                           ? [
-                              { title: 'Bài đăng', path: '/media/posts', activeCheck: (p: string) => p.startsWith('/media/posts') },
+                              { title: 'Bài đăng', path: '/media/posts', activeCheck: (p: string, q: string) => p.startsWith('/media/posts') && !q.includes('view=calendar') },
+                              { title: 'Lịch nội dung', path: '/media/posts?view=calendar', activeCheck: (p: string, q: string) => p === '/media/posts' && q.includes('view=calendar') },
                               { title: 'Số liệu', path: '/media/metrics', activeCheck: (p: string) => p === '/media/metrics' },
                               { title: 'Chiến dịch', path: '/media/campaigns', activeCheck: (p: string) => p === '/media/campaigns' },
                               { title: 'Kênh', path: '/media/channels', activeCheck: (p: string) => p === '/media/channels' },
@@ -389,7 +391,7 @@ export const Sidebar: React.FC = () => {
                         <div className="overflow-hidden">
                           <div className="ml-[22px] mt-0.5 space-y-0.5 border-l border-line pl-2.5 pt-0.5">
                             {item.children!.map((child) => {
-                              const childActive = child.activeCheck(location.pathname);
+                              const childActive = child.activeCheck(location.pathname, location.search);
                               return (
                                 <Link
                                   key={child.path}

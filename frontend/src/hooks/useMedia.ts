@@ -183,13 +183,19 @@ export interface PostFilters {
   mine?: boolean;
   from?: string;
   to?: string;
+  /** Lịch nội dung: ngày dự kiến / ngày đăng / hạn duyệt nằm trong khoảng */
+  cal_from?: string;
+  cal_to?: string;
+  /** Chỉ bài chưa có ngày dự kiến lẫn ngày đăng */
+  unscheduled?: boolean;
   search?: string;
   sort?: 'newest' | 'published' | 'scheduled' | 'views';
 }
 
-export const usePosts = (filters: PostFilters) =>
+export const usePosts = (filters: PostFilters, options: { enabled?: boolean } = {}) =>
   useQuery({
     queryKey: ['posts', filters],
+    enabled: options.enabled ?? true,
     placeholderData: keepPreviousData,
     queryFn: () =>
       withErrorMessage(async () => {

@@ -133,6 +133,11 @@ export const listPostsQuerySchema = z.object({
   // Khoảng thời gian lọc theo ngày đăng (published_at)
   from:        optionalInstant,
   to:          optionalInstant,
+  // Lịch nội dung: bài có ngày dự kiến, ngày đăng hoặc hạn duyệt rơi vào khoảng
+  cal_from:    optionalInstant,
+  cal_to:      optionalInstant,
+  // Bài chưa có cả ngày dự kiến lẫn ngày đăng (cột "Chưa có ngày đăng" của lịch)
+  unscheduled: z.enum(['true', 'false']).optional().transform((v) => v === 'true'),
   search:      searchQuery,
   sort:        z.enum(['newest', 'published', 'scheduled', 'views']).default('newest'),
 });

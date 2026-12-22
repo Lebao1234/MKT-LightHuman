@@ -1,10 +1,11 @@
 ﻿import React, { useMemo, useState } from 'react';
 import { useReadOnly } from '../../hooks/useReadOnly';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Columns3, ExternalLink, List, NotebookPen, Plus, Search } from 'lucide-react';
+import { CalendarDays, Columns3, ExternalLink, List, NotebookPen, Plus, Search } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
 import { PostFormModal } from '../../components/Media/PostFormModal';
 import { PostKanban } from '../../components/Media/PostKanban';
+import { PostCalendar } from '../../components/Media/PostCalendar';
 import { Avatar, ChannelOptions, EmptyState, engagementOf, formatCompactNumber } from '../../components/Media/MediaUi';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { pageTitle, primaryButton, toolbarButton, toolbarSearch, toolbarSelect } from '../../constants/ui';
@@ -34,12 +35,14 @@ import {
    đúng danh sách đang xem.
    ========================================================================== */
 
-type ViewMode = 'table' | 'kanban';
+type ViewMode = 'table' | 'kanban' | 'calendar';
 
 const VIEW_KEY = 'lh_posts_view';
+const isViewMode = (v: string | null): v is ViewMode => v === 'table' || v === 'kanban' || v === 'calendar';
 const readView = (): ViewMode => {
   try {
-    return localStorage.getItem(VIEW_KEY) === 'kanban' ? 'kanban' : 'table';
+    const v = localStorage.getItem(VIEW_KEY);
+    return isViewMode(v) ? v : 'table';
   } catch {
     return 'table';
   }
@@ -48,8 +51,11 @@ const readView = (): ViewMode => {
 const PostsPage: React.FC = () => {
   const readOnly = useReadOnly();
   const [params, setParams] = useSearchParams();
-  const [view, setView] = useState<ViewMode>(readView);
+  const viewParam = params.get('view');
+  const [savedView, setSavedView] = useState<ViewMode>(readView);
+  const view: ViewMode = isViewMode(viewParam) ? viewParam : savedView;
   const [creating, setCreating] = useState(false);
+  const [createAt, setCreateAt] = useState<string | null>(null);
   const [searchDraft, setSearchDraft] = useState(params.get('search') ?? '');
 
   const { data: channels = [] } = useChannels();
@@ -73,7 +79,8 @@ const PostsPage: React.FC = () => {
     sort: (params.get('sort') as PostFilters['sort']) ?? 'newest',
   };
 
-  const { data, isLoading, isPlaceholderData } = usePosts(filters);
+  // Lịch tự tải theo khoảng ngày đang xem; danh sách phân trang chỉ cần cho bảng/kanban
+  const { data, isLoading, isPlaceholderData } = usePosts(filters, { enabled: view !== 'calendar' });
   const posts = useMemo(() => data?.data ?? [], [data]);
 
   // Chỉ những bài mình được xoá mới chọn được — backend vẫn kiểm tra lại từng bài.
@@ -95,16 +102,34 @@ const PostsPage: React.FC = () => {
   };
 
   const changeView = (mode: ViewMode) => {
-    setView(mode);
+    setSavedView(mode);
     try {
       localStorage.setItem(VIEW_KEY, mode);
     } catch {
       /* chế độ riêng tư: bỏ qua */
     }
+    const next = new URLSearchParams(params);
+    if (mode === 'calendar') next.set('view', 'calendar');
+    else next.delete('view');
+    next.delete('page');
+    setParams(next, { replace: true });
   };
 
+  const openCreate = (scheduledAt: string | null = null) => {
+    setCreateAt(scheduledAt);
+    setCreating(true);
+  };
+
+  const viewButton = (active: boolean) =>
+    `flex cursor-pointer items-center gap-1 rounded-chip px-2.5 text-xs transition ${active ? 'bg-raised font-medium text-fg' : 'text-fg-subtle hover:bg-raised/60 hover:text-fg'}`;
+
+  const hint =
+    view === 'calendar' ? 'kéo bài sang ngày khác để dời lịch đăng'
+    : view === 'kanban' ? 'kéo thẻ sang cột khác để đổi trạng thái'
+    : 'kéo thẻ trên bảng kanban để đổi trạng thái';
+
   const typeOptions = POST_TYPES;
-  const title = 'Bài đăng';
+  const title = view === 'calendar' ? 'Lịch nội dung' : 'Bài đăng';
 
   return (
     <AppLayout>
@@ -113,23 +138,26 @@ const PostsPage: React.FC = () => {
           <div>
             <h1 className={pageTitle}>{title}</h1>
             <p className="mt-1 text-sm text-fg-subtle">
-              {data ? `${data.total.toLocaleString('vi-VN')} nội dung` : 'Đang tải…'} · kéo thẻ trên bảng kanban để đổi trạng thái
+              {view === 'calendar' ? 'Bài nằm ở ngày đăng dự kiến, bài đã đăng nằm ở ngày đăng thật' : data ? `${data.total.toLocaleString('vi-VN')} nội dung` : 'Đang tải…'} · {hint}
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <div className="flex h-9 rounded-control border border-line bg-surface p-0.5" role="group" aria-label="Kiểu hiển thị">
-              <button type="button" onClick={() => changeView('table')} aria-pressed={view === 'table'} className={`flex cursor-pointer items-center gap-1 rounded-chip px-2.5 text-xs transition ${view === 'table' ? 'bg-raised font-medium text-fg' : 'text-fg-subtle hover:bg-raised/60 hover:text-fg'}`}>
+              <button type="button" onClick={() => changeView('table')} aria-pressed={view === 'table'} className={viewButton(view === 'table')}>
                 <List className="h-3.5 w-3.5" /> Bảng
               </button>
-              <button type="button" onClick={() => changeView('kanban')} aria-pressed={view === 'kanban'} className={`flex cursor-pointer items-center gap-1 rounded-chip px-2.5 text-xs transition ${view === 'kanban' ? 'bg-raised font-medium text-fg' : 'text-fg-subtle hover:bg-raised/60 hover:text-fg'}`}>
+              <button type="button" onClick={() => changeView('kanban')} aria-pressed={view === 'kanban'} className={viewButton(view === 'kanban')}>
                 <Columns3 className="h-3.5 w-3.5" /> Kanban
+              </button>
+              <button type="button" onClick={() => changeView('calendar')} aria-pressed={view === 'calendar'} className={viewButton(view === 'calendar')}>
+                <CalendarDays className="h-3.5 w-3.5" /> Lịch
               </button>
             </div>
             <Link to="/media/posts/notebook" className={toolbarButton} title="Ghi nhanh các bài đã đăng của từng kênh như viết Word">
               <NotebookPen className="h-3.5 w-3.5" /> Sổ bài đăng
             </Link>
             {!readOnly && (
-              <button type="button" className={primaryButton} onClick={() => setCreating(true)}>
+              <button type="button" className={primaryButton} onClick={() => openCreate()}>
                 <Plus className="h-3.5 w-3.5" /> Tạo bài đăng
               </button>
             )}
@@ -193,13 +221,26 @@ const PostsPage: React.FC = () => {
           </label>
         </div>
 
-        {isLoading ? (
+        {view === 'calendar' ? (
+          <PostCalendar
+            filters={{
+              type: filters.type,
+              channel_id: filters.channel_id,
+              campaign_id: filters.campaign_id,
+              tag: filters.tag,
+              mine: filters.mine,
+              search: filters.search,
+            }}
+            readOnly={readOnly}
+            onCreateAt={openCreate}
+          />
+        ) : isLoading ? (
           <div className="flex flex-col gap-2">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-12 w-full" />)}</div>
         ) : posts.length === 0 ? (
           <EmptyState
             title="Chưa có nội dung nào khớp bộ lọc"
             description="Thử bỏ bớt bộ lọc, hoặc tạo bài mới từ một ý tưởng."
-            action={readOnly ? undefined : <button type="button" className={primaryButton} onClick={() => setCreating(true)}><Plus className="h-3.5 w-3.5" /> Tạo nội dung</button>}
+            action={readOnly ? undefined : <button type="button" className={primaryButton} onClick={() => openCreate()}><Plus className="h-3.5 w-3.5" /> Tạo nội dung</button>}
           />
         ) : view === 'kanban' ? (
           <div className={isPlaceholderData ? 'opacity-60' : ''}>
@@ -306,7 +347,7 @@ const PostsPage: React.FC = () => {
 
       {creating && (
         <PostFormModal
-          defaults={{ type: typeParam ?? undefined }}
+          defaults={{ type: typeParam ?? undefined, scheduled_at: createAt }}
           onClose={() => setCreating(false)}
         />
       )}
