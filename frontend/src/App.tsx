@@ -9,7 +9,7 @@ import { GlobalToast } from './components/GlobalToast';
 import { FeedbackHost } from './components/common/FeedbackHost';
 import { RouteFallback } from './components/RouteFallback';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { ROLE, ALL_ROLES, hasAnyPermission, isManagerRole, isViewerRole, type PermissionKey } from './constants/roles';
+import { ROLE, ALL_ROLES, hasAnyPermission, type PermissionKey } from './constants/roles';
 
 /*
  * Mỗi màn hình là một chunk riêng, tải khi người dùng thực sự đi tới đó.
@@ -35,7 +35,7 @@ const TasksByDuePage     = lazy(() => import('./pages/Tasks/TasksByDuePage'));
 const UserProfilePage    = lazy(() => import('./pages/User/Profile'));
 const AdminProfilePage   = lazy(() => import('./pages/Admin/Profile'));
 const MediaOverview      = lazy(() => import('./pages/Media/OverviewPage'));
-const HomeDashboard      = lazy(() => import('./pages/Dashboard/HomeDashboardPage'));
+const ExecutiveDashboard = lazy(() => import('./pages/Executive/ExecutiveDashboardPage'));
 const PostsPage          = lazy(() => import('./pages/Media/PostsPage'));
 const PostNotebookPage   = lazy(() => import('./pages/Media/PostNotebookPage'));
 const PostDetailPage     = lazy(() => import('./pages/Media/PostDetailPage'));
@@ -52,14 +52,13 @@ const ActivityLogPage    = lazy(() => import('./pages/Admin/ActivityLogPage'));
 const CustomersPage      = lazy(() => import('./pages/Customers/CustomersPage'));
 const NoAccessPage       = lazy(() => import('./pages/NoAccessPage'));
 
-// Trang chủ chỉ dành cho Admin; nhân viên tự chuyển tới trang đầu tiên mình có quyền
+// Trang chủ = Bảng điều hành, chung cho cả team (mọi vai trò có quyền xem Truyền thông,
+// vì số liệu lấy từ các báo cáo truyền thông). Ai không có quyền đó thì chuyển tới
+// trang đầu tiên mình được vào.
 const HomeRoute = () => {
   const { user } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
-  // Admin / trưởng nhóm: dashboard tổng (truyền thông + công việc + kế hoạch).
-  // Số liệu truyền thông chi tiết nằm ở Truyền thông → Tổng quan (/media).
-  if (isManagerRole(user.role) || isViewerRole(user.role)) return <HomeDashboard />;
-  if (hasAnyPermission(user, ['media.view', 'media.manage'])) return <Navigate to="/media/posts" replace />;
+  if (hasAnyPermission(user, ['media.view', 'media.manage'])) return <ExecutiveDashboard />;
   if (hasAnyPermission(user, ['tasks.view', 'tasks.team'])) return <Navigate to="/tasks/my-tasks" replace />;
   if (hasAnyPermission(user, ['resources.view', 'resources.manage'])) return <Navigate to="/resources" replace />;
   if (hasAnyPermission(user, ['customers.view', 'customers.manage'])) return <Navigate to="/customers" replace />;
@@ -117,6 +116,9 @@ function App() {
             {['/', '/dashboard', '/reports'].map((path) => (
               <Route key={path} path={path} element={<HomeRoute />} />
             ))}
+            {/* Link cũ của Bảng điều hành: nay chính là trang chủ */}
+            <Route path="/executive" element={<Navigate to="/" replace />} />
+
             <Route path="/media" element={
               <PrivateRoute allowedRoles={[ROLE.ADMIN, ROLE.VIEWER]}>
                 <MediaOverview />

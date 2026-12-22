@@ -128,7 +128,8 @@ export const Sidebar: React.FC = () => {
           {
             groupTitle: 'Tổng quan',
             items: [
-              ...(canOverview
+              // Trang chủ (Bảng điều hành) cho mọi người có quyền xem Truyền thông
+              ...(canMedia
                 ? [
                     {
                       title: 'Trang chủ',

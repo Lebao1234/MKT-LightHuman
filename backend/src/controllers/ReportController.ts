@@ -4,8 +4,7 @@ import { AuthRequest } from '../middlewares/auth';
 import { validQuery } from '../middlewares/validate';
 import { prisma } from '../config/db';
 import { SimpleCache } from '../helpers/memoryCache';
-import { forbidden } from '../helpers/http';
-import { hasPermission, isManager, isViewer } from '../helpers/permissions';
+import { hasPermission } from '../helpers/permissions';
 import { USER_SUMMARY_SELECT } from '../helpers/userSelect';
 import { bucketKeys, DAY_MS, rangeWindow, VN_OFFSET_MS, vnMidnight, vnParts, vnToday, vnWeekStart, type Unit } from '../helpers/vnTime';
 import { resolveAutoKpisForMonth } from './KpiController';
@@ -601,8 +600,8 @@ export const leaderWeekly = async (req: AuthRequest, res: Response) => {
 // ─── GIAI ĐOẠN 4: TỔNG QUAN THÁNG ──────────────────────────────────────────────
 
 export const monthlyOverview = async (req: AuthRequest, res: Response) => {
-  // Có tổng hợp việc làm theo từng người (dữ liệu cá nhân) → admin / trưởng nhóm / Ban lãnh đạo (chỉ xem).
-  if (!req.user || !(isManager(req.user) || isViewer(req.user))) throw forbidden();
+  // Trang chủ (Bảng điều hành) cho cả team xem, kể cả tiến độ từng người — quyết định
+  // minh bạch của team (22/12/2026). Quyền vào vẫn là media.view/media.manage ở route.
 
   const q = validQuery<MonthlyOverviewQuery>(req);
   const { start, end, label } = parseMonthDate(q.month);
