@@ -3,6 +3,7 @@ import { TASK_TYPE_LABEL } from '../schemas/task';
 import { sendRealtimeNotification } from '../sockets/socketManager';
 import { acquireJobLock, releaseJobLock } from '../config/redis';
 import { runOverdueDigestTick, runOverdueTick } from './taskOverdue';
+import { runAuditRetentionTick } from './auditRetention';
 
 /**
  * Nhắc trước giờ bắt đầu công việc (buổi quay, giờ đăng bài...).
@@ -125,6 +126,8 @@ export const startTaskReminderJob = () => {
           // Báo việc quá hạn (chuông + email) và mail tóm tắt 8h sáng — xem jobs/taskOverdue.ts
           await runOverdueTick().catch((err) => console.error('Lỗi vòng báo quá hạn:', err));
           await runOverdueDigestTick().catch((err) => console.error('Lỗi mail tóm tắt quá hạn:', err));
+          // Dọn nhật ký hoạt động quá hạn lưu (mỗi ngày một lần)
+          await runAuditRetentionTick().catch((err) => console.error('Lỗi dọn nhật ký hoạt động:', err));
         } finally {
           await releaseJobLock(LOCK_KEY);
         }

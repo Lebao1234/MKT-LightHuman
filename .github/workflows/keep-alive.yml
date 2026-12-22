@@ -1,0 +1,51 @@
+# Giữ backend trên Render (gói Free) không "ngủ".
+#
+# Render cho service gói Free ngủ sau ~15 phút không có request. Khi ngủ, các
+# job nền chạy trong tiến trình backend (nhắc việc, báo quá hạn, mail tóm tắt
+# 8h, dọn nhật ký) cũng dừng. Workflow này gọi /healthz mỗi 10 phút để server
+# luôn thức; /healthz kiểm tra cả kết nối DB nên lỗi DB cũng lộ ra ở đây.
+#
+# Cấu hình (Settings → Secrets and variables → Actions → Variables):
+#   BACKEND_URL = https://<service>.onrender.com   (không có /api)
+# Chưa đặt biến thì workflow tự bỏ qua, không báo lỗi.
+#
+# Lưu ý: GitHub có thể trễ lịch vài phút lúc cao điểm, và tự TẮT lịch chạy của
+# repo công khai sau 60 ngày không có commit — khi đó vào tab Actions bật lại.
+
+name: Keep backend awake
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keep-alive
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    name: Ping /healthz
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BACKEND_URL: ${{ vars.BACKEND_URL }}
+    steps:
+      - name: Gọi /healthz (chờ được cả lúc server đang thức dậy)
+        run: |
+          if [ -z "$BACKEND_URL" ]; then
+            echo "::notice::Chưa đặt biến BACKEND_URL cho repo — bỏ qua."
+            exit 0
+          fi
+          url="${BACKEND_URL%/}/healthz"
+          # Server đang ngủ cần ~30–60 giây để dậy: thử tối đa 3 lần
+          for attempt in 1 2 3; do
+            code=$(curl -sS -o body.json -w '%{http_code}' --max-time 90 "$url" || echo 000)
+            echo "Lần $attempt: HTTP $code $(head -c 200 body.json 2>/dev/null || true)"
+            [ "$code" = "200" ] && exit 0
+            sleep 20
+          done
+          echo "::error::Backend không khoẻ sau 3 lần thử (HTTP $code) — kiểm tra Render và Supabase."
+          exit 1

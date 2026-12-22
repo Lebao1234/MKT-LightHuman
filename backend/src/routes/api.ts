@@ -4,12 +4,14 @@ import * as noteImageController from '../controllers/NoteImageController';
 import * as userController from '../controllers/UserController';
 import * as taskController from '../controllers/TaskController';
 import * as teamReportController from '../controllers/TeamReportController';
+import * as auditLogController from '../controllers/AuditLogController';
 import { createTeamReportSchema, previewTeamReportQuerySchema } from '../schemas/teamReport';
 import * as assetController from '../controllers/AssetController';
 import * as channelController from '../controllers/ChannelController';
 import * as channelDocumentController from '../controllers/ChannelDocumentController';
 import { channelDocumentListQuerySchema, saveChannelDocumentSchema, syncChannelDocumentSchema } from '../schemas/channelDocument';
 import { emailPreferencesSchema } from '../schemas/notification';
+import { listAuditLogsQuerySchema } from '../schemas/audit';
 import * as campaignController from '../controllers/CampaignController';
 import * as campaignPlanShareController from '../controllers/CampaignPlanShareController';
 import * as postController from '../controllers/PostController';
@@ -20,7 +22,7 @@ import * as kpiController from '../controllers/KpiController';
 import * as supportRequestController from '../controllers/SupportRequestController';
 import * as customerController from '../controllers/CustomerController';
 import { asyncHandler as h } from '../helpers/http';
-import { authenticateToken, authorizeRoles, approvedUser, readOnlyViewer, requirePermission } from '../middlewares/auth';
+import { authenticateToken, authorizeRoles, approvedUser, auditContext, readOnlyViewer, requirePermission } from '../middlewares/auth';
 import { validate } from '../middlewares/validate';
 import { upload } from '../middlewares/upload';
 import {
@@ -84,7 +86,9 @@ const router = Router();
 // ─── CỔNG CHẶN CHUNG ──────────────────────────────────────────────────────────
 // Mọi route dưới /api đều phải có token hợp lệ VÀ tài khoản đã được duyệt.
 // Đặt ở cấp router để không thể quên gắn cho một route mới nào.
-router.use(authenticateToken, approvedUser, readOnlyViewer);
+router.use(authenticateToken, approvedUser);
+// Ban lãnh đạo chỉ xem (chặn ghi) + ngữ cảnh nhật ký hoạt động cho request ghi
+router.use(readOnlyViewer, auditContext);
 
 
 // --- USERS ROUTERS (Admin/Manager) ---
@@ -93,6 +97,9 @@ router.get('/users', userController.getUsers);
 router.get('/users/pending', authorizeRoles(['admin']), userController.getPendingUsers);
 router.post('/users', authorizeRoles(['admin']), validate({ body: createUserSchema }), userController.createUser);
 // QR báo cáo công việc team theo ngày / tuần — chỉ admin
+// Nhật ký hoạt động: admin, trưởng nhóm, Ban lãnh đạo (chỉ đọc)
+router.get('/audit-logs', authorizeRoles(['admin', 'leader', 'viewer']), validate({ query: listAuditLogsQuerySchema }), h(auditLogController.list));
+
 router.get('/team-reports', authorizeRoles(['admin']), h(teamReportController.list));
 router.get('/team-reports/preview', authorizeRoles(['admin']), validate({ query: previewTeamReportQuerySchema }), h(teamReportController.preview));
 router.post('/team-reports', authorizeRoles(['admin']), validate({ body: createTeamReportSchema }), h(teamReportController.create));

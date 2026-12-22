@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { prisma } from '../config/db';
+import { prisma, type TxClient } from '../config/db';
 import { AuthRequest } from '../middlewares/auth';
 import { parseId, formatUserId } from '../helpers/parseId';
 import { supabase } from '../config/supabase';
@@ -31,7 +31,7 @@ const LAST_ADMIN_MESSAGE = 'Không thể thực hiện: đây là quản trị v
  * Chạy trong cùng transaction với thao tác ghi, để hai admin cùng hạ quyền
  * nhau một lúc không lọt qua được cả hai lần đếm.
  */
-const assertKeepsAnAdmin = async (tx: Prisma.TransactionClient, targetId: number) => {
+const assertKeepsAnAdmin = async (tx: TxClient, targetId: number) => {
   const target = await tx.user.findUnique({ where: { id: targetId }, select: { role: true } });
   if (target?.role !== 'admin') return;
 

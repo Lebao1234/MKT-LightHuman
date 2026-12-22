@@ -10,7 +10,7 @@ import apiRoute  from './routes/api';
 import * as teamReportController from './controllers/TeamReportController';
 import * as campaignPlanShareController from './controllers/CampaignPlanShareController';
 import authRoute from './routes/authRoute';
-import { connectAllDatabases, prisma } from './config/db';
+import { connectAllDatabases, prisma, prismaBase } from './config/db';
 import { initSocket } from './sockets/socketManager';
 import { startTaskReminderJob, stopTaskReminderJob } from './jobs/taskReminder';
 import { corsOriginHandler, allowedOrigins } from './config/cors';
@@ -212,6 +212,26 @@ const start = async () => {
 
   // Swagger API Documentation
   setupSwagger(app);
+
+  // Health check sâu: kiểm tra cả kết nối DB. Dùng cho lịch gọi giữ server thức
+  // (.github/workflows/keep-alive.yml) và giám sát. Kết quả đệm 15 giây để
+  // ai gọi dồn dập cũng không đẩy tải xuống DB (route này không qua rate-limit).
+  let health: { at: number; ok: boolean } = { at: 0, ok: false };
+  app.get('/healthz', async (_req, res) => {
+    if (Date.now() - health.at > 15_000) {
+      const ok = await Promise.race([
+        prismaBase.$queryRaw`SELECT 1`.then(() => true, () => false),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5_000).unref()),
+      ]);
+      health = { at: Date.now(), ok };
+    }
+    res.set('Cache-Control', 'no-store');
+    res.status(health.ok ? 200 : 503).json({
+      status: health.ok ? 'ok' : 'degraded',
+      db: health.ok ? 'ok' : 'unreachable',
+      uptime_s: Math.round(process.uptime()),
+    });
+  });
 
   // Health check
   app.get('/', (req, res) => {

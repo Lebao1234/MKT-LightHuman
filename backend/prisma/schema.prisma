@@ -61,6 +61,7 @@ model User {
   customers          Customer[]          @relation("CustomerOwner")
   customerDocuments  CustomerDocument[]  @relation("CustomerDocumentUploader")
   channelDocuments   ChannelDocument[]   @relation("ChannelDocumentEditor")
+  auditLogs          AuditLog[]          @relation("AuditLogActor")
 
   @@index([approved])
   @@map("users")
@@ -844,6 +845,39 @@ model JobRun {
 
   @@unique([job, run_key])
   @@map("job_runs")
+}
+
+// ─── NHẬT KÝ HOẠT ĐỘNG ────────────────────────────────────────────────────────
+// Ai thêm / sửa / xoá gì, lúc nào. Ghi TỰ ĐỘNG bởi Prisma extension
+// (helpers/audit.ts) cho các model trong AUDITED_MODELS, chỉ khi thao tác đến từ
+// một request đã đăng nhập; job nền và script không ghi. Chỉ ghi khi request
+// thành công (status < 400) để transaction bị huỷ không để lại dòng "ma".
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+}
+
+model AuditLog {
+  id           Int         @id @default(autoincrement())
+  actor_id     Int?
+  action       AuditAction
+  /// Tên model Prisma (Post, Task, Campaign…)
+  entity       String
+  entity_id    String?
+  /// Tên đối tượng tại thời điểm ghi (vẫn đọc được sau khi đối tượng bị xoá)
+  entity_label String?
+  /// { field: [trước, sau] } — chỉ các trường thay đổi; trường nhạy cảm đã bị ẩn
+  changes      Json?
+  ip           String?
+  created_at   DateTime    @default(now())
+
+  actor User? @relation("AuditLogActor", fields: [actor_id], references: [id], onDelete: SetNull)
+
+  @@index([created_at(sort: Desc)])
+  @@index([entity, entity_id])
+  @@index([actor_id, created_at])
+  @@map("audit_logs")
 }
 
 // ─── QR BÁO CÁO TEAM ──────────────────────────────────────────────────────────

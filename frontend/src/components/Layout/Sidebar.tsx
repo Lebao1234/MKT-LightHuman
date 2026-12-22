@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { hasAnyPermission, isAdminRole, isViewerRole } from '../../constants/roles';
+import { hasAnyPermission, isAdminRole, isManagerRole, isViewerRole } from '../../constants/roles';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useSidebar } from '../../context/SidebarContext';
@@ -99,6 +99,8 @@ export const Sidebar: React.FC = () => {
   const isAdmin = isAdminRole(user?.role);
   // Trang chủ + Tổng quan truyền thông: admin và Ban lãnh đạo (chỉ xem)
   const canOverview = isAdmin || isViewerRole(user?.role);
+  // Nhật ký hoạt động: admin, trưởng nhóm, Ban lãnh đạo
+  const canActivityLog = isManagerRole(user?.role) || isViewerRole(user?.role);
 
   const toggleDropdown = (path: string) => {
     setOpenMenus((prev) => {
@@ -248,6 +250,9 @@ export const Sidebar: React.FC = () => {
                     activeCheck: (p: string) => p === '/admin/roles',
                   },
                 ]
+              : []),
+            ...(canActivityLog
+              ? [{ title: 'Nhật ký hoạt động', path: '/admin/activity', activeCheck: (p: string) => p === '/admin/activity' }]
               : []),
             { title: 'Bảo mật & Tài khoản', path: '/settings/security', activeCheck: (p: string) => p === '/settings/security' },
           ],

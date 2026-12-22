@@ -1,128 +1,109 @@
 import fs from 'fs';
 import path from 'path';
 import dotenv from 'dotenv';
-import { prisma } from '../src/config/db';
+// Client gốc: script không chạy trong request nên không ghi nhật ký hoạt động.
+// `npm run backup` chạy trong thư mục backend nên config/db nạp được .env.
+import { prismaBase as prisma } from '../src/config/db';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
-// Các cột số liệu kiểu BigInt: JSON.stringify mặc định ném lỗi khi gặp bigint
-const jsonReplacer = (_key: string, value: unknown) =>
-  typeof value === 'bigint' ? value.toString() : value;
+/*
+ * Sao lưu nhanh toàn bộ bảng PostgreSQL (schema public) ra JSON — dùng để xem
+ * lại hoặc trích dữ liệu bằng tay: `npm run backup`.
+ *
+ * Danh sách bảng đọc THẲNG từ information_schema, nên bảng mới thêm sau này tự
+ * được sao lưu (bản cũ liệt kê tay và đã bỏ sót nhiều bảng).
+ *
+ * Bản sao lưu ĐẦY ĐỦ, khôi phục được (pg_dump, mã hoá) chạy tự động mỗi đêm
+ * trên GitHub Actions — xem .github/workflows/db-backup.yml và docs/backup-restore.md.
+ */
+
+/** Không sao lưu: phiên đăng nhập (băm refresh token) — vô dụng khi khôi phục và nhạy cảm. */
+const EXCLUDED_TABLES = new Set(['refresh_sessions']);
+const SAFE_IDENT = /^[a-z_][a-z0-9_]*$/;
+
+// BigInt (số liệu) không JSON.stringify được mặc định
+const jsonReplacer = (_key: string, value: unknown) => (typeof value === 'bigint' ? value.toString() : value);
 
 const pad = (n: number) => String(n).padStart(2, '0');
+const timestampOf = (d = new Date()) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
 
-const getTimestamp = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
-};
+interface Summary {
+  createdAt: string;
+  backupDir: string;
+  excludedTables: string[];
+  tables: Record<string, number | { error: string }>;
+  totalRecords: number;
+  failed: string[];
+}
 
-async function runBackup() {
-  const timestamp = getTimestamp();
-  const rootDir = path.resolve(__dirname, '../../');
-  const backupBaseDir = path.join(rootDir, '.backups');
-  const backupDir = path.join(backupBaseDir, `backup_${timestamp}`);
+async function runBackup(): Promise<Summary> {
+  const timestamp = timestampOf();
+  const backupDir = path.join(path.resolve(__dirname, '../../'), '.backups', `backup_${timestamp}`);
   const pgDir = path.join(backupDir, 'postgres');
-
   fs.mkdirSync(pgDir, { recursive: true });
 
   console.log('====================================================');
-  console.log(`  BẮT ĐẦU BACKUP TOÀN BỘ DỮ LIỆU (${timestamp})`);
-  console.log(`  Thư mục lưu trữ: ${backupDir}`);
+  console.log(`  SAO LƯU POSTGRESQL (${timestamp})`);
+  console.log(`  Thư mục: ${backupDir}`);
   console.log('====================================================');
 
-  const summary: Record<string, any> = {
+  const summary: Summary = {
     createdAt: new Date().toISOString(),
     backupDir,
-    excludedTables: ['refresh_sessions'],
-    postgres: {},
+    excludedTables: [...EXCLUDED_TABLES],
+    tables: {},
     totalRecords: 0,
+    failed: [],
   };
+  const consolidated: Record<string, unknown> = { metadata: { createdAt: summary.createdAt, timestamp }, postgres: {} as Record<string, unknown> };
 
-  const consolidated: Record<string, any> = {
-    metadata: {
-      createdAt: new Date().toISOString(),
-      timestamp,
-      excludedTables: ['refresh_sessions'],
-    },
-    postgres: {},
-  };
-
-  // 1. BACKUP POSTGRESQL (Prisma)
-  console.log('\n[1/1] Đang sao lưu PostgreSQL (Prisma)...');
+  await prisma.$connect();
   try {
-    await prisma.$connect();
+    const tables = (
+      await prisma.$queryRaw<{ table_name: string }[]>`
+        SELECT table_name FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+        ORDER BY table_name`
+    )
+      .map((t) => t.table_name)
+      .filter((t) => !EXCLUDED_TABLES.has(t));
 
-    const pgTasks = [
-      { name: 'users', fetch: () => prisma.user.findMany() },
-      { name: 'channels', fetch: () => prisma.channel.findMany() },
-      { name: 'channel_metrics', fetch: () => prisma.channelMetric.findMany() },
-      { name: 'campaigns', fetch: () => prisma.campaign.findMany() },
-      { name: 'posts', fetch: () => prisma.post.findMany() },
-      { name: 'post_channels', fetch: () => prisma.postChannel.findMany() },
-      { name: 'post_assignees', fetch: () => prisma.postAssignee.findMany() },
-      { name: 'post_metrics', fetch: () => prisma.postMetric.findMany() },
-      { name: 'tags', fetch: () => prisma.tag.findMany() },
-      { name: 'post_tags', fetch: () => prisma.postTag.findMany() },
-      { name: 'post_documents', fetch: () => prisma.postDocument.findMany() },
-      { name: 'exchanges', fetch: () => prisma.exchange.findMany() },
-      { name: 'tasks', fetch: () => prisma.task.findMany() },
-      { name: 'task_collaborators', fetch: () => prisma.taskCollaborator.findMany() },
-      { name: 'assets', fetch: () => prisma.asset.findMany() },
-      { name: 'asset_usages', fetch: () => prisma.assetUsage.findMany() },
-      { name: 'kpis', fetch: () => prisma.kpi.findMany() },
-      { name: 'admin_tools', fetch: () => prisma.adminTool.findMany() },
-      { name: 'support_requests', fetch: () => prisma.supportRequest.findMany() },
-      { name: 'notifications', fetch: () => prisma.notification.findMany() },
-    ];
-
-    for (const t of pgTasks) {
+    for (const table of tables) {
       try {
-        const rows = await t.fetch();
-        fs.writeFileSync(path.join(pgDir, `${t.name}.json`), JSON.stringify(rows, jsonReplacer, 2), 'utf-8');
-        consolidated.postgres[t.name] = rows;
-        summary.postgres[t.name] = rows.length;
+        if (!SAFE_IDENT.test(table)) throw new Error('tên bảng không hợp lệ');
+        // Tên bảng lấy từ catalog và đã kiểm tra mẫu ở trên → nối chuỗi an toàn
+        const rows = await prisma.$queryRawUnsafe<unknown[]>(`SELECT * FROM "${table}"`);
+        fs.writeFileSync(path.join(pgDir, `${table}.json`), JSON.stringify(rows, jsonReplacer, 2), 'utf-8');
+        (consolidated.postgres as Record<string, unknown>)[table] = rows;
+        summary.tables[table] = rows.length;
         summary.totalRecords += rows.length;
-        console.log(`  ✓ [PostgreSQL] ${t.name.padEnd(24)}: ${rows.length} bản ghi`);
-      } catch (err: any) {
-        console.error(`  ✗ [PostgreSQL] Lỗi khi sao lưu ${t.name}:`, err.message);
-        summary.postgres[t.name] = { error: err.message };
+        console.log(`  ✓ ${table.padEnd(26)}: ${rows.length} bản ghi`);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        summary.tables[table] = { error: message };
+        summary.failed.push(table);
+        console.error(`  ✗ ${table.padEnd(26)}: ${message}`);
       }
     }
-
-    // Sao lưu bảng raw _prisma_migrations nếu có
-    try {
-      const migrations: any = await prisma.$queryRawUnsafe(`SELECT * FROM "_prisma_migrations" ORDER BY "finished_at" ASC`);
-      fs.writeFileSync(path.join(pgDir, '_prisma_migrations.json'), JSON.stringify(migrations, jsonReplacer, 2), 'utf-8');
-      consolidated.postgres['_prisma_migrations'] = migrations;
-      summary.postgres['_prisma_migrations'] = migrations.length;
-      console.log(`  ✓ [PostgreSQL] _prisma_migrations       : ${migrations.length} bản ghi`);
-    } catch {
-      // bỏ qua nếu không đọc được
-    }
-
+  } finally {
     await prisma.$disconnect();
-  } catch (err: any) {
-    console.error('Lỗi kết nối PostgreSQL:', err);
-    summary.postgres.connectionError = err.message;
   }
 
-  // Lưu file tổng hợp
   fs.writeFileSync(path.join(backupDir, 'full_database_backup.json'), JSON.stringify(consolidated, jsonReplacer, 2), 'utf-8');
   fs.writeFileSync(path.join(backupDir, 'summary.json'), JSON.stringify(summary, null, 2), 'utf-8');
 
   console.log('\n====================================================');
-  console.log('  BACKUP HOÀN TẤT THÀNH CÔNG!');
-  console.log(`  Tổng số bản ghi đã sao lưu: ${summary.totalRecords}`);
-  console.log(`  Vị trí thư mục: ${backupDir}`);
+  console.log(summary.failed.length ? `  SAO LƯU XONG NHƯNG LỖI ${summary.failed.length} BẢNG: ${summary.failed.join(', ')}` : '  SAO LƯU HOÀN TẤT');
+  console.log(`  Tổng số bản ghi: ${summary.totalRecords}`);
   console.log('====================================================');
-
-  return { backupDir, summary };
+  return summary;
 }
 
 runBackup()
-  .then(() => process.exit(0))
+  .then((summary) => process.exit(summary.failed.length ? 1 : 0))
   .catch((err) => {
-    console.error('Fatal backup error:', err);
+    console.error('Lỗi sao lưu:', err);
     process.exit(1);
   });
-
