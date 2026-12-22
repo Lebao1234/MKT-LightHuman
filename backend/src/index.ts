@@ -194,8 +194,10 @@ const start = async () => {
   // Socket.io
   await initSocket(server);
 
-  // Nhắc trước giờ bắt đầu công việc
-  startTaskReminderJob();
+  // Nhắc trước giờ bắt đầu công việc (tắt khi chạy test API với DISABLE_JOBS=1)
+  if (process.env.DISABLE_JOBS !== '1') {
+    startTaskReminderJob();
+  }
 
   // Routes
   app.use('/api/auth', authLimiter);
@@ -264,6 +266,11 @@ const start = async () => {
     const prismaError = prismaErrorResponse(err);
     if (prismaError) {
       return res.status(prismaError.status).json({ error: prismaError.error });
+    }
+
+    // Body JSON vượt giới hạn express.json (1MB) -> 413 thay vì 500
+    if ((err as { type?: string }).type === 'entity.too.large') {
+      return res.status(413).json({ error: 'Dữ liệu gửi lên quá lớn (tối đa 1MB).' });
     }
 
     // Body JSON hỏng

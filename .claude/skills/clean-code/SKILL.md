@@ -1,9 +1,6 @@
 ---
 name: clean-code
 description: Pragmatic coding standards for LightHuman (TypeScript monorepo — React 19, Vite, Express 4, Prisma 6) — concise, direct, OOP-friendly, no over-engineering, no redundant comments, and strict security/rate-limit preservation.
-metadata:
-  version: "2.0"
-  priority: CRITICAL
 ---
 
 # Clean Code - Pragmatic AI Coding Standards
@@ -85,17 +82,13 @@ metadata:
 
 ---
 
-## 🔴 Project Guardrails (LightHuman — OOP, Language, Security & Rate Limit)
+## 🔴 Project Guardrails (LightHuman)
 
-> Never sacrifice object-oriented structure, security checks, or rate limiting in the name of brevity:
+> Rào chắn dự án (xác thực, phân quyền, rate-limit, tiếng Việt, lệnh kiểm chứng) nằm ở **`.claude/agents/lighthuman-coder.md`** — nguồn chuẩn duy nhất. Phần dưới chỉ giữ ghi chú riêng của skill này.
 
-- **Language & Comments (`CLAUDE.md`)**: Write all UI labels, validation/error messages, and meaningful *why* comments in **Vietnamese** (`tiếng Việt`). Never delete existing security/domain *why* comments (e.g., explaining `userStatusCache`, `HybridRateLimitStore`, `UPLOAD_PATHS`, `passwordChangedAt`, or Web Locks).
-- **OOP & Strict TypeScript**: Backend uses `strict: true` (`backend/tsconfig.json`). Preserve clean OOP classes and interfaces (`HttpError` in `helpers/http.ts`, `HybridRateLimitStore implements Store` in `helpers/rateLimitStore.ts`, bounded caches in `helpers/memoryCache.ts`). Avoid `any` in new TypeScript code; read validated inputs via `validBody<T>(req)` / `validQuery<T>(req)`.
-- **Security & Rate-Limit Invariants (DO NOT SIMPLIFY AWAY)**:
-  - Keep `HybridRateLimitStore` (`userOrIpKey`, `/api/auth` limiters, and register any new `POST` multer upload route in `UPLOAD_PATHS` in `backend/src/index.ts`).
-  - Keep `authenticateToken` + `approvedUser` on protected routes (including `authRoute.ts`), `requireSameOriginRequest` on cookie routes, and `invalidateUserStatus(userId)` on user status/role/permission/password changes.
-  - Keep Zod `validate(...)` schemas, `authorizeRoles`, `requirePermission`, and ownership/assignee guards (`helpers/permissions.ts`), plus `prisma.$transaction` on multi-step writes.
-  - Keep `frontend/src/services/api.ts` as the sole authenticated axios client (never store access tokens in `localStorage`).
+- Không bao giờ hy sinh cấu trúc OOP (`HttpError`, `HybridRateLimitStore`, cache có giới hạn), kiểm tra bảo mật hay rate-limit chỉ để code ngắn hơn.
+- TypeScript `strict`: tránh `any` trong code mới; đọc input đã kiểm tra bằng `validBody<T>(req)` / `validQuery<T>(req)`.
+- Không xoá comment *tại sao* về bảo mật/nghiệp vụ (`userStatusCache`, `UPLOAD_PATHS`, `passwordChangedAt`, Web Locks…).
 
 ---
 
@@ -162,6 +155,7 @@ File to edit: backend/src/helpers/permissions.ts
 |-------|-------|---------|
 | **Backend** | TypeScript strict check (`strict: true`) | `cd backend && npx tsc --noEmit` |
 | **Database** | Prisma schema syntax & relations | `cd backend && npx prisma validate` |
+| **API** | Playwright API tests (Postgres Docker local) | `cd backend && npm run test:api` |
 | **Frontend** | ESLint check | `cd frontend && npm run lint` |
 | **Frontend** | Typecheck + Vite production bundle | `cd frontend && npm run build` |
 

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { User } from '../types';
 import { hasSessionHint, logoutSession, refreshSession, setAccessToken, setSessionHint, setSessionLostHandler } from '../services/api';
 
@@ -33,6 +34,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const clearPrivateStorage = useCallback(() => {
+    try {
+      localStorage.removeItem('sid_user_phone');
+    } catch {
+      /* chế độ ẩn danh chặn storage: bỏ qua */
+    }
+  }, []);
 
   // Khôi phục phiên từ cookie refresh khi mở app / tải lại trang
   useEffect(() => {
@@ -60,19 +70,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     setSessionLostHandler(() => {
       setAccessToken(null);
+      queryClient.clear();
+      clearPrivateStorage();
       setUser(null);
       navigate('/login', { replace: true });
     });
     return () => setSessionLostHandler(null);
-  }, [navigate]);
+  }, [navigate, queryClient, clearPrivateStorage]);
 
   const login = useCallback((newToken: string, userData: User) => {
+    queryClient.clear();
     setAccessToken(newToken);
     setSessionHint(true);
     setUser(userData);
     // Mọi vai trò vào Trang chủ; quản trị người dùng nằm trong menu Cài đặt
     navigate('/', { replace: true });
-  }, [navigate]);
+  }, [navigate, queryClient]);
 
   /**
    * Đổi mật khẩu của chính mình thu hồi mọi phiên; máy chủ mở phiên mới cho
@@ -83,11 +96,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const logout = useCallback(() => {
-    // Xoá phiên ở máy ngay, thu hồi trên máy chủ chạy nền
+    // Xoá phiên và cache ở máy ngay, thu hồi trên máy chủ chạy nền
+    queryClient.clear();
+    clearPrivateStorage();
     setUser(null);
     void logoutSession();
     navigate('/login', { replace: true });
-  }, [navigate]);
+  }, [navigate, queryClient, clearPrivateStorage]);
 
   const updateUser = useCallback((userData: Partial<User>) => {
     setUser((prev) => (prev ? { ...prev, ...userData } : prev));

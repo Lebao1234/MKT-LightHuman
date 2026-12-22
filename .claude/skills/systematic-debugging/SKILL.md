@@ -1,13 +1,11 @@
 ---
 name: systematic-debugging
 description: "You MUST use this whenever something is broken, before proposing or making any fix, including quick fixes and when the user is in a hurry: a bug, a failing or red test, a build or CI failure, a crash, a performance problem, unexpected behavior. Finds the root cause in four phases (investigate, compare, test one hypothesis, fix with a reproducible check first) instead of guessing, and stops after three failed fixes to question the design. Not for writing new features."
-license: MIT
-metadata:
-  author: Jesse Vincent (obra/superpowers), adapted for LightHuman
-  version: "2.0.0"
 ---
 
 # Systematic Debugging
+
+> Rào chắn dự án (xác thực, phân quyền, rate-limit, tiếng Việt, lệnh kiểm chứng) nằm ở **`.claude/agents/lighthuman-coder.md`** — nguồn chuẩn duy nhất.
 
 Guessing at fixes feels fast and is slow. Each guess that half-works hides
 the real cause a little deeper, and the third patch usually breaks
@@ -104,10 +102,10 @@ observed, not something you assumed.
 
 ## Phase 4: Implementation
 
-1. **Write a failing reproduction check first.** Since LightHuman has no
-   automated test runner yet, write the smallest reproducible script or command
-   you can run locally (`npx ts-node -e ...`, targeted request reproduction, or
-   failing `tsc`/`eslint` repro). Watch it fail for the exact reason you expect.
+1. **Write a failing reproduction check first.** For API bugs, add a failing
+   Playwright test in `backend/tests/api/` (`npm run test:api`, local Docker
+   Postgres only). Otherwise write the smallest reproducible script or command
+   (`npx ts-node -e ...`, targeted request, failing `tsc`/`eslint` repro). Watch it fail for the exact reason you expect.
 2. **Make one fix** that addresses the root cause. No "while I'm here"
    improvements, no bundled refactors.
    - **Never weaken security or rate limiting as a "fix":** Do not remove `authenticateToken`, `approvedUser`, `requireSameOriginRequest`, `HybridRateLimitStore`, `UPLOAD_PATHS`, Zod `validate`, or `helpers/permissions.ts` guards to silence 401/403/429 errors — fix the underlying cause instead.

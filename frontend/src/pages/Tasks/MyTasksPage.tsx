@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { AlertTriangle, CalendarClock, CalendarRange, Inbox, Sun } from 'lucide-react';
 import { useTasks } from '../../hooks/useTasks';
+import { useReadOnly } from '../../hooks/useReadOnly';
 import type { Task } from '../../types/task';
 import { addDays, endOfDay, isTaskOverdue, startOfDay } from '../../utils/datetime';
 import { TasksShell } from './TasksShell';
@@ -29,6 +30,7 @@ const PRIORITY_RANK = { HIGH: 0, NORMAL: 1, LOW: 2 } as const;
 const whenOf = (t: Task) => t.start_at ?? t.due_at ?? null;
 
 export const MyTasksPage: React.FC = () => {
+  const readOnly = useReadOnly();
   const { tasks, loading } = useTasks({ scope: 'all', limit: 500 });
 
   const groups = useMemo(() => {
@@ -71,14 +73,16 @@ export const MyTasksPage: React.FC = () => {
         !loading && openTotal === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-card border border-dashed border-line bg-surface px-6 py-14 text-center">
             <p className="text-sm font-medium text-fg">Không còn việc nào tồn đọng</p>
-            <p className="text-xs text-fg-subtle">Mọi việc đã xong hoặc đã huỷ. Thêm việc mới khi cần.</p>
-            <button
-              type="button"
-              onClick={() => openCreate()}
-              className="mt-1 text-xs font-medium text-brand-text transition hover:text-brand-hover"
-            >
-              + Thêm công việc
-            </button>
+            <p className="text-xs text-fg-subtle">Mọi việc đã xong hoặc đã huỷ.{!readOnly && ' Thêm việc mới khi cần.'}</p>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => openCreate()}
+                className="mt-1 text-xs font-medium text-brand-text transition hover:text-brand-hover"
+              >
+                + Thêm công việc
+              </button>
+            )}
           </div>
         ) : (
           <div className="flex flex-col gap-4">

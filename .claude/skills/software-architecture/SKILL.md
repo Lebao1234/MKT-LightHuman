@@ -24,7 +24,7 @@ This skill provides guidance for quality-focused software development and archit
   - Reuse libraries already installed in `backend/package.json` and `frontend/package.json` (`prisma`, `zod`, `express-rate-limit`, `helmet`, `jsonwebtoken`, `bcryptjs`, `multer`, `@supabase/supabase-js`, `socket.io`, `redis`, `@tanstack/react-query`, `zustand`, `axios`, `lucide-react`, `exceljs`)
   - Avoid introducing redundant libraries when an existing one already covers the requirement
 - **When custom code IS justified:**
-  - Specific business logic unique to the LightHuman domain (e.g., `helpers/permissions.ts`, `helpers/vnTime.ts`, `helpers/notifyMentions.ts`)
+  - Specific business logic unique to the LightHuman domain (e.g., `helpers/permissions.ts`, `helpers/vnTime.ts`, `helpers/publicQr.ts`)
   - Performance-critical paths with special requirements (e.g., `helpers/userStatusCache.ts`, `helpers/memoryCache.ts`)
   - When external dependencies would be overkill (e.g., `HybridRateLimitStore` Lua script instead of `rate-limit-redis`)
   - Security-sensitive code requiring full control (`helpers/session.ts`, `middlewares/auth.ts`, `middlewares/csrf.ts`, `frontend/src/services/api.ts`)
@@ -43,7 +43,7 @@ This skill provides guidance for quality-focused software development and archit
   - Note: `backend/src/helpers/` and `frontend/src/components/common/` are existing directories in this repo — place only focused, domain-named files inside them rather than generic catch-all files
   - Each module should have a single, clear purpose
 - **Separation of Concerns:**
-  - Do NOT mix complex business rules, permission math, or raw API fetching inside React JSX components — move data orchestration to `frontend/src/hooks/` (TanStack Query), client state to `frontend/src/store/` (Zustand), and HTTP auth/refresh strictly to `frontend/src/services/api.ts`
+  - Do NOT mix complex business rules, permission math, or raw API fetching inside React JSX components — move data orchestration to `frontend/src/hooks/` (TanStack Query), UI-only client state to local state/Context (Zustand chỉ còn ở `src/lib/notify.ts`), and HTTP auth/refresh strictly to `frontend/src/services/api.ts`
   - Keep new/refactored backend controllers thin: input schemas belong in `backend/src/schemas/` (`validate`), permission rules in `backend/src/helpers/permissions.ts`, and reusable multi-step domain/DB workflows in focused domain/service helpers using `prisma.$transaction` rather than bloating HTTP handlers
   - Maintain clear boundaries between modules (`Media`, `Tasks`, `Resources`, `Auth`, `Admin`)
 
@@ -51,7 +51,7 @@ This skill provides guidance for quality-focused software development and archit
 
 - **NIH (Not Invented Here) Syndrome:**
   - Don't replace LightHuman's established JWT + httpOnly refresh + Web Locks auth pipeline (`helpers/session.ts`, `frontend/src/services/api.ts`) or `HybridRateLimitStore` with ad-hoc custom tokens/caches
-  - Don't write custom state management instead of TanStack Query / Zustand
+  - Don't write custom state management instead of TanStack Query (Zustand chỉ còn ở `lib/notify.ts`)
   - Don't hand-roll request validation instead of Zod 4 schemas in `backend/src/schemas/`
 - **Poor Architectural Choices:**
   - Mixing domain/permission logic with React UI components
@@ -73,9 +73,6 @@ This skill provides guidance for quality-focused software development and archit
 
 ## Project Guardrails & Verification (LightHuman)
 
-- **Security & Rate-Limit Preservation**: Architectural refactors must never remove or bypass `HybridRateLimitStore`, `userOrIpKey`, `/api/auth` limiters, `UPLOAD_PATHS` (`uploadLimiter`), `authenticateToken` + `approvedUser`, `requireSameOriginRequest`, `invalidateUserStatus`, `BigInt` `json replacer`, or `frontend/src/services/api.ts`.
-- **Contract Sync**: Keep `Role` (`admin | leader | user`) and `ALL_PERMISSIONS` synced across `backend/prisma/schema.prisma`, `backend/src/helpers/permissions.ts`, and `frontend/src/constants/roles.ts`.
-- **Safe Verification**:
-  - `cd backend && npx tsc --noEmit` (do **not** run `backend` `npm run build` against live `.env` unless intending `prisma migrate deploy`)
-  - `cd frontend && npm run lint && npm run build`
+> Rào chắn dự án (xác thực, phân quyền, rate-limit, tiếng Việt, lệnh kiểm chứng) nằm ở **`.claude/agents/lighthuman-coder.md`** — nguồn chuẩn duy nhất. Phần dưới chỉ giữ ghi chú riêng của skill này.
 
+Refactor kiến trúc không bao giờ được gỡ hay vòng qua các rào chắn đó; tách module xong phải giữ nguyên hợp đồng API (chạy `npm run test:api` trong `backend` để chứng minh).

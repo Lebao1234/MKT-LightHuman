@@ -9,9 +9,9 @@ import type { Request, Response } from 'express';
 export const newShareToken = () => randomBytes(16).toString('hex');
 export const isShareToken = (s: string) => /^[a-f0-9]{32}$/.test(s);
 
-/** Gốc URL công khai của API (PUBLIC_API_URL, không thì lấy từ request). */
+/** Gốc URL công khai của API (PUBLIC_API_URL dạng .../api, không thì lấy từ request kèm /api). */
 export const publicBase = (req: Request) =>
-  process.env.PUBLIC_API_URL?.replace(/\/+$/, '') || `${req.protocol}://${req.get('host')}`;
+  process.env.PUBLIC_API_URL?.replace(/\/+$/, '') || `${req.protocol}://${req.get('host')}/api`;
 
 const NO_STORE = (res: Response) =>
   res.setHeader('Cache-Control', 'no-store').setHeader('X-Robots-Tag', 'noindex, nofollow');

@@ -11,7 +11,7 @@ Complete engineering guide for designing, implementing, and hardening fullstack 
 
 - **Language & Runtime**: TypeScript across both workspaces, Node `22.15.0` (`.nvmrc`), npm workspaces monorepo (`backend`, `frontend`).
 - **Backend**: Express 4, Prisma 6 (PostgreSQL), Supabase Storage (`@supabase/supabase-js`), Socket.io 4 (`@socket.io/redis-adapter`), Redis (`redis`), Zod 4, Multer (memory storage, 10MB max), Helmet, CORS, `express-rate-limit`, `bcryptjs`, `jsonwebtoken`.
-- **Frontend**: React 19, Vite 8, Tailwind CSS v4 (`@tailwindcss/postcss`), React Router DOM v7 (`React.lazy()`), TanStack Query v5, Zustand v5, Axios (single client in `frontend/src/services/api.ts`), `lucide-react`.
+- **Frontend**: React 19, Vite 8, Tailwind CSS v4 (`@tailwindcss/postcss`), React Router DOM v7 (`React.lazy()`), TanStack Query v5, Zustand v5 (chỉ `lib/notify.ts`), Axios (single client in `frontend/src/services/api.ts`), `lucide-react`.
 - **Language Convention**: All UI copy, error messages, validation messages, and code comments must be written in **Vietnamese** (`<html lang="vi">`).
 
 ## Core Capabilities & Architecture
@@ -27,17 +27,7 @@ Keep responsibilities cleanly separated across backend layers (`backend/src/`):
 
 ### 2. Security, Auth & Rate-Limit Invariants (Non-Negotiable)
 
-Never weaken or bypass these core safeguards when building or refactoring features:
-
-- **Startup Secret Check**: `getJwtSecret()` must be >= 32 characters (`process.exit(1)` otherwise). Never hardcode secrets or fallback strings.
-- **Rate Limiting (`backend/src/index.ts`)**: Every limiter must use `HybridRateLimitStore` (atomic Redis Lua `INCR`+`PEXPIRE` when `REDIS_URL` is set, graceful `MemoryStore` fallback). Preserve `userOrIpKey` (HMAC-verified `u:<id>` or IP) on `/api`, dedicated `loginIpLimiter` / `loginAccountLimiter` / `registerLimiter` / `authLimiter` on `/api/auth`, and register every new `POST` file-upload route using `upload` in `UPLOAD_PATHS` so `uploadLimiter` (40 / 10 min) protects server RAM.
-- **Auth, Session & CSRF**: Keep `authenticateToken` + `approvedUser` mounted at `/api` router level and explicitly on protected `/api/auth` routes (`/profile`, `/dashboard`, etc.). Keep `requireSameOriginRequest` (Origin allowlist + `X-Requested-With: XMLHttpRequest`) on cookie endpoints (`/auth/refresh`, `/auth/logout`). Call `invalidateUserStatus(userId)` whenever user approval, role, permissions, password, or existence changes so the 60s `userStatusCache` updates immediately.
-- **RBAC & Object-Level Authorization**: Synchronize `Role` (`admin | leader | user`) and `ALL_PERMISSIONS` across `backend/prisma/schema.prisma`, `backend/src/helpers/permissions.ts`, and `frontend/src/constants/roles.ts`. Derive `user.id` strictly from `req.user` (never `req.body` / `req.params`) and enforce `authorizeRoles`, `requirePermission`, and ownership/assignee guards (`assertCanEditPost`, `assertCanDeletePost`, `assertCanEditCampaign`, `assertCanEditChannel`, task owner/assignee hard lock).
-
-### 3. Frontend Architecture (`frontend/src/`)
-
-- **Single API Client (`src/services/api.ts`)**: All authenticated requests must go through the shared `api` axios instance (in-memory 15m JWT + httpOnly refresh cookie + Web Locks cross-tab refresh). Never store access tokens in `localStorage` or instantiate separate authenticated clients.
-- **State & Routing**: Use TanStack Query hooks (`src/hooks/`) with proper cache invalidation for server state, Zustand (`src/store/`) for client/realtime state, `React.lazy()` + `PrivateRoute` in `App.tsx`, and semantic Light/Luxury Dark CSS tokens in `src/index.css` / `src/lib/themeConfig.ts`.
+> Rào chắn dự án (xác thực, phân quyền, rate-limit, tiếng Việt, lệnh kiểm chứng) nằm ở **`.claude/agents/lighthuman-coder.md`** — nguồn chuẩn duy nhất. Đọc mục 3 ở đó trước khi sửa route, controller, phân quyền hoặc auth.
 
 ## Reference Documentation
 
@@ -62,7 +52,7 @@ Before adding an endpoint, schema, or UI page:
 
 ### 3. Run Static & Build Checks
 
-This repository has no automated test runner; verify every change with:
+Verify every change with (API behaviour is covered by Playwright tests in `backend/tests/api/`):
 
 ```bash
 # Workspace dev (backend :5000 + frontend :5173)
@@ -70,6 +60,9 @@ npm run dev
 
 # Safe backend typecheck (avoid running backend `npm run build` blindly because it runs `prisma migrate deploy`)
 cd backend && npx tsc --noEmit && npx prisma validate
+
+# API tests on local Docker Postgres (one-time: npm run test:api:db)
+cd backend && npm run test:api
 
 # Frontend lint, typecheck, and production bundle
 cd frontend && npm run lint && npm run build

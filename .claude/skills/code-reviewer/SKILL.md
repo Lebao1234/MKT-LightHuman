@@ -1,10 +1,6 @@
 ---
 name: code-reviewer
 description: "You MUST use this when asked to review code: a pull request, a branch, a commit, staged or uncommitted changes, or \"check this before I merge\". Scopes the review to the diff, reads the surrounding code, hunts for real bugs (correctness, security, data loss, concurrency, broken callers, missing tests), verifies every finding against the code before reporting it, and returns a short severity-ranked list with a concrete failure scenario for each. Use it for any language; not for writing new code or for style-only cleanups."
-license: MIT
-metadata:
-  author: claude-code-templates
-  version: "2.0.0"
 ---
 
 # Code Reviewer
@@ -126,13 +122,14 @@ Rules for the report:
 
 ## Project Context & Mandatory Checks (LightHuman)
 
-When reviewing changes in `e:\MKT-LightHuman`, always verify these project-specific invariants (never weaken or omit them):
+> Rào chắn dự án (xác thực, phân quyền, rate-limit, tiếng Việt, lệnh kiểm chứng) nằm ở **`.claude/agents/lighthuman-coder.md`** — nguồn chuẩn duy nhất. Phần dưới chỉ giữ ghi chú riêng của skill này.
 
-- **Stack & Language**: TypeScript monorepo (`backend/`: Express 4 + Prisma 6 PostgreSQL + Supabase Storage + Socket.io 4 + Redis + Zod 4; `frontend/`: React 19 + Vite + Tailwind CSS v4 + TanStack Query + Zustand). User-facing strings, error messages, and comments must remain in **Vietnamese**.
-- **Rate Limiting (`backend/src/index.ts`)**: All limiters must use `HybridRateLimitStore` (`userOrIpKey` for authenticated API traffic, dedicated `loginIpLimiter` / `loginAccountLimiter` / `registerLimiter` / `authLimiter` on `/api/auth`). Any new `POST` upload route using `upload` (multer 10MB RAM buffer) **must** be listed in `UPLOAD_PATHS` so `uploadLimiter` applies.
-- **Auth, Session & CSRF (`middlewares/auth.ts`, `middlewares/csrf.ts`, `routes/authRoute.ts`, `routes/api.ts`)**: Protected routes on `authRoute.ts` must apply both `authenticateToken` and `approvedUser` (enforces account existence, approval, and `passwordChangedAt` JWT revocation). Cookie-auth endpoints (`/auth/refresh`, `/auth/logout`) must keep `requireSameOriginRequest`. Operations that approve, delete, or change user role/permissions/password must call `invalidateUserStatus` so the 60s `userStatusCache` does not serve stale grants.
-- **Authorization & IDOR (`helpers/permissions.ts`)**: Check `authorizeRoles`, `requirePermission`, and resource-level guards (`assertCanEditPost`, `assertCanDeletePost`, `assertCanEditCampaign`, `assertCanEditChannel`, task owner/assignee lock even for admins). Keep `admin | leader | user` and `ALL_PERMISSIONS` synced across `backend/prisma/schema.prisma`, `backend/src/helpers/permissions.ts`, and `frontend/src/constants/roles.ts`.
-- **Persistence, Storage & BigInt**: Watch for raw `JSON.stringify` on Prisma rows containing `BigInt` (`views`, `reach`, `impressions`...), missing `await` / non-atomic multi-table writes, cross-store drift between PostgreSQL (`Prisma`) and Supabase Storage (`attachments`), unvalidated `req.body`/`req.query` missing `validate(...)` Zod schemas, and missing Redis lock (`acquireJobLock`) or `Asia/Ho_Chi_Minh` (`helpers/vnTime.ts`) handling in scheduled jobs.
-- **Frontend Auth & State (`frontend/src/`)**: Authenticated calls must use the single `frontend/src/services/api.ts` axios client (never store access tokens in `localStorage` or bypass refresh/Web Locks). Check `PrivateRoute` role guards, `React.lazy()` route loading, Tailwind v4 light/dark CSS variables, and Socket.io cleanup.
-- **Safe Verification Commands**: The repository currently has **no automated test suite**. Verify safely with `cd backend && npx tsc --noEmit` (do **not** run `backend`'s `npm run build` against live/production `.env` because it executes `prisma migrate deploy`) and `cd frontend && npm run lint && npm run build`.
+Khi review trong repo này, coi mọi vi phạm mục 3 của agent là phát hiện thật (thường Critical/High), đặc biệt:
+- route/handler mới thiếu `validate(...)`, `requirePermission`, hoặc kiểm quyền theo đối tượng (IDOR); `user.id` lấy từ body/params;
+- đổi user/vai trò/quyền/mật khẩu mà thiếu `invalidateUserStatus`; route upload mới không có trong `UPLOAD_PATHS`;
+- `Role`/`ALL_PERMISSIONS` lệch giữa 3 nơi; `JSON.stringify` thô trên dòng có `BigInt`; ghi nhiều bảng không `$transaction`;
+- token truy cập vào `localStorage` hoặc axios instance thứ hai; chuỗi UI/lỗi không phải tiếng Việt;
+- thêm lại chat / MongoDB / @mention.
+- Đổi hợp đồng API mà không cập nhật `backend/tests/api/` → mục "Tests".
 
+Kiểm chứng: `cd backend && npx tsc --noEmit && npm run test:api`, `cd frontend && npm run lint && npm run build`.

@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useReadOnly } from '../../hooks/useReadOnly';
+import { useAuth } from '../../context/AuthContext';
+import { isManagerRole } from '../../constants/roles';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Columns3, List, Pencil, Plus, QrCode, Search, Trash2 } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
@@ -49,6 +51,8 @@ const BudgetBar: React.FC<{ campaign: Campaign }> = ({ campaign }) => {
 // ─── Chi tiết một chiến dịch ─────────────────────────────────────────────────
 
 const CampaignDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBack }) => {
+  const { user } = useAuth();
+  const canManageQr = isManagerRole(user?.role);
   const { data: campaign, isLoading } = useCampaign(id);
   const { data: posts } = usePosts({ campaign_id: id, limit: 100, sort: 'newest' });
   const remove = useDeleteCampaign();
@@ -72,7 +76,9 @@ const CampaignDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={toolbarButton} onClick={() => setShowQr(true)}><QrCode className="h-3.5 w-3.5" /> Mã QR</button>
+          {canManageQr && (
+            <button type="button" className={toolbarButton} onClick={() => setShowQr(true)}><QrCode className="h-3.5 w-3.5" /> Mã QR</button>
+          )}
           {campaign.can_edit && (
             <>
               <button type="button" className={toolbarButton} onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" /> Sửa</button>
@@ -164,6 +170,7 @@ const readView = (): ViewMode => {
 };
 
 const CampaignsPage: React.FC = () => {
+  const { user } = useAuth();
   const readOnly = useReadOnly();
   const [params, setParams] = useSearchParams();
   const selectedId = Number(params.get('id')) || null;
@@ -297,15 +304,17 @@ const CampaignsPage: React.FC = () => {
                       <TableCell className="tnum text-right">{c.cost_per_1k_views != null ? formatVndCompact(c.cost_per_1k_views) : <EmptyCell />}</TableCell>
                       <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="inline-flex items-center justify-end gap-1">
-                          <button
-                            type="button"
-                            aria-label="Mã QR chiến dịch"
-                            title="Mã QR"
-                            onClick={() => setQrCampaign(c)}
-                            className="cursor-pointer rounded p-1.5 text-fg-subtle transition hover:bg-raised hover:text-brand"
-                          >
-                            <QrCode className="h-4 w-4" />
-                          </button>
+                          {isManagerRole(user?.role) && (
+                            <button
+                              type="button"
+                              aria-label="Mã QR chiến dịch"
+                              title="Mã QR"
+                              onClick={() => setQrCampaign(c)}
+                              className="cursor-pointer rounded p-1.5 text-fg-subtle transition hover:bg-raised hover:text-brand"
+                            >
+                              <QrCode className="h-4 w-4" />
+                            </button>
+                          )}
                           {c.can_edit !== false && (
                             <>
                               <button

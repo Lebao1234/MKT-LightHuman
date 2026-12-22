@@ -23,7 +23,7 @@ import { renderTeamReportPage } from '../templates/qr/teamReportPage';
 const OPEN = ['TODO', 'IN_PROGRESS', 'REVIEW'] as const;
 const OPEN_CAMPAIGN = ['PLANNED', 'ACTIVE', 'PAUSED', 'PENDING_REVIEW'] as const;
 
-const reportUrl = (req: Request, token: string) => `${publicBase(req)}/api/public/team-report/${token}`;
+const reportUrl = (req: Request, token: string) => `${publicBase(req)}/public/team-report/${token}`;
 
 /** 'YYYY-MM-DD' (giờ VN) → 0h đầu kỳ: chính ngày đó, hoặc thứ Hai của tuần chứa ngày đó. */
 const periodStart = (period: 'DAY' | 'WEEK', ymd: string): Date => {

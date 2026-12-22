@@ -33,5 +33,9 @@ backups/
 .backups/
 
 
+# Kết quả test API Playwright
+backend/tests/api/.report/
+backend/tests/api/.results/
+
 # Ảnh chụp / log của công cụ Playwright MCP
 .playwright-mcp/

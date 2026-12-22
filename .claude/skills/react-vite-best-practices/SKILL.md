@@ -5,6 +5,8 @@ description: React 19 + Vite + React Router v7 + TanStack Query + Express archit
 
 # React + Vite Best Practices (LightHuman)
 
+> Rào chắn dự án (xác thực, phân quyền, rate-limit, tiếng Việt, lệnh kiểm chứng) nằm ở **`.claude/agents/lighthuman-coder.md`** — nguồn chuẩn duy nhất.
+
 > Architectural principles for LightHuman's **React 19 + Vite 8 + React Router DOM v7 + TanStack Query v5 + Express 4** monorepo (adapted from Next.js App Router concepts — do **not** introduce `'use client'`, `'use server'`, `next/*`, or `app/page.tsx` conventions in this codebase).
 
 ---
@@ -50,7 +52,7 @@ What does this component need?
 | Data Type | Pattern |
 |-----------|---------|
 | **Server data (posts, tasks, KPIs, assets, users)** | TanStack Query hooks (`src/hooks/useMedia.ts`, `useTasks.ts`, `useResourceAssets.ts`, `useUsers.ts`, `useProfile.ts`) |
-| **Client & realtime chat state** | Zustand (`src/store/`) + Contexts (`AuthContext`, `SocketContext`, `SidebarContext`, `ThemeProvider`) |
+| **Client & realtime state** | Contexts (Zustand chỉ trong `lib/notify.ts`) (`AuthContext`, `SocketContext`, `SidebarContext`, `ThemeProvider`) |
 | **Mutations (create/update/delete)** | Mutation hook calling `api` → `queryClient.invalidateQueries(...)` → Vietnamese feedback via `useFeedback` / `GlobalToast` |
 
 Default `queryClient` (`frontend/src/lib/react-query.ts`): `staleTime: 5 minutes`, `refetchOnWindowFocus: false`, `retry: 1`. Override `staleTime` per query only when fresher polling/refetching is required.
@@ -93,7 +95,7 @@ Instead of Next.js Route Handlers or Server Actions, mutations hit versioned RES
 
 ## 5. Performance & Bundle Principles (`frontend/vite.config.ts`)
 
-- **Code Splitting**: Keep `React.lazy()` on all non-auth routes and let Rollup split heavy optional packages (`exceljs`, `emoji-picker-react`, `file-saver`, `socket.io-client`, `engine.io-client`) dynamically on demand.
+- **Code Splitting**: Keep `React.lazy()` on all non-auth routes and let Rollup split heavy optional packages (`exceljs`, `file-saver`, `socket.io-client`, `engine.io-client`) dynamically on demand.
 - **Keep `vendor-react` Minimal**: Only core React packages (`react`, `react-dom`, `react-router`, `react-router-dom`, `scheduler`) belong in `vendor-react`; match `manualChunks` by exact package name, never substring (`id.includes('react')`).
 - **UI Polish**: Reserve async layout height with `.skeleton`, set explicit image dimensions/`aspect-ratio`, respect `usePrefersReducedMotion`, and keep `themeBootScript()` (`<!--theme-boot-->`) intact so Light/Luxury Dark classes apply before first paint.
 
@@ -124,7 +126,7 @@ Instead of Next.js Route Handlers or Server Actions, mutations hit versioned RES
 | Write `'use client'`, `'use server'`, `next/*`, or Next App Router files | Use React 19 + Vite + React Router v7 + Express patterns |
 | Static-import every page in `App.tsx` | Keep `Login`/`Register` static; use `React.lazy()` for all feature pages |
 | Create extra `axios`/`fetch` clients or store JWT in `localStorage` | Use `frontend/src/services/api.ts` exclusively |
-| Put heavy libs (`exceljs`, `emoji-picker-react`) in `vendor` | Let Rollup dynamic-split them only where imported |
+| Put heavy libs (`exceljs`, `file-saver`) in `vendor` | Let Rollup dynamic-split them only where imported |
 | Hardcode light/dark colors or bypass `PrivateRoute` | Use CSS tokens from `index.css` and enforce `PrivateRoute` + backend guards |
 | Skip loading/error states or leave raw English errors | Use `RouteFallback`, `ErrorBoundary`, `.skeleton`, and Vietnamese messages |
 
@@ -139,10 +141,9 @@ frontend/src/
 ├── constants/roles.ts     # Roles & PermissionKey synced with backend
 ├── context/               # AuthContext, SocketContext, SidebarContext
 ├── hooks/                 # TanStack Query hooks & shared UI hooks
-├── lib/                   # react-query.ts, themeConfig.ts
+├── lib/                   # react-query.ts, themeConfig.ts, notify.ts (Zustand)
 ├── pages/                 # Lazy-loaded route pages (Admin, Auth, Dashboard, Media, Resources, Settings, Tasks, User)
 ├── services/api.ts        # Single axios client + refresh/Web Locks
-├── store/                 # Zustand stores
 └── components/            # ThemeProvider, ErrorBoundary, RouteFallback, Layout/, Media/, common/, Button/, reports/
 
 backend/src/
@@ -163,5 +164,6 @@ backend/src/
 ```bash
 cd frontend && npm run lint && npm run build
 cd backend && npx tsc --noEmit
+cd backend && npm run test:api   # khi đổi hợp đồng API
 ```
 

@@ -10,7 +10,10 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "backup": "ts-node scripts/backup.ts",
-    "seed": "prisma db seed"
+    "seed": "prisma db seed",
+    "test:api": "playwright test",
+    "test:api:db": "docker run -d --name lh-api-test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=lighthuman_test -p 55433:5432 postgres:16-alpine",
+    "test:api:report": "playwright show-report tests/api/.report"
   },
   "keywords": [],
   "author": "",
@@ -39,6 +42,7 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/compression": "^1.8.1",
     "@types/cors": "^2.8.17",

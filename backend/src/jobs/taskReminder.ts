@@ -1,7 +1,7 @@
 import { prisma } from '../config/db';
 import { TASK_TYPE_LABEL } from '../schemas/task';
 import { sendRealtimeNotification } from '../sockets/socketManager';
-import { acquireJobLock } from '../config/redis';
+import { acquireJobLock, releaseJobLock } from '../config/redis';
 import { runOverdueDigestTick, runOverdueTick } from './taskOverdue';
 import { runAuditRetentionTick } from './auditRetention';
 
@@ -29,6 +29,7 @@ const LOCK_TTL_MS = TICK_MS - 5_000;
 const MAX_LATE_MS = 60 * 60 * 1000;
 
 let timer: NodeJS.Timeout | null = null;
+let running = false;
 
 const formatTime = (d: Date) =>
   d.toLocaleTimeString('vi-VN', {
@@ -64,9 +65,16 @@ export const runTaskReminderTick = async (now: Date = new Date()): Promise<numbe
     // Chưa tới giờ nhắc, hoặc đã trôi qua quá lâu (server vừa bật lại)
     if (late < 0) continue;
     if (late > MAX_LATE_MS) {
-      await prisma.task.update({ where: { id: task.id }, data: { reminded_at: now } });
+      await prisma.task.updateMany({ where: { id: task.id, reminded_at: null }, data: { reminded_at: now } });
       continue;
     }
+
+    // Giành quyền nhắc trước khi tạo thông báo để hai lượt song song không nhắc trùng
+    const claimed = await prisma.task.updateMany({
+      where: { id: task.id, reminded_at: null },
+      data: { reminded_at: now },
+    });
+    if (claimed.count === 0) continue;
 
     const recipient = task.assignee_id ?? task.owner_id;
     const when  = formatTime(task.start_at);
@@ -92,11 +100,9 @@ export const runTaskReminderTick = async (now: Date = new Date()): Promise<numbe
       });
 
       sendRealtimeNotification(String(recipient), notification);
-
-      // Đóng dấu SAU khi gửi: lỗi ở giữa thì lần chạy sau thử lại
-      await prisma.task.update({ where: { id: task.id }, data: { reminded_at: now } });
       sent++;
     } catch (err) {
+      await prisma.task.updateMany({ where: { id: task.id, reminded_at: now }, data: { reminded_at: null } }).catch(() => {});
       console.error(`Không gửi được nhắc lịch cho công việc ${task.id}:`, err);
     }
   }
@@ -108,19 +114,28 @@ export const startTaskReminderJob = () => {
   if (timer) return;
 
   timer = setInterval(() => {
+    if (running) return;
+    running = true;
     // Giành khoá trước khi quét: nếu không, chạy hai instance là mỗi cuộc họp
     // bị nhắc hai lần, và người dùng nhận hai thông báo giống hệt nhau.
     acquireJobLock(LOCK_KEY, LOCK_TTL_MS)
       .then(async (acquired) => {
         if (!acquired) return;
-        await runTaskReminderTick().catch((err) => console.error('Lỗi vòng chạy nhắc lịch:', err));
-        // Báo việc quá hạn (chuông + email) và mail tóm tắt 8h sáng — xem jobs/taskOverdue.ts
-        await runOverdueTick().catch((err) => console.error('Lỗi vòng báo quá hạn:', err));
-        await runOverdueDigestTick().catch((err) => console.error('Lỗi mail tóm tắt quá hạn:', err));
-        // Dọn nhật ký hoạt động quá hạn lưu (mỗi ngày một lần)
-        await runAuditRetentionTick().catch((err) => console.error('Lỗi dọn nhật ký hoạt động:', err));
+        try {
+          await runTaskReminderTick().catch((err) => console.error('Lỗi vòng chạy nhắc lịch:', err));
+          // Báo việc quá hạn (chuông + email) và mail tóm tắt 8h sáng — xem jobs/taskOverdue.ts
+          await runOverdueTick().catch((err) => console.error('Lỗi vòng báo quá hạn:', err));
+          await runOverdueDigestTick().catch((err) => console.error('Lỗi mail tóm tắt quá hạn:', err));
+          // Dọn nhật ký hoạt động quá hạn lưu (mỗi ngày một lần)
+          await runAuditRetentionTick().catch((err) => console.error('Lỗi dọn nhật ký hoạt động:', err));
+        } finally {
+          await releaseJobLock(LOCK_KEY);
+        }
       })
-      .catch((err) => console.error('Lỗi giành khoá job nhắc lịch:', err));
+      .catch((err) => console.error('Lỗi giành khoá job nhắc lịch:', err))
+      .finally(() => {
+        running = false;
+      });
   }, TICK_MS);
 
   // Không giữ tiến trình sống chỉ vì bộ đếm này
