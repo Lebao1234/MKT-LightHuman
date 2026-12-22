@@ -22,6 +22,7 @@ import {
 } from '../../components/Settings';
 import { isAdminRole } from '../../constants/roles';
 import { InstallAppCard } from '../../components/Settings/InstallAppCard';
+import { PushNotificationCard } from '../../components/Settings/PushNotificationCard';
 
 type TabKey = 'profile' | 'account' | 'appearance' | 'notifications' | 'team-reports';
 
@@ -181,7 +182,10 @@ export const SettingsPage: React.FC = () => {
             )}
 
             {activeTab === 'notifications' && (
-              <NotificationsTab preferences={preferences} onChange={setPreference} />
+              <>
+                <PushNotificationCard />
+                <NotificationsTab preferences={preferences} onChange={setPreference} />
+              </>
             )}
           </div>
 

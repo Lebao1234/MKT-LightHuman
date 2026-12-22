@@ -8,6 +8,7 @@
    - Trang HTML: luôn lấy mạng trước → bản deploy mới hiện ngay; chỉ khi mất
      mạng mới trả trang offline.
    - /assets/* (tên có mã băm, không bao giờ đổi nội dung): lấy bộ đệm trước.
+   - Thông báo đẩy: backend gửi {title, body, url, tag} (helpers/webPush.ts).
    Đổi VERSION khi sửa file này để dọn bộ đệm cũ.
    ========================================================================== */
 const VERSION = 'lh-v1';
@@ -60,4 +61,48 @@ self.addEventListener('fetch', (event) => {
       })
     );
   }
+});
+
+// ─── THÔNG BÁO ĐẨY ────────────────────────────────────────────────────────────
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { title: 'LightHuman', body: event.data ? event.data.text() : '' };
+  }
+  event.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      // Đang mở và nhìn LightHuman: toast trong app đã báo, không hiện thêm (trừ thông báo thử)
+      const watching = wins.some((c) => c.visibilityState === 'visible' && c.focused);
+      if (watching && data.tag !== 'lh-test') return;
+      await self.registration.showNotification(data.title || 'LightHuman', {
+        body: data.body || '',
+        icon: '/pwa/icon-192.png',
+        badge: '/pwa/icon-192.png',
+        tag: data.tag,
+        lang: 'vi',
+        data: { url: data.url || '/' },
+      });
+    })()
+  );
+});
+
+// Bấm thông báo: dùng lại cửa sổ LightHuman đang mở nếu có, không thì mở mới
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const win = wins.find((c) => new URL(c.url).origin === self.location.origin);
+      if (win) {
+        await win.focus();
+        if ('navigate' in win) return win.navigate(target);
+        return undefined;
+      }
+      return self.clients.openWindow(target);
+    })()
+  );
 });

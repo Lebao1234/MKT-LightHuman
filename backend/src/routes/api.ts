@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import * as notificationController from '../controllers/NotificationController';
+import * as pushController from '../controllers/PushController';
 import * as noteImageController from '../controllers/NoteImageController';
 import * as userController from '../controllers/UserController';
 import * as taskController from '../controllers/TaskController';
@@ -10,7 +11,7 @@ import * as assetController from '../controllers/AssetController';
 import * as channelController from '../controllers/ChannelController';
 import * as channelDocumentController from '../controllers/ChannelDocumentController';
 import { channelDocumentListQuerySchema, saveChannelDocumentSchema, syncChannelDocumentSchema } from '../schemas/channelDocument';
-import { emailPreferencesSchema } from '../schemas/notification';
+import { emailPreferencesSchema, pushSubscribeSchema, pushUnsubscribeSchema } from '../schemas/notification';
 import { listAuditLogsQuerySchema } from '../schemas/audit';
 import * as campaignController from '../controllers/CampaignController';
 import * as campaignPlanShareController from '../controllers/CampaignPlanShareController';
@@ -234,6 +235,12 @@ router.put('/notifications/read-all', notificationController.markAllAsRead);
 router.get('/notifications/email-preferences', notificationController.getEmailPreferences);
 router.put('/notifications/email-preferences', validate({ body: emailPreferencesSchema }), notificationController.updateEmailPreferences);
 router.put('/notifications/:id/read', notificationController.markNotificationAsRead);
+
+// Thông báo đẩy (Web Push) — thiết bị của chính người đang đăng nhập
+router.get('/push/public-key', h(pushController.publicKey));
+router.post('/push/subscribe', validate({ body: pushSubscribeSchema }), h(pushController.subscribe));
+router.post('/push/unsubscribe', validate({ body: pushUnsubscribeSchema }), h(pushController.unsubscribe));
+router.post('/push/test', h(pushController.test));
 
 // --- ASSETS & GOOGLE DRIVE RESOURCES ROUTERS ---
 router.get('/assets', requirePermission('resources.view', 'resources.manage'), assetController.getAssets);

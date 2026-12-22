@@ -41,7 +41,7 @@ import {
 import { channelDocumentListQuerySchema, saveChannelDocumentSchema, syncChannelDocumentSchema } from '../../schemas/channelDocument';
 import { bulkCreateAssetsSchema, bulkDeleteAssetsSchema, createAssetSchema, recordUsageSchema, updateAssetSchema } from '../../schemas/asset';
 import { bulkIdsSchema } from '../../schemas/common';
-import { emailPreferencesSchema } from '../../schemas/notification';
+import { emailPreferencesSchema, pushSubscribeSchema, pushUnsubscribeSchema } from '../../schemas/notification';
 import {
   createContactSchema,
   createCustomerSchema,
@@ -458,6 +458,15 @@ export const API_SECTIONS: ApiSection[] = [
       'GET /notifications/email-preferences': { summary: 'Tuỳ chọn nhận email của tôi' },
       'PUT /notifications/email-preferences': { summary: 'Lưu các loại email muốn tắt', body: emailPreferencesSchema },
       'PUT /notifications/:id/read': { summary: 'Đánh dấu một thông báo đã đọc' },
+      'GET /push/public-key': { summary: 'Khoá công khai VAPID để trình duyệt đăng ký thông báo đẩy', description: 'enabled = false khi server chưa cấu hình VAPID.' },
+      'POST /push/subscribe': {
+        summary: 'Bật thông báo đẩy cho thiết bị này',
+        description: 'endpoint chỉ nhận HTTPS tới push service chính thức (Google, Mozilla, Apple, Microsoft) — chặn SSRF.',
+        body: pushSubscribeSchema,
+        status: 201,
+      },
+      'POST /push/unsubscribe': { summary: 'Tắt thông báo đẩy cho thiết bị này', body: pushUnsubscribeSchema },
+      'POST /push/test': { summary: 'Gửi thử một thông báo đẩy tới các thiết bị của tôi' },
     },
   },
 ];

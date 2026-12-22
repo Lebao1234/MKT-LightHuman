@@ -56,6 +56,7 @@ model User {
   adminToolChecks    AdminTool[]
   refreshSessions    RefreshSession[]
   notifications      Notification[]
+  pushSubscriptions  PushSubscription[]
   teamReportShares   TeamReportShare[]
   campaignPlanShares CampaignPlanShare[] @relation("CampaignPlanShareCreator")
   customers          Customer[]          @relation("CustomerOwner")
@@ -828,6 +829,25 @@ model RefreshSession {
   @@index([family_id])
   @@index([expires_at])
   @@map("refresh_sessions")
+}
+
+// Thiết bị đã bật thông báo đẩy (Web Push). Một người có thể có nhiều thiết bị;
+// endpoint do trình duyệt cấp, duy nhất trên toàn hệ thống. Bảng kỹ thuật — không
+// ghi nhật ký hoạt động. Push service trả 404/410 thì xoá dòng (helpers/webPush.ts).
+model PushSubscription {
+  id           Int       @id @default(autoincrement())
+  user_id      Int
+  endpoint     String    @unique
+  p256dh       String
+  auth         String
+  user_agent   String?
+  created_at   DateTime  @default(now())
+  last_used_at DateTime?
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@map("push_subscriptions")
 }
 
 model Notification {

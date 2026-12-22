@@ -117,6 +117,9 @@ const viewerWriteAllowed = (req: AuthRequest): boolean => {
   // Thông báo của chính mình: đánh dấu đã đọc, tuỳ chọn email
   if (req.method === 'PUT' && /^\/notifications\/(read-all|\d+\/read|email-preferences)$/.test(path)) return true;
 
+  // Thông báo đẩy trên thiết bị của chính mình (bật / tắt / gửi thử)
+  if (req.method === 'POST' && /^\/push\/(subscribe|unsubscribe|test)$/.test(path)) return true;
+
   // Hồ sơ của chính mình: tên, ảnh đại diện, đổi mật khẩu (controller vẫn kiểm tra quyền)
   const own = path.match(/^\/users\/(\d+)(\/avatar|\/reset-password)?$/);
   if (own && own[1] === self) {

@@ -1,4 +1,5 @@
 import { Server as HttpServer } from 'http';
+import { payloadFromNotification, pushToUser } from '../helpers/webPush';
 import { Server, Socket } from 'socket.io';
 import { verifyAccessToken, type AccessClaims } from '../helpers/session';
 import { corsOriginHandler } from '../config/cors';
@@ -113,6 +114,11 @@ export const initSocket = async (server: HttpServer) => {
 
 // Hàm gửi thông báo tức thời tới User cụ thể
 export const sendRealtimeNotification = (userId: string | number, notification: unknown): boolean => {
+  // Thông báo đẩy tới điện thoại / máy tính kể cả khi đã đóng web (không chờ, không ném lỗi).
+  // Service worker tự bỏ qua nếu người dùng đang mở LightHuman (đã có toast trong app).
+  const payload = payloadFromNotification(notification);
+  if (payload) void pushToUser(Number(userId), payload);
+
   if (!io) return false;
   emitToUser(userId, 'notification', notification);
   return true;
