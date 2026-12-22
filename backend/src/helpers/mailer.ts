@@ -126,116 +126,157 @@ export interface EmailListItem {
 }
 
 export interface EmailTemplate {
-  /** Nhãn nhỏ góc phải đầu thư (vd. "Phối hợp", "Quá hạn") */
+  /** Nhãn nhỏ trên tiêu đề (vd. "Phối hợp", "Quá hạn") */
   tag?: string;
-  /** Dòng tiêu đề lớn trong thân mail */
+  /** Dòng tiêu đề lớn (nằm trên dải navy đầu thư) */
   heading: string;
   /** Đoạn mở đầu (văn bản thuần, tự escape) */
   intro: string;
-  /** Tên đối tượng chính (tên việc / chiến dịch), in đậm đầu khung chi tiết */
+  /** Tên đối tượng chính (tên việc / chiến dịch), in đậm đầu thẻ chi tiết */
   highlight?: string;
   rows?: EmailRow[];
   list?: EmailListItem[];
   cta?: { label: string; path: string };
-  /** Màu nhấn: brand (xanh navy + vàng) hoặc danger (cam đỏ) */
+  /** Màu nhấn: brand (navy + vàng) hoặc danger (cam đỏ, cho mail quá hạn) */
   tone?: 'brand' | 'danger';
 }
 
 // Màu nhận diện lấy từ logo LightHuman
 const NAVY = '#13294B';
+const NAVY_SOFT = '#1E3A66';
 const GOLD = '#F0CF64';
+const GOLD_DEEP = '#C9A227';
 const DANGER = '#C2410C';
+const INK = '#1F2A3D';
+const MUTED = '#6B7489';
+const LINE = '#E6E9F0';
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
-/** Logo PNG công khai (frontend/public/brand). Gmail không hiện SVG/base64 nên phải là URL. */
-const logoUrl = () => process.env.MAIL_LOGO_URL?.trim() || `${appUrl()}/brand/lh-logo-full.png`;
+/** Logo trắng cho dải navy (frontend/public/brand). Gmail không hiện SVG/base64 nên phải là URL công khai. */
+const logoUrl = () => process.env.MAIL_LOGO_URL?.trim() || `${appUrl()}/brand/lh-logo-white.png`;
 
-/** Dựng HTML (bảng + style inline để mọi trình đọc mail hiển thị giống nhau) + bản text thuần. */
+/** Chia mảng thành từng cặp để xếp lưới 2 cột. */
+const pairs = <T,>(arr: T[]): T[][] => arr.reduce<T[][]>((acc, x, i) => (i % 2 ? acc[acc.length - 1].push(x) : acc.push([x]), acc), []);
+
+/**
+ * Dựng HTML (bảng + style inline để Gmail/Outlook hiển thị giống nhau; khối
+ * <style> chỉ thêm co giãn cho điện thoại) + bản text thuần.
+ */
 export const renderEmail = (t: EmailTemplate, recipientName?: string | null): { html: string; text: string } => {
   const danger = t.tone === 'danger';
-  const accent = danger ? DANGER : NAVY;
+  const accent = danger ? DANGER : GOLD;
   const base = appUrl();
   const ctaUrl = t.cta ? `${base}${t.cta.path}` : null;
   const e = escapeHtml;
 
+  // ── Nhãn loại mail (trên tiêu đề, trong dải navy)
   const tagHtml = t.tag
-    ? `<span style="display:inline-block;padding:5px 11px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:${danger ? DANGER : NAVY};background:${danger ? '#FFF1EA' : '#FDF6DC'};border:1px solid ${danger ? '#FBD3C0' : '#F3E3A6'}">${e(t.tag)}</span>`
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 14px"><tr><td style="padding:5px 12px;border-radius:999px;background:${danger ? DANGER : GOLD};font-size:11px;line-height:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:${danger ? '#FFFFFF' : NAVY}">${e(t.tag)}</td></tr></table>`
     : '';
 
+  // ── Thông tin chi tiết: lưới 2 cột, mỗi ô một nhãn + giá trị
   const rows = t.rows ?? [];
-  const rowsHtml = rows
-    .map(
-      (r, i) => `<tr>
-        <td style="padding:11px 0;${i ? 'border-top:1px solid #E9ECF2;' : ''}width:112px;vertical-align:top;font-size:12px;line-height:20px;color:#7A8499">${e(r.label)}</td>
-        <td style="padding:11px 0;${i ? 'border-top:1px solid #E9ECF2;' : ''}vertical-align:top;font-size:14px;line-height:20px;font-weight:600;color:${r.danger ? DANGER : '#1F2A3D'}">${e(r.value).replace(/\n/g, '<br>')}</td>
-      </tr>`
-    )
-    .join('');
+  const cell = (r: EmailRow) => `<td class="lh-cell" width="48%" valign="top" style="padding:12px 14px;background:#FFFFFF;border:1px solid ${LINE};border-radius:10px">
+      <div style="font-size:11px;line-height:16px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#97A0B3">${e(r.label)}</div>
+      <div style="margin-top:4px;font-size:14px;line-height:20px;font-weight:700;color:${r.danger ? DANGER : INK}">${e(r.value).replace(/\n/g, '<br>')}</div>
+    </td>`;
+  const gridHtml = rows.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="lh-grid" style="border-collapse:separate;border-spacing:0 10px">
+        ${pairs(rows)
+          .map((p) => `<tr>${cell(p[0])}<td class="lh-gap" width="12" style="width:12px;min-width:12px;font-size:0;line-height:0">&nbsp;</td>${p[1] ? cell(p[1]) : '<td class="lh-cell lh-empty" width="48%">&nbsp;</td>'}</tr>`)
+          .join('')}
+      </table>`
+    : '';
 
-  const detailsHtml = t.highlight || rowsHtml
-    ? `<tr><td style="padding:22px 36px 0">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F7F8FB;border:1px solid #E9ECF2;border-left:4px solid ${danger ? DANGER : GOLD};border-radius:10px">
-          ${t.highlight ? `<tr><td style="padding:16px 20px ${rowsHtml ? '4px' : '16px'};font-size:17px;line-height:24px;font-weight:700;color:${NAVY}">${e(t.highlight)}</td></tr>` : ''}
-          ${rowsHtml ? `<tr><td style="padding:4px 20px 6px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rowsHtml}</table></td></tr>` : ''}
+  const detailsHtml = t.highlight || gridHtml
+    ? `<tr><td class="lh-pad" style="padding:24px 36px 0">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F6F8FB;border-radius:14px">
+          <tr><td style="padding:${t.highlight ? '18px' : '8px'} 18px ${gridHtml ? '8px' : '18px'}">
+            ${t.highlight ? `<table role="presentation" cellpadding="0" cellspacing="0"><tr>
+              <td valign="top" style="padding:7px 10px 0 0"><div style="width:10px;height:10px;border-radius:3px;background:${danger ? DANGER : GOLD}"></div></td>
+              <td style="font-size:18px;line-height:25px;font-weight:800;color:${NAVY};letter-spacing:-.01em">${e(t.highlight)}</td>
+            </tr></table>` : ''}
+            ${gridHtml}
+          </td></tr>
         </table>
       </td></tr>`
     : '';
 
-  const listHtml = (t.list ?? []).length
-    ? `<tr><td style="padding:18px 36px 0">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E9ECF2;border-radius:10px">
-          ${(t.list ?? [])
-            .map(
-              (it, i) => `<tr><td style="padding:13px 18px;${i ? 'border-top:1px solid #E9ECF2;' : ''}">
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-                  <td style="width:14px;vertical-align:top;padding-top:6px"><div style="width:8px;height:8px;border-radius:50%;background:${it.danger ? DANGER : GOLD}"></div></td>
-                  <td>
-                    <div style="font-size:14px;line-height:20px;font-weight:600;color:#1F2A3D">${e(it.title)}</div>
-                    <div style="font-size:12px;line-height:18px;margin-top:2px;color:${it.danger ? DANGER : '#7A8499'}">${e(it.meta)}</div>
-                  </td>
-                </tr></table>
-              </td></tr>`
-            )
-            .join('')}
-        </table>
+  // ── Danh sách (mail tóm tắt): mỗi việc một thẻ, viền trái màu
+  const list = t.list ?? [];
+  const listHtml = list.length
+    ? `<tr><td class="lh-pad" style="padding:22px 36px 0">
+        ${list
+          .map(
+            (it) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 10px;border:1px solid ${LINE};border-left:4px solid ${it.danger ? DANGER : GOLD};border-radius:10px;background:#FFFFFF">
+              <tr><td style="padding:13px 16px">
+                <div style="font-size:14px;line-height:20px;font-weight:700;color:${INK}">${e(it.title)}</div>
+                <div style="margin-top:3px;font-size:12.5px;line-height:18px;color:${it.danger ? DANGER : MUTED}">${e(it.meta)}</div>
+              </td></tr>
+            </table>`
+          )
+          .join('')}
       </td></tr>`
     : '';
 
+  // ── Nút hành động + link dự phòng
   const ctaHtml = ctaUrl && t.cta
-    ? `<tr><td style="padding:28px 36px 0">
-        <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:9px;background:${accent}">
-          <a href="${e(ctaUrl)}" style="display:inline-block;padding:13px 24px;font-size:14px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:9px">${e(t.cta.label)} &nbsp;&rarr;</a>
+    ? `<tr><td class="lh-pad" style="padding:26px 36px 0">
+        <table role="presentation" cellpadding="0" cellspacing="0" class="lh-btn"><tr><td align="center" style="border-radius:10px;background:${danger ? DANGER : NAVY}">
+          <a href="${e(ctaUrl)}" style="display:inline-block;padding:14px 28px;font-size:14.5px;line-height:18px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:10px">${e(t.cta.label)} &nbsp;&rarr;</a>
         </td></tr></table>
+        <div style="margin-top:12px;font-size:12px;line-height:18px;color:#97A0B3">Nút không bấm được? Mở <a href="${e(ctaUrl)}" style="color:${NAVY_SOFT};text-decoration:underline;word-break:break-all">${e(ctaUrl.replace(/^https?:\/\//, ''))}</a></div>
       </td></tr>`
     : '';
 
   const greet = recipientName ? `Chào <b style="color:${NAVY}">${e(recipientName)}</b>,` : 'Chào bạn,';
+  const preheader = e(t.highlight ? `${t.heading}: ${t.highlight}` : t.intro);
 
-  const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${e(t.heading)}</title></head>
-<body style="margin:0;padding:0;background:#EEF1F6;font-family:${FONT};-webkit-font-smoothing:antialiased">
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0">${e(t.highlight ? `${t.heading}: ${t.highlight}` : t.intro)}</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EEF1F6;padding:32px 12px">
-    <tr><td align="center">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#FFFFFF;border-radius:16px;overflow:hidden;box-shadow:0 1px 3px rgba(19,41,75,.08)">
-        <tr><td style="height:6px;background:${danger ? DANGER : GOLD};font-size:0;line-height:0">&nbsp;</td></tr>
-        <tr><td style="padding:14px 30px 10px;border-bottom:1px solid #EEF0F4">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-            <td style="vertical-align:middle"><a href="${e(base)}" style="text-decoration:none"><img src="${e(logoUrl())}" width="150" alt="LightHuman" style="display:block;width:150px;height:auto;border:0;color:${NAVY};font-size:18px;font-weight:700"></a></td>
-            <td align="right" style="vertical-align:middle">${tagHtml}</td>
-          </tr></table>
+  const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light"><title>${e(t.heading)}</title>
+<style>
+  @media only screen and (max-width:600px){
+    .lh-outer{padding:0 !important}
+    .lh-card{border-radius:0 !important}
+    .lh-pad{padding-left:20px !important;padding-right:20px !important}
+    .lh-hero{padding:24px 20px 26px !important}
+    .lh-h1{font-size:22px !important;line-height:29px !important}
+    .lh-grid{border-spacing:0 !important;margin:10px 0 !important}
+    .lh-cell{display:block !important;width:auto !important;margin-bottom:10px !important}
+    .lh-gap,.lh-empty{display:none !important}
+    .lh-btn{width:100% !important}
+    .lh-btn a{display:block !important}
+  }
+</style></head>
+<body style="margin:0;padding:0;background:#EDF0F5;font-family:${FONT};-webkit-font-smoothing:antialiased">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${preheader}&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EDF0F5">
+    <tr><td class="lh-outer" align="center" style="padding:36px 12px">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="lh-card" style="max-width:600px;background:#FFFFFF;border-radius:18px;overflow:hidden;box-shadow:0 10px 30px -12px rgba(19,41,75,.25)">
+
+        <!-- Đầu thư: dải navy, logo trắng, nhãn + tiêu đề -->
+        <tr><td class="lh-hero" style="background:${NAVY};background-image:linear-gradient(135deg,${NAVY} 0%,${NAVY_SOFT} 100%);padding:28px 36px 30px">
+          <a href="${e(base)}" style="text-decoration:none"><img src="${e(logoUrl())}" width="132" alt="LightHuman" style="display:block;width:132px;height:auto;border:0;color:#FFFFFF;font-size:18px;font-weight:700"></a>
+          <div style="height:26px;line-height:26px;font-size:0">&nbsp;</div>
+          ${tagHtml}
+          <div class="lh-h1" style="font-size:25px;line-height:33px;font-weight:800;color:#FFFFFF;letter-spacing:-.015em">${e(t.heading)}</div>
         </td></tr>
-        <tr><td style="padding:28px 36px 0;font-size:23px;line-height:31px;font-weight:800;color:${NAVY};letter-spacing:-.01em">${e(t.heading)}</td></tr>
-        <tr><td style="padding:12px 36px 0;font-size:15px;line-height:24px;color:#4A5568">${greet}<br>${e(t.intro)}</td></tr>
+        <tr><td style="height:4px;background:${accent};font-size:0;line-height:0">&nbsp;</td></tr>
+
+        <!-- Lời chào -->
+        <tr><td class="lh-pad" style="padding:28px 36px 0;font-size:15px;line-height:24px;color:#4A5568">${greet}<br>${e(t.intro)}</td></tr>
         ${detailsHtml}
         ${listHtml}
         ${ctaHtml}
-        <tr><td style="padding:32px 36px 0"><div style="border-top:1px solid #EEF0F4;font-size:0;line-height:0">&nbsp;</div></td></tr>
-        <tr><td style="padding:14px 36px 28px;font-size:12px;line-height:19px;color:#98A1B3">
-          Email tự động từ hệ thống nội bộ <b style="color:#6B7489">LightHuman</b>. Không cần trả lời thư này.<br>
-          Muốn nhận ít email hơn? Tắt từng loại trong <a href="${e(base)}/settings/notifications" style="color:${NAVY};text-decoration:underline">Cài đặt → Thông báo</a>.
+
+        <!-- Chân thư -->
+        <tr><td class="lh-pad" style="padding:30px 36px 0"><div style="border-top:1px solid ${LINE};font-size:0;line-height:0">&nbsp;</div></td></tr>
+        <tr><td class="lh-pad" style="padding:16px 36px 28px;font-size:12px;line-height:19px;color:#97A0B3">
+          Email tự động từ hệ thống nội bộ <b style="color:${MUTED}">LightHuman</b> — không cần trả lời thư này.<br>
+          Muốn nhận ít email hơn? Tắt từng loại trong <a href="${e(base)}/settings/notifications" style="color:${NAVY_SOFT};text-decoration:underline">Cài đặt → Thông báo</a>.
         </td></tr>
       </table>
-      <div style="padding:18px 0 0;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#A3ACBD;font-family:${FONT}">Light Human · Personnel Love</div>
+
+      <div style="margin-top:20px;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#9AA3B5;font-family:${FONT}"><span style="color:${GOLD_DEEP}">&#9670;</span>&nbsp; Light Human · Personnel Love &nbsp;<span style="color:${GOLD_DEEP}">&#9670;</span></div>
     </td></tr>
   </table>
 </body></html>`;
@@ -247,7 +288,7 @@ export const renderEmail = (t: EmailTemplate, recipientName?: string | null): { 
     t.intro,
     ...(t.highlight ? ['', t.highlight] : []),
     ...rows.map((r) => `- ${r.label}: ${r.value}`),
-    ...(t.list ?? []).map((i) => `• ${i.title} — ${i.meta}`),
+    ...list.map((i) => `• ${i.title} — ${i.meta}`),
     ...(ctaUrl && t.cta ? ['', `${t.cta.label}: ${ctaUrl}`] : []),
     '',
     `Tắt email: ${base}/settings/notifications`,
