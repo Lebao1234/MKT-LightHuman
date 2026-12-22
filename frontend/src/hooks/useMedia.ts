@@ -241,6 +241,21 @@ export const useSavePost = () => {
   });
 };
 
+export type ReviewDecision = 'approve' | 'return';
+
+/** Duyệt / trả lại bài đang Chờ duyệt (POST /posts/:id/review). Ghi chú duyệt hiện ở timeline nên làm mới cả 'notes'. */
+export const useReviewPost = () => {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, decision, comment }: { id: number; decision: ReviewDecision; comment?: string }) =>
+      withErrorMessage(
+        async () => (await api.post<Post>(`/posts/${id}/review`, { decision, ...(comment ? { comment } : {}) })).data,
+        'Không gửi được kết quả duyệt.'
+      ),
+    onSuccess: () => invalidate('posts', 'post', 'notes'),
+  });
+};
+
 export const useDeletePost = () => {
   const invalidate = useInvalidate();
   return useMutation({

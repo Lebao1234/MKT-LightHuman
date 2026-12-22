@@ -6,6 +6,7 @@ import { Panel } from '../../components/Reports/Panel';
 import { PostFormModal } from '../../components/Media/PostFormModal';
 import { NoteTimeline } from '../../components/Media/NoteTimeline';
 import { AssigneesPanel, MetricEntryForm } from '../../components/Media/PostPanels';
+import { ReviewBar } from '../../components/Media/ReviewBar';
 import { BarTrend } from '../../components/Media/BarTrend';
 import { EmptyState, engagementOf, formatNumber, Modal } from '../../components/Media/MediaUi';
 import { StatusBadge } from '../../components/common/StatusBadge';
@@ -116,6 +117,8 @@ const PostDetailPage: React.FC = () => {
             )}
           </div>
         </div>
+
+        <ReviewBar post={post} />
 
         <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
           <div className="flex min-w-0 flex-col gap-5">

@@ -113,6 +113,18 @@ const postFields = {
 export const createPostSchema = z.object(postFields).strict();
 export const updatePostSchema = z.object(postFields).partial().strict();
 
+// Duyệt bài: trả lại bắt buộc có góp ý để người viết biết cần sửa gì
+export const reviewPostSchema = z
+  .object({
+    decision: z.enum(['approve', 'return']),
+    comment:  z.string().trim().max(2000, 'Góp ý tối đa 2000 ký tự.').optional(),
+  })
+  .strict()
+  .refine((d) => d.decision === 'approve' || Boolean(d.comment), {
+    message: 'Cần ghi góp ý khi trả lại bài.',
+    path: ['comment'],
+  });
+
 export const updatePostChannelSchema = z
   .object({
     url:          optionalHttpUrl(),
@@ -292,6 +304,7 @@ export type ListCampaignsQuery    = z.infer<typeof listCampaignsQuerySchema>;
 export type CreatePostInput       = z.infer<typeof createPostSchema>;
 export type UpdatePostInput       = z.infer<typeof updatePostSchema>;
 export type UpdatePostChannelInput = z.infer<typeof updatePostChannelSchema>;
+export type ReviewPostInput       = z.infer<typeof reviewPostSchema>;
 export type ListPostsQuery        = z.infer<typeof listPostsQuerySchema>;
 export type SetAssigneesInput     = z.infer<typeof setAssigneesSchema>;
 export type CreatePostMetricInput = z.infer<typeof createPostMetricSchema>;

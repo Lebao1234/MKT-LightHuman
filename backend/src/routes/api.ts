@@ -48,6 +48,7 @@ import {
   metricRangeQuerySchema,
   overviewQuerySchema,
   setAssigneesSchema,
+  reviewPostSchema,
   updateCampaignSchema,
   updateChannelSchema,
   updateNoteSchema,
@@ -154,6 +155,7 @@ router.get('/posts/:id', requirePermission('media.view', 'media.manage'), h(post
 router.put('/posts/:id', requirePermission('media.view', 'media.manage'), validate({ body: updatePostSchema }), h(postController.update));
 router.delete('/posts/:id', requirePermission('media.view', 'media.manage'), h(postController.remove));
 router.post('/posts/bulk-delete', requirePermission('media.view', 'media.manage'), validate({ body: bulkIdsSchema }), h(postController.bulkRemove));
+router.post('/posts/:id/review', requirePermission('media.view', 'media.manage'), validate({ body: reviewPostSchema }), h(postController.review));
 router.put('/posts/:id/assignees', requirePermission('media.view', 'media.manage'), validate({ body: setAssigneesSchema }), h(postController.setAssignees));
 router.put('/posts/:id/channels/:channelId', requirePermission('media.view', 'media.manage'), validate({ body: updatePostChannelSchema }), h(postController.updatePostChannel));
 router.patch('/posts/:id/channels/:channelId', requirePermission('media.view', 'media.manage'), validate({ body: updatePostChannelSchema }), h(postController.updatePostChannel));

@@ -19,6 +19,7 @@ import {
   listPostsQuerySchema,
   metricRangeQuerySchema,
   overviewQuerySchema,
+  reviewPostSchema,
   setAssigneesSchema,
   updateCampaignSchema,
   updateChannelSchema,
@@ -49,6 +50,7 @@ import {
   updateCustomerSchema,
 } from '../../schemas/customer';
 import { createTeamReportSchema, previewTeamReportQuerySchema } from '../../schemas/teamReport';
+import { listAuditLogsQuerySchema } from '../../schemas/audit';
 
 /* ==========================================================================
    DANH MỤC API — đọc file này để biết hệ thống có những API nào.
@@ -261,6 +263,11 @@ export const API_SECTIONS: ApiSection[] = [
       'DELETE /posts/:id': { summary: 'Xoá bài đăng', description: 'Chủ bài hoặc quản lý (người thực hiện không xoá được). Xoá kèm tệp đính kèm.' },
       'POST /posts/bulk-delete': { summary: 'Xoá nhiều bài đăng', description: BULK_DELETE_NOTE, body: bulkIdsSchema, returns: 'BulkDeleteResult' },
       'PUT /posts/:id/assignees': { summary: 'Đặt danh sách người thực hiện', body: setAssigneesSchema },
+      'POST /posts/:id/review': {
+        summary: 'Duyệt hoặc trả lại bài đang Chờ duyệt',
+        description: 'Chỉ người duyệt (admin, leader, quyền media.manage). Duyệt → APPROVED; trả lại → PRODUCING, bắt buộc có góp ý. Ghi ghi chú vào timeline và báo người phụ trách/người thực hiện. Bài không còn Chờ duyệt → 409.',
+        body: reviewPostSchema,
+      },
       'PUT /posts/:id/channels/:channelId': { summary: 'Cập nhật bài trên một kênh (link, ngày đăng)', body: updatePostChannelSchema },
       'PATCH /posts/:id/channels/:channelId': { summary: 'Cập nhật một phần bài trên một kênh', body: updatePostChannelSchema },
       'POST /posts/:id/documents': { summary: 'Tải tệp đính kèm', upload: { field: 'file' }, status: 201 },
@@ -423,6 +430,20 @@ export const API_SECTIONS: ApiSection[] = [
       'POST /assets/:id/usage': { summary: 'Ghi nhận lượt dùng tài nguyên', body: recordUsageSchema, status: 201 },
       'POST /note-images': { summary: 'Tải ảnh minh hoạ cho ghi chú cá nhân', upload: { field: 'file' }, status: 201 },
       'DELETE /note-images': { summary: 'Xoá ảnh ghi chú cá nhân', body: z.object({ url: z.string().describe('URL ảnh đã tải lên') }) },
+    },
+  },
+
+  // ─── Nhật ký hoạt động ─────────────────────────────────────────────────────
+  {
+    tag: 'Audit logs',
+    description: 'Ai sửa/xoá gì, lúc nào (ghi tự động qua Prisma extension, giữ 365 ngày)',
+    perm: 'managers',
+    routes: {
+      'GET /audit-logs': {
+        summary: 'Nhật ký hoạt động (phân trang theo con trỏ)',
+        description: 'Admin, leader và Ban lãnh đạo xem được.',
+        query: listAuditLogsQuerySchema,
+      },
     },
   },
 

@@ -13,6 +13,8 @@ import {
   assertCanEditPost,
   assertRefsExist,
   canEditPostRecord,
+  hasPermission,
+  isManager,
   isMediaManager,
   isManagerOrOwner,
 } from '../helpers/permissions';
@@ -24,6 +26,7 @@ import type {
   SetAssigneesInput,
   UpdatePostChannelInput,
   UpdatePostInput,
+  ReviewPostInput,
 } from '../schemas/media';
 import type { BulkIdsInput } from '../schemas/common';
 import { runBulkDelete } from '../helpers/bulk';
@@ -215,6 +218,56 @@ const assertChannelsExist = async (channelIds: number[]) => {
   }
 };
 
+// ─── THÔNG BÁO QUANH VIỆC DUYỆT BÀI ──────────────────────────────────────────
+
+type Actor = NonNullable<AuthRequest['user']>;
+
+/** Gửi thông báo trong app (lưu DB rồi đẩy socket). Lỗi chỉ ghi log, không làm hỏng thao tác chính. */
+const notifyAboutPost = async (
+  userIds: number[],
+  post: { id: number; title: string },
+  actor: Actor,
+  msg: { type: string; title: string; content: string }
+) => {
+  const ids = [...new Set(userIds)].filter((uid) => uid !== actor.id);
+  if (ids.length === 0) return;
+  try {
+    const created = await prisma.notification.createManyAndReturn({
+      data: ids.map((uid) => ({
+        user_id:     uid,
+        type:        msg.type,
+        title:       msg.title,
+        content:     msg.content,
+        author_name: actor.name || null,
+        ref_type:    'post',
+        ref_id:      post.id,
+        ref_title:   post.title,
+        is_read:     false,
+      })),
+    });
+    for (const n of created) sendRealtimeNotification(n.user_id, n);
+  } catch (err) {
+    console.error('Không gửi được thông báo bài đăng:', err);
+  }
+};
+
+/** Người duyệt được bài: khớp isMediaManager (admin, leader, quyền media.manage). Ban lãnh đạo không duyệt. */
+const approverIds = async (): Promise<number[]> => {
+  const users = await prisma.user.findMany({
+    where:  { approved: true, role: { not: 'viewer' } },
+    select: { id: true, role: true, permissions: true },
+  });
+  return users.filter((u) => isManager(u) || hasPermission(u, 'media.manage')).map((u) => u.id);
+};
+
+/** Bài vừa chuyển sang Chờ duyệt: báo cho người duyệt. */
+const notifySubmittedForReview = async (post: { id: number; title: string }, actor: Actor) =>
+  notifyAboutPost(await approverIds(), post, actor, {
+    type:    'review',
+    title:   `${actor.name || 'Một đồng nghiệp'} gửi bài chờ duyệt`,
+    content: `Bài "${post.title}" đang chờ duyệt.`,
+  });
+
 const assertStatusTransitionAllowed = (
   user: AuthRequest['user'] & {},
   nextStatus: string | undefined,
@@ -283,6 +336,8 @@ export const create = async (req: AuthRequest, res: Response) => {
     },
     include: listInclude,
   });
+
+  if (post.status === 'REVIEW') await notifySubmittedForReview(post, user);
 
   res.status(201).json(present(post, user));
 };
@@ -376,7 +431,51 @@ export const update = async (req: AuthRequest, res: Response) => {
     return tx.post.update({ where: { id }, data: payload, include: listInclude });
   });
 
+  if (post.status === 'REVIEW' && current.status !== 'REVIEW') await notifySubmittedForReview(post, user);
+
   res.json(present(post, user));
+};
+
+// ─── DUYỆT / TRẢ LẠI BÀI ──────────────────────────────────────────────────────
+
+export const review = async (req: AuthRequest, res: Response) => {
+  const user = req.user!;
+  const id = requireId(req.params.id);
+  if (!isMediaManager(user)) {
+    throw new HttpError(403, 'Chỉ quản lý (admin, trưởng nhóm) hoặc người có quyền Quản lý Truyền thông mới được duyệt bài.');
+  }
+  const data = validBody<ReviewPostInput>(req);
+
+  const post = await prisma.post.findUnique({
+    where:  { id },
+    select: { id: true, title: true, owner_id: true, assignees: { select: { user_id: true } } },
+  });
+  if (!post) throw notFound('Không tìm thấy bài đăng.');
+
+  const approve = data.decision === 'approve';
+  const note = approve
+    ? `Đã duyệt bài.${data.comment ? ` Góp ý: ${data.comment}` : ''}`
+    : `Trả lại để sửa: ${data.comment}`;
+
+  const updated = await prisma.$transaction(async (tx) => {
+    // Chỉ đổi khi bài vẫn đang Chờ duyệt: hai người bấm cùng lúc thì người sau nhận 409
+    const changed = await tx.post.updateMany({
+      where: { id, status: 'REVIEW' },
+      data:  { status: approve ? 'APPROVED' : 'PRODUCING' },
+    });
+    if (changed.count === 0) throw new HttpError(409, 'Bài không còn ở trạng thái Chờ duyệt.');
+    await tx.exchange.create({ data: { post_id: id, writer_id: user.id, content: note } });
+    return tx.post.findUniqueOrThrow({ where: { id }, include: listInclude });
+  });
+
+  const recipients = [post.owner_id, ...post.assignees.map((a) => a.user_id)].filter((uid): uid is number => uid !== null);
+  await notifyAboutPost(recipients, post, user, {
+    type:    'review',
+    title:   approve ? `${user.name || 'Quản lý'} đã duyệt bài` : `${user.name || 'Quản lý'} trả lại bài cần sửa`,
+    content: approve ? `Bài "${post.title}" đã được duyệt.${data.comment ? ` Góp ý: ${data.comment}` : ''}` : `Bài "${post.title}": ${data.comment}`,
+  });
+
+  res.json(present(updated, user));
 };
 
 // ─── CẬP NHẬT LINK & NGÀY ĐĂNG TỪNG KÊNH ─────────────────────────────────────

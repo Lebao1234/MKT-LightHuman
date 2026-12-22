@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Bell, AtSign, Check, CheckCheck, Clock, ExternalLink, MessageSquare, UserPlus, AlarmClock } from 'lucide-react';
+import { Bell, AtSign, Check, CheckCheck, ClipboardCheck, Clock, ExternalLink, MessageSquare, UserPlus, AlarmClock } from 'lucide-react';
 import { useSocket, AppNotification } from '../context/SocketContext';
 import { notificationLink } from '../lib/notificationLink';
 import { useNavigate } from 'react-router-dom';
@@ -22,6 +22,7 @@ const NotifIcon = ({ type }: { type: string }) => {
   if (type === 'mention') return <AtSign className="w-4 h-4 text-brand" />;
   if (type === 'assignment') return <UserPlus className="w-4 h-4 text-brand" />;
   if (type === 'reminder') return <AlarmClock className="w-4 h-4 text-warn" />;
+  if (type === 'review') return <ClipboardCheck className="w-4 h-4 text-brand" />;
   return <Bell className="w-4 h-4 text-fg-muted" />;
 };
 
