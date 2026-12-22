@@ -13,7 +13,7 @@ Lưu ý: `README.md` đã lỗi thời (còn mô tả module CRM/Customer cũ đ
 Chạy từ thư mục gốc:
 - `npm run dev` — chạy đồng thời backend (`:5000`, ts-node-dev) và frontend (`:5173`, Vite)
 - `npm run build` — build backend rồi frontend
-- `npm run backup` — chạy `backend/scripts/backup.ts`
+- `npm run backup` — chạy `backend/scripts/backup.ts`: xuất MỌI bảng schema public ra JSON trong `.backups/` (đọc danh sách bảng từ `information_schema`, bỏ `refresh_sessions`). Bản sao lưu khôi phục được (pg_dump, mã hoá) chạy mỗi đêm trên GitHub Actions — xem `docs/backup-restore.md`.
 
 Backend (`cd backend`):
 - `npm run prisma:generate` — sinh Prisma Client (cần chạy sau khi sửa `schema.prisma` hoặc mới clone)
@@ -41,7 +41,7 @@ Express 4 + Socket.io, khởi động trong `backend/src/index.ts` (`connectAllD
 - **PostgreSQL (Prisma, `prisma/schema.prisma`)**: dữ liệu nghiệp vụ có quan hệ — User, Channel, Campaign, Post (+assignees/tags/documents/metrics), Exchange (ghi chú timeline, không còn @mention/tag tên), Task, Asset, Customer (+contacts/documents), `Notification`, `RefreshSession`. Số liệu (views, reach…) là `BigInt`; `index.ts` đã đặt `json replacer` để serialize — không tự `JSON.stringify` BigInt.
 - **Supabase Storage**: file upload (multer giữ file trong RAM, tối đa 10MB, nên có `uploadLimiter` riêng — thêm route upload mới thì thêm vào `UPLOAD_PATHS` ở `index.ts`).
 
-Luồng request: `routes/api.ts` → `authenticateToken` + `approvedUser` áp ở cấp router (mọi route dưới `/api`) → `validate({ body/query: zodSchema })` (schemas trong `src/schemas/`, Zod 4) → controller. `routes/authRoute.ts` tách riêng (login/register/refresh/logout) với rate-limit riêng.
+Luồng request: `routes/api.ts` → `authenticateToken` + `approvedUser` áp ở cấp router (mọi route dưới `/api`) → `readOnlyViewer` + `auditContext` (cũng ở cấp router; CI kiểm tra đúng nguyên văn hai dòng `router.use(...)` này — đừng gộp/đổi) → `validate({ body/query: zodSchema })` (schemas trong `src/schemas/`, Zod 4) → controller. `routes/authRoute.ts` tách riêng (login/register/refresh/logout) với rate-limit riêng.
 
 Quy ước controller mới (module Media): bọc bằng `asyncHandler` (alias `h`), ném `HttpError`/`forbidden`/`notFound` từ `helpers/http.ts`; handler lỗi tập trung ở cuối `index.ts` map sang `{ error }` (cả lỗi Prisma, multer, CORS). Các controller cũ (User, Task, Asset…) còn tự try/catch.
 
@@ -62,8 +62,16 @@ Role enum `admin | leader | user | viewer` — phải đồng bộ giữa `schem
 - **Quyền với Khách hàng** (`CustomerController.ts` + `assertCanEditCustomer`): cần `customers.view` để xem/thêm (có trong quyền mặc định của `user`; admin có thể tắt riêng từng người); sửa/xoá khách, người liên hệ, file: người phụ trách hoặc quản lý (admin, leader, `customers.manage`). Chỉ quản lý được giao khách cho người khác.
 - **Quyền với Task** (`TaskController.ts`, không nằm ở route): người thường chỉ thấy việc mình tạo / được giao / cộng tác; sửa nếu là owner hoặc assignee; xoá nếu là owner. Ai có quyền `tasks.team` (admin, leader có sẵn; user phải được bật) thì xem/sửa/xoá việc của cả team. Báo cáo QR team (`TeamReportController`, chỉ admin) cũng đọc việc của mọi thành viên.
 
+### Nhật ký hoạt động (`helpers/audit.ts`)
+- `prisma` trong `config/db.ts` là client ĐÃ GẮN Prisma extension `withAudit`: mọi create/update/upsert/delete/…Many trên model trong `AUDITED_MODELS` tự ghi vào bảng `audit_logs` (ai, hành động, đối tượng, `{field: [trước, sau]}`). Controller không gọi gì thêm. Thêm model nghiệp vụ mới → thêm vào `AUDITED_MODELS` (và `AUDIT_ENTITY_LABEL` ở `frontend/src/types/audit.ts`).
+- Chỉ ghi khi có ngữ cảnh request (middleware `auditContext`, request ghi đã đăng nhập) và request kết thúc với status < 400; job nền / script / seed không ghi. Trường nhạy cảm (`pass|token|secret|hash`) chỉ ghi `[đã ẩn]`.
+- `prismaBase` = client gốc KHÔNG ghi nhật ký: chỉ dùng cho việc kỹ thuật (đọc/ghi `audit_logs`, health check, script). Code nghiệp vụ luôn dùng `prisma`.
+- Kiểu tham số transaction: dùng `TxClient` từ `config/db.ts`, KHÔNG dùng `Prisma.TransactionClient` (client đã gắn extension có kiểu khác).
+- Xem qua `GET /api/audit-logs` (admin, leader, viewer) và trang `/admin/activity`. Giữ 365 ngày (`jobs/auditRetention.ts`, dọn mỗi ngày một lần qua `job_runs`).
+
 ### Realtime & job nền
 - `sockets/socketManager.ts`: Socket.io (có Redis adapter khi có `REDIS_URL`), **chỉ** dùng để đẩy thông báo (`sendRealtimeNotification`) vào room `user:{id}` (bắt tay bằng JWT). Không còn chat, không còn trạng thái online. Notification lưu PostgreSQL rồi đẩy qua socket. @mention đã gỡ hẳn (bảng `note_mentions` đã drop ở migration `20261215110000`) — đừng thêm lại.
+- `GET /healthz` (ngoài `/api`, không rate-limit, kết quả đệm 15s): kiểm tra cả DB. `.github/workflows/keep-alive.yml` gọi nó mỗi 10 phút để Render gói Free không ngủ (cần biến repo `BACKEND_URL`); `.github/workflows/db-backup.yml` sao lưu mỗi đêm (cần secret `BACKUP_DATABASE_URL`, `BACKUP_PASSPHRASE`).
 - `jobs/taskReminder.ts`: tick mỗi 60s nhắc trước giờ bắt đầu task; giành khoá Redis (`acquireJobLock`) để nhiều instance không nhắc trùng. Giờ hiển thị theo `Asia/Ho_Chi_Minh` (`helpers/vnTime.ts`).
 - Graceful shutdown ngắt Prisma, Redis (timeout cứng 10s).
 

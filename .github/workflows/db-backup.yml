@@ -1,0 +1,119 @@
+# Sao lưu PostgreSQL mỗi đêm (02:00 giờ VN) bằng pg_dump, MÃ HOÁ rồi lưu thành
+# artifact của GitHub Actions trong 30 ngày.
+#
+# Repo này CÔNG KHAI: artifact của repo công khai tải được bởi người khác, nên
+# bản dump BẮT BUỘC mã hoá (AES-256, gpg). Thiếu passphrase thì workflow dừng
+# với lỗi — không bao giờ lưu bản không mã hoá.
+#
+# Cấu hình (Settings → Secrets and variables → Actions → Secrets):
+#   BACKUP_DATABASE_URL  chuỗi kết nối SESSION POOLER (cổng 5432) — dùng đúng giá
+#                        trị DIRECT_URL trong backend/.env. Không dùng
+#                        DATABASE_URL (cổng 6543, pgbouncer=true): pg_dump không
+#                        chạy qua transaction pooler.
+#   BACKUP_PASSPHRASE    mật khẩu mã hoá ≥ 20 ký tự. CẤT Ở NƠI KHÁC (trình quản lý
+#                        mật khẩu) — mất nó là không giải mã được bản sao lưu.
+# Chưa đặt BACKUP_DATABASE_URL thì workflow tự bỏ qua.
+#
+# Khôi phục: xem docs/backup-restore.md.
+
+name: Database backup
+
+on:
+  schedule:
+    - cron: '0 19 * * *' # 19:00 UTC = 02:00 giờ VN
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: pg_dump → mã hoá → artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      # Cùng bản chính (major) với Supabase (PostgreSQL 17): pg_dump cũ hơn máy chủ sẽ từ chối chạy
+      PG_IMAGE: postgres:17-alpine
+    steps:
+      - name: Kiểm tra cấu hình
+        id: cfg
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::notice::Repo chưa đặt secret BACKUP_DATABASE_URL — bỏ qua sao lưu."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "${#BACKUP_PASSPHRASE}" -lt 20 ]; then
+            echo "::error::Thiếu hoặc quá ngắn BACKUP_PASSPHRASE (cần ≥ 20 ký tự). Không sao lưu bản không mã hoá lên repo công khai."
+            exit 1
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      - name: pg_dump (schema public)
+        if: steps.cfg.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/bk"
+          echo "STAMP=$(TZ=Asia/Ho_Chi_Minh date +%Y-%m-%d_%H%M)" >> "$GITHUB_ENV"
+          # Chuỗi kết nối truyền qua biến môi trường (-e), không nằm trên dòng lệnh.
+          # refresh_sessions: chỉ lấy cấu trúc, bỏ dữ liệu (băm token đăng nhập — vô dụng khi khôi phục).
+          docker run --rm --user "$(id -u):$(id -g)" -e DATABASE_URL -v "$RUNNER_TEMP/bk:/out" "$PG_IMAGE" \
+            sh -c 'pg_dump "$DATABASE_URL" --format=custom --compress=9 --no-owner --no-privileges \
+                     --schema=public --exclude-table-data=public.refresh_sessions --file=/out/db.dump \
+                   && pg_restore --list /out/db.dump > /out/toc.txt'
+          tables=$(grep -c ' TABLE DATA ' "$RUNNER_TEMP/bk/toc.txt" || true)
+          size=$(du -h "$RUNNER_TEMP/bk/db.dump" | cut -f1)
+          # Chặn bản dump rỗng/hỏng âm thầm (DB hiện có ~30 bảng)
+          if [ "$tables" -lt 20 ]; then
+            echo "::error::Bản dump bất thường: chỉ có $tables bảng dữ liệu."
+            exit 1
+          fi
+          echo "TABLES=$tables" >> "$GITHUB_ENV"
+          echo "DUMP_SIZE=$size" >> "$GITHUB_ENV"
+          echo "Dump hợp lệ: $tables bảng dữ liệu, $size"
+
+      - name: Mã hoá (AES-256) và kiểm tra giải mã được
+        if: steps.cfg.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/bk"
+          out="lighthuman-db-$STAMP.dump.gpg"
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --s2k-digest-algo SHA512 --s2k-count 65011712 \
+            --output "$out" db.dump
+          # Xoá bản rõ ngay — chỉ bản mã hoá được rời khỏi máy chạy
+          shred -u db.dump toc.txt
+          # Giải mã thử và đọc mục lục: đảm bảo bản lưu thật sự khôi phục được
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 --decrypt "$out" \
+            | docker run --rm -i "$PG_IMAGE" pg_restore --list > /dev/null
+          sha256sum "$out" > "$out.sha256"
+          echo "OUT=$out" >> "$GITHUB_ENV"
+
+      - name: Lưu artifact (30 ngày)
+        if: steps.cfg.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthuman-db-${{ env.STAMP }}
+          path: |
+            ${{ runner.temp }}/bk/${{ env.OUT }}
+            ${{ runner.temp }}/bk/${{ env.OUT }}.sha256
+          retention-days: 30
+          compression-level: 0 # đã nén + mã hoá
+          if-no-files-found: error
+
+      - name: Tóm tắt
+        if: steps.cfg.outputs.enabled == 'true'
+        run: |
+          {
+            echo "### Sao lưu cơ sở dữ liệu"
+            echo "- Tệp: \`$OUT\` (mã hoá AES-256)"
+            echo "- Số bảng dữ liệu: $TABLES · Kích thước dump: $DUMP_SIZE"
+            echo "- Lưu 30 ngày. Cách khôi phục: \`docs/backup-restore.md\`"
+          } >> "$GITHUB_STEP_SUMMARY"

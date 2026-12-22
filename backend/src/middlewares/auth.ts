@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { verifyAccessToken } from '../helpers/session';
 import { getUserStatus } from '../helpers/userStatusCache';
 import { hasAnyPermission, type PermissionKey } from '../helpers/permissions';
+import { discardAuditContext, flushAuditContext, runWithAuditContext, type AuditContext } from '../helpers/audit';
 
 export interface AuthRequest extends Request {
   user?: {
@@ -135,4 +136,19 @@ const viewerWriteAllowed = (req: AuthRequest): boolean => {
 export const readOnlyViewer = (req: AuthRequest, res: Response, next: NextFunction) => {
   if (req.user?.role !== 'viewer' || SAFE_METHODS.has(req.method) || viewerWriteAllowed(req)) return next();
   return res.status(403).json({ error: 'Tài khoản Ban lãnh đạo chỉ có quyền xem, không thể thêm, sửa hay xoá dữ liệu.' });
+};
+
+// ─── NHẬT KÝ HOẠT ĐỘNG ───────────────────────────────────────────────────────
+// Mở ngữ cảnh ghi nhật ký (người thao tác + IP) cho request GHI; Prisma
+// extension trong helpers/audit.ts đọc ngữ cảnh này. Nhật ký chỉ được ghi khi
+// response kết thúc thành công (status < 400).
+export const auditContext = (req: AuthRequest, res: Response, next: NextFunction) => {
+  if (!req.user || SAFE_METHODS.has(req.method)) return next();
+  const ctx: AuditContext = { actorId: req.user.id, ip: req.ip ?? null, pending: [], flushed: false };
+  // 'close' luôn phát (kể cả khi client ngắt giữa chừng), 'finish' thì không
+  res.once('close', () => {
+    if (res.statusCode < 400) void flushAuditContext(ctx);
+    else discardAuditContext(ctx); // request lỗi: bỏ hàng đợi, không ghi gì thêm
+  });
+  return runWithAuditContext(ctx, next);
 };

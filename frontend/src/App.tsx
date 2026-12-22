@@ -48,6 +48,7 @@ const KpiPlanDocPage     = lazy(() => import('./pages/Media/KpiPlanDocPage'));
 const SettingsPage       = lazy(() => import('./pages/Settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
 const ResourceHubPage    = lazy(() => import('./pages/Resources/ResourceHubPage').then(m => ({ default: m.ResourceHubPage })));
 const RolesPage          = lazy(() => import('./pages/Admin/RolesPage'));
+const ActivityLogPage    = lazy(() => import('./pages/Admin/ActivityLogPage'));
 const CustomersPage      = lazy(() => import('./pages/Customers/CustomersPage'));
 const NoAccessPage       = lazy(() => import('./pages/NoAccessPage'));
 
@@ -184,6 +185,11 @@ function App() {
             <Route path="/admin/roles" element={
               <PrivateRoute allowedRoles={[ROLE.ADMIN]}>
                 <RolesPage />
+              </PrivateRoute>
+            }/>
+            <Route path="/admin/activity" element={
+              <PrivateRoute allowedRoles={[ROLE.ADMIN, ROLE.LEADER, ROLE.VIEWER]}>
+                <ActivityLogPage />
               </PrivateRoute>
             }/>
 

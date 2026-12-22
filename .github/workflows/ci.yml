@@ -101,7 +101,8 @@ jobs:
             const fs = require("fs");
             const checks = [
               ["backend/src/index.ts", ["HybridRateLimitStore", "userOrIpKey", "UPLOAD_PATHS", "uploadLimiter", "loginIpLimiter", "loginAccountLimiter", "registerLimiter", "authLimiter", "apiLimiter", "json replacer"]],
-              ["backend/src/routes/api.ts", ["router.use(authenticateToken, approvedUser)"]],
+              ["backend/src/routes/api.ts", ["router.use(authenticateToken, approvedUser)", "router.use(readOnlyViewer, auditContext)"]],
+              ["backend/src/middlewares/auth.ts", ["export const readOnlyViewer", "export const auditContext"]],
               ["backend/src/routes/authRoute.ts", ["requireSameOriginRequest", "authenticateToken, approvedUser"]],
               ["frontend/src/services/api.ts", ["withCredentials: true", "XMLHttpRequest"]],
             ];
