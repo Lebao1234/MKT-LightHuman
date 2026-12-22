@@ -36,6 +36,7 @@ const UserProfilePage    = lazy(() => import('./pages/User/Profile'));
 const AdminProfilePage   = lazy(() => import('./pages/Admin/Profile'));
 const MediaOverview      = lazy(() => import('./pages/Media/OverviewPage'));
 const ExecutiveDashboard = lazy(() => import('./pages/Executive/ExecutiveDashboardPage'));
+const MonthlyReport      = lazy(() => import('./pages/Reports/MonthlyReportPage'));
 const PostsPage          = lazy(() => import('./pages/Media/PostsPage'));
 const PostNotebookPage   = lazy(() => import('./pages/Media/PostNotebookPage'));
 const PostDetailPage     = lazy(() => import('./pages/Media/PostDetailPage'));
@@ -116,6 +117,11 @@ function App() {
             {['/', '/dashboard', '/reports'].map((path) => (
               <Route key={path} path={path} element={<HomeRoute />} />
             ))}
+            <Route path="/reports/monthly" element={
+              <PrivateRoute allowedRoles={ALL_ROLES} requiredPermissions={['media.view', 'media.manage']}>
+                <MonthlyReport />
+              </PrivateRoute>
+            }/>
             {/* Link cũ của Bảng điều hành: nay chính là trang chủ */}
             <Route path="/executive" element={<Navigate to="/" replace />} />
 

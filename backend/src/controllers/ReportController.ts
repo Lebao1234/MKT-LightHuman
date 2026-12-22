@@ -136,9 +136,15 @@ const loadChannelTrend = async (q: OverviewQuery, start: Date, end: Date, truncU
 const pctChange = (cur: number, prev: number): number | null =>
   prev === 0 ? (cur === 0 ? 0 : null) : Math.round(((cur - prev) / prev) * 1000) / 10;
 
+/** Cửa sổ của một tháng cụ thể (giờ VN), dùng cho báo cáo tháng. */
+const monthWindow = (ym: string): { start: Date; end: Date; unit: Unit } => {
+  const [y, m] = ym.split('-').map(Number);
+  return { start: vnMidnight(y, m - 1, 1), end: vnMidnight(y, m, 1), unit: 'day' };
+};
+
 const computeOverview = async (q: OverviewQuery) => {
   const now = new Date();
-  const win = rangeWindow(q.range, now);
+  const win = q.month ? monthWindow(q.month) : rangeWindow(q.range, now);
   const end = win.end;
   let start = win.start;
   let unit: Unit = win.unit;
@@ -156,8 +162,14 @@ const computeOverview = async (q: OverviewQuery) => {
   // Kỳ hiện tại chỉ tính tới thời điểm này; kỳ trước cùng độ dài, ngay trước đó
   const effectiveEnd = end.getTime() > now.getTime() ? now : end;
   const span = effectiveEnd.getTime() - start.getTime();
-  const prevStart = new Date(start.getTime() - span);
-  const isAllTime = q.range === 'all';
+  // Báo cáo một tháng đã qua: so với TRỌN tháng liền trước (11/2026 ↔ 10/2026), không
+  // phải một khoảng cùng số ngày — đúng cách đọc báo cáo tháng. Tháng đang chạy thì
+  // vẫn so cùng độ dài như các kỳ khác.
+  const fullPastMonth = Boolean(q.month) && end.getTime() <= now.getTime();
+  const prevStart = fullPastMonth
+    ? vnMidnight(Number(q.month!.slice(0, 4)), Number(q.month!.slice(5, 7)) - 2, 1)
+    : new Date(start.getTime() - span);
+  const isAllTime = !q.month && q.range === 'all';
 
   const [currentPosts, previousPosts, currentChannel, previousChannel] = await Promise.all([
     loadTotals(q, start, end),
@@ -448,7 +460,7 @@ const computeOverview = async (q: OverviewQuery) => {
 
 export const overview = async (req: AuthRequest, res: Response) => {
   const q = validQuery<OverviewQuery>(req);
-  const key = `overview:${q.range}:${q.channel_id ?? ''}:${q.campaign_id ?? ''}`;
+  const key = `overview:${q.month ?? q.range}:${q.channel_id ?? ''}:${q.campaign_id ?? ''}`;
 
   const cached = cache.get(key);
   if (cached) return res.json(cached);

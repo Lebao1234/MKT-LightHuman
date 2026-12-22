@@ -323,6 +323,38 @@ input:focus, textarea:focus, select:focus {
   to   { opacity: 1; transform: translateY(0); }
 }
 
+/* ==========================================================================
+   BÁO CÁO THÁNG — "tờ giấy" luôn sáng + chế độ in A4
+   --------------------------------------------------------------------------
+   .paper khai báo lại token màu sáng: báo cáo xem / in luôn nền trắng chữ đen
+   kể cả khi giao diện đang ở chế độ tối (in nền tối thì chữ trắng sẽ mất).
+   Khi in: chỉ còn bản .print-only (portal ngoài #root), các khối không bị cắt
+   đôi giữa hai trang.
+   ========================================================================== */
+.paper {
+  --color-canvas: #fbfaf6;  --color-surface: #ffffff; --color-surface-alt: #f5f2e7; --color-raised: #ece7d5;
+  --color-line: #e5e0cf;    --color-line-strong: #b8af94; --color-divider: #eee9dc;
+  --color-fg: #000000;      --color-fg-body: #202020; --color-fg-muted: #545454; --color-fg-subtle: #767676;
+  --color-fg-faint: #999999; --color-fg-empty: #cccccc;
+  --color-brand: #000040;   --color-brand-text: #967414; --color-brand-soft: #fbf6e4;
+  --color-ok: #0f8a5f;      --color-warn: #b26a00; --color-danger: #d13b3b;
+  background: #ffffff;
+  color: #000000;
+  color-scheme: light;
+}
+
+.print-only { display: none; }
+
+@media print {
+  @page { size: A4; margin: 12mm 12mm 14mm; }
+  html, body { background: #ffffff !important; }
+  body > *:not(.print-only) { display: none !important; }
+  .print-only { display: block; }
+  .print-keep { break-inside: avoid; page-break-inside: avoid; }
+  .print-break-before { break-before: page; page-break-before: always; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
 /* Trang chủ (Bảng điều hành): các khối hiện dần so le, đường biểu đồ vẽ dần,
    thanh tiến độ chạy dài từ trái. Độ trễ so le đặt bằng style animationDelay.
    Khối prefers-reduced-motion bên dưới rút mọi animation về ~0ms. */

@@ -237,7 +237,7 @@ export const Sidebar: React.FC = () => {
           title: 'Cài đặt hệ thống',
           path: '/settings',
           icon: Settings,
-          activeCheck: (p: string) => p.startsWith('/settings') || p.startsWith('/admin'),
+          activeCheck: (p: string) => p.startsWith('/settings') || p.startsWith('/admin') || p === '/reports/monthly',
           children: [
             { title: 'Cài đặt chung', path: '/settings', activeCheck: (p: string) => p.startsWith('/settings') && p !== '/settings/security' },
             ...(isAdmin
@@ -253,6 +253,10 @@ export const Sidebar: React.FC = () => {
                     activeCheck: (p: string) => p === '/admin/roles',
                   },
                 ]
+              : []),
+            // Báo cáo tháng (xuất PDF): ai xem được Truyền thông đều dùng được
+            ...(canMedia
+              ? [{ title: 'Báo cáo tháng', path: '/reports/monthly', activeCheck: (p: string) => p === '/reports/monthly' }]
               : []),
             ...(canActivityLog
               ? [{ title: 'Nhật ký hoạt động', path: '/admin/activity', activeCheck: (p: string) => p === '/admin/activity' }]

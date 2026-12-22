@@ -48,8 +48,17 @@ const useWidth = <T extends HTMLElement>() => {
 const linePath = (pts: { x: number; y: number }[]) =>
   pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
-export const ViewsTrendChart: React.FC<{ points: TrendPoint[]; hasPrevious: boolean }> = ({ points, hasPrevious }) => {
-  const [boxRef, width] = useWidth<HTMLDivElement>();
+/**
+ * `staticWidth`: bản in (báo cáo tháng) — chiều rộng cố định vì lúc in không có
+ * ResizeObserver chạy kịp, không hiệu ứng (khối đang ẩn thì animation không chạy,
+ * bật lên lúc in sẽ in ra trang trắng), không nút xem bảng.
+ */
+export const ViewsTrendChart: React.FC<{ points: TrendPoint[]; hasPrevious: boolean; staticWidth?: number }> = ({ points, hasPrevious: prevRequested, staticWidth }) => {
+  // Kỳ trước toàn 0 (chưa có số liệu) thì không vẽ — một đường phẳng ở đáy chỉ gây nhiễu
+  const hasPrevious = prevRequested && points.some((p) => (p.previous ?? 0) > 0);
+  const [boxRef, measured] = useWidth<HTMLDivElement>();
+  const width = staticWidth ?? measured;
+  const still = staticWidth !== undefined;
   const [hover, setHover] = useState<number | null>(null);
   const [asTable, setAsTable] = useState(false);
   const gradId = useId().replace(/:/g, '');
@@ -87,14 +96,14 @@ export const ViewsTrendChart: React.FC<{ points: TrendPoint[]; hasPrevious: bool
             <span className="w-4 border-t-2 border-dashed border-fg-faint" /> Kỳ trước
           </span>
         )}
-        <button
+        {!still && <button
           type="button"
           onClick={() => setAsTable((v) => !v)}
           className="ml-auto cursor-pointer rounded-chip px-2 py-1 font-medium text-fg-muted transition hover:bg-raised hover:text-fg"
           aria-pressed={asTable}
         >
           {asTable ? 'Xem biểu đồ' : 'Xem dạng bảng'}
-        </button>
+        </button>}
       </div>
 
       {asTable ? (
@@ -121,7 +130,7 @@ export const ViewsTrendChart: React.FC<{ points: TrendPoint[]; hasPrevious: bool
           </table>
         </div>
       ) : (
-        <div ref={boxRef} className="relative w-full" onMouseLeave={() => setHover(null)}>
+        <div ref={boxRef} className="relative w-full" onMouseLeave={() => setHover(null)} style={still ? { width: staticWidth } : undefined}>
           {width > 0 && points.length > 0 && (
             <svg width={geo.w} height={HEIGHT} role="img" aria-label="Biểu đồ lượt xem theo thời gian, kỳ này so với kỳ trước">
               <defs>
@@ -142,7 +151,8 @@ export const ViewsTrendChart: React.FC<{ points: TrendPoint[]; hasPrevious: bool
               ))}
 
               {points.map((p, i) =>
-                i % geo.every === 0 || i === points.length - 1 ? (
+                // Nhãn cuối chỉ hiện khi cách nhãn gần nhất đủ xa, tránh "29/11" đè "30/11"
+                i % geo.every === 0 || (i === points.length - 1 && i % geo.every >= geo.every / 2) ? (
                   <text key={p.key} x={geo.x(i)} y={HEIGHT - 8} textAnchor="middle" className="fill-fg-faint text-[11px]">
                     {p.label}
                   </text>
@@ -150,12 +160,12 @@ export const ViewsTrendChart: React.FC<{ points: TrendPoint[]; hasPrevious: bool
               )}
 
               {hasPrevious && geo.prev.length > 1 && (
-                <path className="animate-fade-slow" style={{ animationDelay: '500ms' }} d={linePath(geo.prev)} fill="none" stroke="var(--color-fg-faint)" strokeWidth={1.5} strokeDasharray="5 4" strokeLinejoin="round" />
+                <path className={still ? undefined : 'animate-fade-slow'} style={still ? undefined : { animationDelay: '500ms' }} d={linePath(geo.prev)} fill="none" stroke="var(--color-fg-faint)" strokeWidth={1.5} strokeDasharray="5 4" strokeLinejoin="round" />
               )}
               {/* Mở trang: đường kỳ này vẽ dần từ trái (pathLength=1 + .animate-draw), vùng tô mờ dần theo sau */}
-              {area && <path className="animate-fade-slow" style={{ animationDelay: '700ms' }} d={area} fill={`url(#area-${gradId})`} />}
+              {area && <path className={still ? undefined : 'animate-fade-slow'} style={still ? undefined : { animationDelay: '700ms' }} d={area} fill={`url(#area-${gradId})`} />}
               {geo.cur.length > 0 && (
-                <path className="animate-draw" style={{ animationDelay: '250ms' }} pathLength={1} d={linePath(geo.cur)} fill="none" stroke="var(--color-brand)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                <path className={still ? undefined : 'animate-draw'} style={still ? undefined : { animationDelay: '250ms' }} pathLength={1} d={linePath(geo.cur)} fill="none" stroke="var(--color-brand)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
               )}
 
               {hover !== null && (
@@ -171,7 +181,7 @@ export const ViewsTrendChart: React.FC<{ points: TrendPoint[]; hasPrevious: bool
               )}
 
               {/* Vùng bắt chuột rộng hơn điểm dữ liệu */}
-              {points.map((p, i) => (
+              {!still && points.map((p, i) => (
                 <rect
                   key={p.key}
                   x={geo.x(i) - Math.max(geo.step, 24) / 2}

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isRealPeriodString } from '../helpers/kpi/period';
 import {
   dateOnly,
   enumListQuery,
@@ -291,6 +292,12 @@ export const listNotesQuerySchema = z
 
 export const overviewQuerySchema = z.object({
   range:       z.enum(['7d', '30d', 'month', 'quarter', 'year', 'all']).default('30d'),
+  // Báo cáo tháng: một tháng cụ thể (YYYY-MM, giờ VN). Có `month` thì bỏ qua `range`.
+  month:       z
+    .string()
+    .regex(/^\d{4}-\d{2}$/, 'Tháng phải có định dạng YYYY-MM.')
+    .refine(isRealPeriodString, { message: 'Tháng không hợp lệ.' })
+    .optional(),
   channel_id:  z.coerce.number().int().positive().optional(),
   campaign_id: z.coerce.number().int().positive().optional(),
 });

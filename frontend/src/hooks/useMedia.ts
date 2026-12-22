@@ -467,7 +467,7 @@ export const useDeleteTimelineNote = (target: NoteTarget) => {
 
 // ─── DASHBOARD ────────────────────────────────────────────────────────────────
 
-export const useMediaOverview = (params: { range: OverviewRange; channel_id?: number | ''; campaign_id?: number | '' }) =>
+export const useMediaOverview = (params: { range: OverviewRange; month?: string; channel_id?: number | ''; campaign_id?: number | '' }) =>
   useQuery({
     queryKey: ['mediaOverview', params],
     placeholderData: keepPreviousData,
@@ -479,15 +479,15 @@ export const useMediaOverview = (params: { range: OverviewRange; channel_id?: nu
       ),
   });
 
-/** Dashboard tổng của trang chủ (công việc + KPI tháng + cảnh báo). Chỉ gọi khi là quản lý. */
-export const useMonthlyOverview = (enabled = true) =>
+/** Tổng hợp tháng (công việc, KPI, tiến độ từng người, cảnh báo). `month` = YYYY-MM, bỏ trống = tháng này. */
+export const useMonthlyOverview = (enabled = true, month?: string) =>
   useQuery({
-    queryKey: ['monthlyOverview'],
+    queryKey: ['monthlyOverview', month ?? 'current'],
     enabled,
     staleTime: 30_000,
     queryFn: () =>
       withErrorMessage(
-        async () => (await api.get<MonthlyOverview>('/reports/monthly-overview')).data,
+        async () => (await api.get<MonthlyOverview>(`/reports/monthly-overview${qs({ month })}`)).data,
         'Không tải được số liệu tổng quan hoạt động.'
       ),
   });
