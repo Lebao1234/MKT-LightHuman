@@ -91,7 +91,7 @@ model Channel {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  owner        User?           @relation(fields: [owner_id], references: [id], onDelete: SetNull)
+  owner        User?             @relation(fields: [owner_id], references: [id], onDelete: SetNull)
   posts        Post[]
   postChannels PostChannel[]
   metrics      ChannelMetric[]
@@ -473,6 +473,13 @@ model Task {
   // mở lại việc thì đặt về null để lần trễ mới được báo tiếp.
   overdue_notified_at DateTime?
 
+  // Việc lặp lại: đánh dấu Xong thì sinh lần kế tiếp (helpers/taskRepeat.ts).
+  // repeat_until = ngày cuối được sinh; repeat_parent_id trỏ về lần trước và
+  // UNIQUE nên một lần chỉ sinh đúng một lần kế tiếp dù bấm Xong nhiều lần.
+  repeat_rule      TaskRepeat?
+  repeat_until     DateTime?
+  repeat_parent_id Int?        @unique
+
   post_id      Int?
   campaign_id  Int?
   owner_id     Int
@@ -487,6 +494,8 @@ model Task {
   owner         User               @relation("TaskOwner", fields: [owner_id], references: [id], onDelete: Cascade)
   assignee      User?              @relation("TaskAssignee", fields: [assignee_id], references: [id], onDelete: SetNull)
   collaborators TaskCollaborator[]
+  repeat_parent Task?              @relation("TaskRepeatChain", fields: [repeat_parent_id], references: [id], onDelete: SetNull)
+  repeat_next   Task?              @relation("TaskRepeatChain")
 
   @@index([owner_id, status, start_at])
   @@index([owner_id, due_at])
@@ -537,6 +546,14 @@ enum TaskPriority {
   LOW
   NORMAL
   HIGH
+}
+
+// Chu kỳ của việc lặp lại. WEEKDAYS = thứ Hai → thứ Sáu (giờ Việt Nam).
+enum TaskRepeat {
+  DAILY
+  WEEKDAYS
+  WEEKLY
+  MONTHLY
 }
 
 // ─── THƯ VIỆN TÀI NGUYÊN THƯƠNG HIỆU ──────────────────────────────────────────

@@ -2,10 +2,20 @@
 export const TASK_TYPES      = ['IDEA', 'CONTENT', 'DESIGN', 'SHOOTING', 'EDITING', 'PUBLISHING', 'REPORTING', 'OTHER'] as const;
 export const TASK_STATUSES   = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE', 'CANCELLED'] as const;
 export const TASK_PRIORITIES = ['LOW', 'NORMAL', 'HIGH'] as const;
+// Chu kỳ việc lặp lại — khớp enum TaskRepeat ở backend
+export const TASK_REPEATS    = ['DAILY', 'WEEKDAYS', 'WEEKLY', 'MONTHLY'] as const;
 
 export type TaskType     = (typeof TASK_TYPES)[number];
 export type TaskStatus   = (typeof TASK_STATUSES)[number];
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+export type TaskRepeat   = (typeof TASK_REPEATS)[number];
+
+export const TASK_REPEAT_LABEL: Record<TaskRepeat, string> = {
+  DAILY:    'Hằng ngày',
+  WEEKDAYS: 'Ngày làm việc (T2–T6)',
+  WEEKLY:   'Hằng tuần',
+  MONTHLY:  'Hằng tháng',
+};
 
 export interface Task {
   id: number;
@@ -24,6 +34,13 @@ export interface Task {
   note?: string | null;
   remind_before_minutes?: number | null;
   reminded_at?: string | null;
+
+  /** Việc lặp lại: đánh Xong thì backend tạo lần kế tiếp */
+  repeat_rule?: TaskRepeat | null;
+  repeat_until?: string | null;
+  repeat_parent_id?: number | null;
+  /** Chỉ có trong phản hồi PUT khi vừa đánh Xong một việc lặp */
+  next_occurrence?: { id: number; start_at: string | null; due_at: string | null } | null;
 
   post_id?: number | null;
   campaign_id?: number | null;

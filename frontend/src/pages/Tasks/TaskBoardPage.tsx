@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { TaskViewControl } from './TaskViewControl';
 import { useReadOnly } from '../../hooks/useReadOnly';
-import { MapPin } from 'lucide-react';
+import { MapPin, Repeat } from 'lucide-react';
 import { useTasks } from '../../hooks/useTasks';
 import { notify } from '../../lib/notify';
 import {
@@ -46,7 +46,10 @@ const TaskCard: React.FC<{ task: Task; onOpen: (t: Task) => void; onDragStart: (
           Ưu tiên cao
         </div>
       )}
-      <p className={`line-clamp-3 text-sm leading-snug ${done ? 'text-fg-faint line-through' : 'font-medium text-fg'}`}>{task.title}</p>
+      <p className={`line-clamp-3 text-sm leading-snug ${done ? 'text-fg-faint line-through' : 'font-medium text-fg'}`}>
+        {task.repeat_rule && <Repeat className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-brand-text" aria-label="Việc lặp lại" />}
+        {task.title}
+      </p>
       {target && <p className="mt-1.5 truncate text-2xs text-fg-subtle">{target}</p>}
       <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-fg-faint">
         {when ? <span className={`tnum ${late ? 'font-medium text-danger' : ''}`}>{when}</span> : <span className="italic">Chưa xếp lịch</span>}

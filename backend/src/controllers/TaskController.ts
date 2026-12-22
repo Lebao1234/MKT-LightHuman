@@ -14,7 +14,8 @@ import { forbidden, HttpError, notFound } from '../helpers/http';
 import { runBulkDelete } from '../helpers/bulk';
 import { OPEN_TASK_STATUSES, overdueAt, taskDeadline } from '../helpers/taskDeadline';
 import { emailUsers, formatVnDateTime, type EmailRow } from '../helpers/mailer';
-import { TASK_TYPE_LABEL } from '../schemas/task';
+import { REPEAT_NEEDS_DATE, TASK_TYPE_LABEL } from '../schemas/task';
+import { nextOccurrence } from '../helpers/taskRepeat';
 
 /* ==========================================================================
    CÔNG VIỆC — QUYỀN
@@ -375,6 +376,8 @@ export const Create = async (req: AuthRequest, res: Response) => {
         location:    data.location,
         note:        data.note,
         remind_before_minutes: data.remind_before_minutes,
+        repeat_rule:  data.repeat_rule ?? null,
+        repeat_until: data.repeat_until ? new Date(data.repeat_until) : null,
         post_id:     data.post_id,
         campaign_id: data.campaign_id,
         owner_id:    user.id,
@@ -445,6 +448,14 @@ export const Update = async (req: AuthRequest, res: Response) => {
     if (sent('due_at'))      payload.due_at      = data.due_at ? new Date(data.due_at) : null;
     if (sent('end_at'))      payload.end_at      = data.end_at ? new Date(data.end_at) : null;
     if (sent('remind_before_minutes')) payload.remind_before_minutes = data.remind_before_minutes;
+    if (sent('repeat_rule'))  payload.repeat_rule  = data.repeat_rule ?? null;
+    if (sent('repeat_until')) payload.repeat_until = data.repeat_until ? new Date(data.repeat_until) : null;
+
+    // Việc lặp phải còn mốc để dời sau khi gộp bản sửa với bản ghi cũ
+    const finalRule = sent('repeat_rule') ? data.repeat_rule ?? null : existing.repeat_rule;
+    const finalStart = sent('start_at') ? data.start_at : existing.start_at;
+    const finalDue = sent('due_at') ? data.due_at : existing.due_at;
+    if (finalRule && !finalStart && !finalDue) return res.status(400).json({ error: REPEAT_NEEDS_DATE });
 
     // Dời lịch thì phải cho phép nhắc lại, nếu không lần nhắc cũ đã khoá luôn
     if (sent('start_at')) {
@@ -510,10 +521,64 @@ export const Update = async (req: AuthRequest, res: Response) => {
       );
       await notifyCollaborators(user, task, addedCollaborators);
     }
-    return res.json(present(task, user));
+
+    const justDone = sent('status') && data.status === 'DONE' && existing.status !== 'DONE';
+    const next = justDone ? await spawnNextOccurrence(task) : null;
+
+    return res.json({ ...present(task, user), next_occurrence: next });
   } catch (err) {
     console.error('Lỗi cập nhật công việc:', err);
     return res.status(500).json({ error: 'Lỗi hệ thống khi cập nhật công việc.' });
+  }
+};
+
+// ─── VIỆC LẶP LẠI ────────────────────────────────────────────────────────────
+
+type SpawnSource = Prisma.TaskGetPayload<{ include: typeof taskInclude }>;
+
+/**
+ * Việc lặp vừa được đánh Xong: tạo lần kế tiếp (cùng nội dung, người làm, người
+ * phối hợp; ngày dời theo chu kỳ). repeat_parent_id là UNIQUE nên đánh Xong –
+ * mở lại – đánh Xong lần nữa, hay hai request cùng lúc, vẫn chỉ ra MỘT lần kế
+ * tiếp: lần tạo thứ hai vấp P2002 và được bỏ qua. Lỗi ở đây không làm hỏng việc
+ * cập nhật chính (việc đã Xong vẫn Xong), chỉ ghi log.
+ */
+const spawnNextOccurrence = async (task: SpawnSource): Promise<{ id: number; start_at: Date | null; due_at: Date | null } | null> => {
+  const dates = nextOccurrence(task);
+  if (!dates) return null;
+  try {
+    const created = await prisma.task.create({
+      data: {
+        title:       task.title,
+        description: task.description,
+        type:        task.type,
+        priority:    task.priority,
+        status:      'TODO',
+        all_day:     task.all_day,
+        location:    task.location,
+        remind_before_minutes: task.remind_before_minutes,
+        ...dates,
+        repeat_rule:      task.repeat_rule,
+        repeat_until:     task.repeat_until,
+        repeat_parent_id: task.id,
+        post_id:     task.post_id,
+        campaign_id: task.campaign_id,
+        owner_id:    task.owner_id,
+        assignee_id: task.assignee_id,
+        collaborators: task.collaborators.length > 0
+          ? { create: task.collaborators.map((c) => ({ user_id: c.user_id })) }
+          : undefined,
+      },
+      select: { id: true, start_at: true, due_at: true },
+    });
+    return created;
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      // Lần kế tiếp đã có từ trước (đánh Xong lại) — trả về chính nó cho giao diện
+      return prisma.task.findUnique({ where: { repeat_parent_id: task.id }, select: { id: true, start_at: true, due_at: true } });
+    }
+    console.error('Không tạo được lần lặp kế tiếp của công việc', task.id, err);
+    return null;
   }
 };
 

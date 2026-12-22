@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient, queryOptions } from '@tanstack/react-query';
 import api from '../services/api';
+import { notify } from '../lib/notify';
 import { Task, TaskSummary, TaskStatus, TaskType, TaskView } from '../types/task';
 
 export type TaskScope = 'today' | 'upcoming' | 'next_month' | 'overdue' | 'all';
@@ -56,9 +57,18 @@ export const useTaskMutations = () => {
   });
 
   const updateTask = useMutation({
-    mutationFn: ({ id, ...payload }: Partial<Task> & { id: number }) =>
+    mutationFn: ({ id, ...payload }: Partial<Task> & { id: number }): Promise<Task> =>
       api.put(`/tasks/${id}`, payload).then((r) => r.data),
-    onSuccess: invalidate,
+    onSuccess: (task) => {
+      invalidate();
+      // Việc lặp vừa xong: báo ở một chỗ cho mọi nơi đánh Xong (ô tích, kanban, form)
+      const next = task?.next_occurrence;
+      const when = next?.start_at ?? next?.due_at;
+      if (when) {
+        const d = new Date(when);
+        notify.success(`Đã tạo lần tiếp theo: ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}.`);
+      }
+    },
   });
 
   const deleteTask = useMutation({

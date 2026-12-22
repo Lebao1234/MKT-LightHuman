@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, CheckCircle2, ChevronDown, Circle, CircleDashed, Eye, Flame, Link2, MapPin, Pencil, Trash2, XCircle } from 'lucide-react';
+import { Check, CheckCircle2, ChevronDown, Circle, CircleDashed, Eye, Flame, Link2, MapPin, Pencil, Repeat, Trash2, XCircle } from 'lucide-react';
 import { Avatar } from '../../components/Media/MediaUi';
 import { TableContainer, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import { BulkActionBar, SelectAllCheckbox, SelectCheckbox } from '../../components/Table/BulkSelect';
@@ -18,6 +18,7 @@ import {
   TASK_STATUS_LABEL,
   taskTargetLabel,
   taskDoer,
+  TASK_REPEAT_LABEL,
 } from '../../types/task';
 import { formatDate, formatTime, startOfDay } from '../../utils/datetime';
 
@@ -258,6 +259,9 @@ const TaskTableRow: React.FC<{ task: Task; onOpen: (task: Task) => void; selecti
           )}
           title={task.title}
         >
+          {task.repeat_rule && (
+            <Repeat className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-brand-text" aria-label={`Lặp lại: ${TASK_REPEAT_LABEL[task.repeat_rule]}`} />
+          )}
           {task.title}
         </button>
 

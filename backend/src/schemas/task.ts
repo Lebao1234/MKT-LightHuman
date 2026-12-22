@@ -20,6 +20,8 @@ export const TASK_TYPE_LABEL: Record<(typeof TASK_TYPES)[number], string> = {
 };
 export const TASK_STATUSES   = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE', 'CANCELLED'] as const;
 export const TASK_PRIORITIES = ['LOW', 'NORMAL', 'HIGH'] as const;
+// Chu kỳ việc lặp lại — khớp enum TaskRepeat trong schema.prisma
+export const TASK_REPEATS    = ['DAILY', 'WEEKDAYS', 'WEEKLY', 'MONTHLY'] as const;
 
 const blank = (v: unknown) => v === '' || v == null || v === undefined;
 
@@ -79,11 +81,21 @@ const taskCoreFields = {
   // Người thực hiện. null / bỏ trống = người tạo tự làm
   assignee_id:      optionalId,
   collaborator_ids: z.array(z.number().int().positive()).max(20, 'Mỗi việc tối đa 20 người phối hợp.').optional(),
+
+  // Việc lặp lại: null = không lặp. repeat_until = lặp tới hết ngày đó (giờ VN).
+  repeat_rule:  z.enum(TASK_REPEATS).nullable().optional(),
+  repeat_until: optionalInstant,
 };
 
 // Kết thúc phải sau bắt đầu — kiểm ở đây để controller khỏi phải nhớ.
 const endAfterStart = (data: { start_at?: string | null; end_at?: string | null }) =>
   !data.start_at || !data.end_at || Date.parse(data.end_at) >= Date.parse(data.start_at);
+
+// Việc lặp phải có mốc để dời (bắt đầu hoặc hạn chót). Bản sửa (partial) được
+// kiểm lại trong controller trên trạng thái sau khi gộp với bản ghi cũ.
+const repeatHasAnchor = (data: { repeat_rule?: string | null; start_at?: string | null; due_at?: string | null }) =>
+  !data.repeat_rule || Boolean(data.start_at || data.due_at);
+export const REPEAT_NEEDS_DATE = 'Việc lặp lại cần có thời điểm bắt đầu hoặc hạn chót.';
 
 export const createTaskSchema = z
   .object(taskCoreFields)
@@ -91,7 +103,8 @@ export const createTaskSchema = z
   .refine(endAfterStart, {
     message: 'Thời điểm kết thúc phải sau thời điểm bắt đầu.',
     path: ['end_at'],
-  });
+  })
+  .refine(repeatHasAnchor, { message: REPEAT_NEEDS_DATE, path: ['repeat_rule'] });
 
 export const updateTaskSchema = z
   .object(taskCoreFields)

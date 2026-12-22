@@ -4,6 +4,9 @@ import {
   Task,
   TaskStatus,
   TaskPriority,
+  type TaskRepeat,
+  TASK_REPEATS,
+  TASK_REPEAT_LABEL,
   TASK_STATUSES,
   TASK_PRIORITIES,
   TASK_STATUS_LABEL,
@@ -13,7 +16,7 @@ import {
 } from '../../types/task';
 import { TargetOptions } from '../../components/common/TargetOptions';
 import { Field, Modal, SelectInput, inputClass, textareaClass } from '../../components/Media/MediaUi';
-import { DateTimePicker } from '../../components/ui/date-picker';
+import { DatePicker, DateTimePicker } from '../../components/ui/date-picker';
 import { encodeTarget, decodeTarget } from '../../lib/target';
 import { cn } from '../../lib/cn';
 import { useUsers } from '../../hooks/useUsers';
@@ -158,6 +161,9 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
       task?.remind_before_minutes !== null && task?.remind_before_minutes !== undefined
         ? String(task.remind_before_minutes)
         : '',
+    repeat_rule:  (task?.repeat_rule ?? '') as TaskRepeat | '',
+    // "Lặp đến" chỉ cần ngày (YYYY-MM-DD theo giờ máy); backend tính tới hết ngày đó
+    repeat_until: task?.repeat_until ? toDateTimeLocalValue(task.repeat_until).slice(0, 10) : '',
   });
   const [collaboratorIds, setCollaboratorIds] = useState<number[]>(
     task?.collaborators?.map((c) => c.user_id) ?? []
@@ -223,6 +229,9 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
       setShowSchedule(true);
       return setError('Cần đặt thời điểm bắt đầu để hệ thống có thể tính giờ gửi thông báo nhắc trước.');
     }
+    if (form.repeat_rule && !form.due_at && !form.start_at) {
+      return setError('Việc lặp lại cần có hạn chót hoặc giờ bắt đầu để biết lần sau rơi vào ngày nào.');
+    }
 
     onSubmit({
       title:       form.title.trim(),
@@ -239,6 +248,8 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
       ...(canReassign ? { assignee_id: form.assignee ? Number(form.assignee) : null } : {}),
       collaborator_ids: collaboratorIds,
       remind_before_minutes: form.remind_before_minutes ? Number(form.remind_before_minutes) : null,
+      repeat_rule:  form.repeat_rule || null,
+      repeat_until: form.repeat_rule && form.repeat_until ? fromDateTimeLocalValue(`${form.repeat_until}T00:00`) : null,
     } as Partial<Task>);
   };
 
@@ -382,6 +393,20 @@ export const TaskFormModal: React.FC<Props> = ({ task, onClose, onSubmit }) => {
             <button type="button" className={chip} onClick={() => setDueIn('sunday')}>Cuối tuần</button>
             <button type="button" className={chip} onClick={() => setDueIn(7)}>Tuần sau</button>
             {form.due_at && <button type="button" className={cn(chip, 'hover:border-danger/40 hover:text-danger')} onClick={() => setDueIn(null)}>Xoá hạn</button>}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Lặp lại" hint={form.repeat_rule ? 'Đánh dấu Xong thì tự tạo lần tiếp theo.' : undefined}>
+              <SelectInput value={form.repeat_rule} onChange={(e) => set('repeat_rule', e.target.value)}>
+                <option value="">Không lặp</option>
+                {TASK_REPEATS.map((r) => <option key={r} value={r}>{TASK_REPEAT_LABEL[r]}</option>)}
+              </SelectInput>
+            </Field>
+            {form.repeat_rule && (
+              <Field label="Lặp đến ngày" hint="Bỏ trống = lặp mãi.">
+                <DatePicker value={form.repeat_until} onChange={(v) => set('repeat_until', v)} placeholder="Không giới hạn" aria-label="Lặp đến ngày" />
+              </Field>
+            )}
           </div>
 
           <Disclosure open={showSchedule} onToggle={() => setShowSchedule((v) => !v)} label="Giờ làm việc & nhắc việc" summary={scheduleSummary} />
