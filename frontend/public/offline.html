@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#000040" />
+    <title>Mất kết nối | LightHuman</title>
+    <style>
+      html, body { margin: 0; height: 100%; }
+      body {
+        display: flex; align-items: center; justify-content: center; padding: 24px;
+        background: linear-gradient(135deg, #000040 0%, #0b1d4f 55%, #13294b 100%);
+        color: #ffffff; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; text-align: center;
+      }
+      img { width: 72px; height: 72px; border-radius: 18px; }
+      h1 { margin: 20px 0 8px; font-size: 20px; font-weight: 600; }
+      p { margin: 0 auto; max-width: 320px; color: rgba(255, 255, 255, 0.7); font-size: 14px; line-height: 1.5; }
+      button {
+        margin-top: 24px; padding: 10px 20px; border: 0; border-radius: 8px; cursor: pointer;
+        background: #e0c060; color: #1a1400; font-size: 14px; font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/pwa/icon-192.png" alt="LightHuman" />
+      <h1>Bạn đang mất kết nối mạng</h1>
+      <p>LightHuman cần Internet để tải số liệu mới nhất. Kiểm tra Wi-Fi hoặc 4G rồi thử lại.</p>
+      <button type="button" onclick="location.reload()">Thử lại</button>
+    </main>
+  </body>
+</html>

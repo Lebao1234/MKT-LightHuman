@@ -21,6 +21,7 @@ import {
   TeamReportsTab,
 } from '../../components/Settings';
 import { isAdminRole } from '../../constants/roles';
+import { InstallAppCard } from '../../components/Settings/InstallAppCard';
 
 type TabKey = 'profile' | 'account' | 'appearance' | 'notifications' | 'team-reports';
 
@@ -173,7 +174,10 @@ export const SettingsPage: React.FC = () => {
             )}
 
             {activeTab === 'appearance' && (
-              <AppearanceTab theme={theme} onSelectTheme={setTheme} />
+              <>
+                <AppearanceTab theme={theme} onSelectTheme={setTheme} />
+                <InstallAppCard />
+              </>
             )}
 
             {activeTab === 'notifications' && (

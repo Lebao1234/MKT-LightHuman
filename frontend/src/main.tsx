@@ -5,6 +5,7 @@ import { queryClient } from './lib/react-query'
 import './index.css'
 import App from './App.tsx'
 import { BrowserRouter } from 'react-router-dom'
+import { setupPwa } from './lib/pwa'
 
 // Devtools chỉ có nghĩa khi đang phát triển. Import tĩnh thì trình gộp vẫn phải
 // duyệt qua nó ở mỗi lần build production, còn nạp động sau một điều kiện
@@ -15,6 +16,9 @@ const ReactQueryDevtools = import.meta.env.DEV
     )
   : null
 
+
+// PWA: bắt sự kiện "có thể cài" sớm + đăng ký service worker (chỉ bản build)
+setupPwa()
 
 createRoot(document.getElementById('root')!).render(
     <BrowserRouter>

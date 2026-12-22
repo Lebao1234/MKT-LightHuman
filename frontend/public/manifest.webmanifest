@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "LightHuman — Truyền thông",
+  "short_name": "LightHuman",
+  "description": "Theo dõi truyền thông, công việc và kế hoạch của team LightHuman.",
+  "lang": "vi",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#000040",
+  "theme_color": "#000040",
+  "icons": [
+    { "src": "/pwa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/pwa/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/pwa/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
