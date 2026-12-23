@@ -13,6 +13,7 @@ import path from 'path';
 import { randomBytes } from 'crypto';
 import { Client } from 'pg';
 import { API_PORT, BASE_URL, FRONTEND_ORIGIN, SEED_PASSWORD, TEST_DB_URL, USERS, assertSafeTestDb } from './env';
+import { FAKE_PAGE_ID, FAKE_PAGE_TOKEN, FAKE_SOCIAL_PORT, FAKE_YT_KEY, startFakeSocial } from './fake-social';
 
 const BACKEND_DIR = path.resolve(__dirname, '../../..');
 
@@ -37,6 +38,11 @@ Object.assign(process.env, {
   MAIL_FROM: '',
   MAIL_REDIRECT_TO: '',
   DISABLE_JOBS: '1',
+  // Tự lấy số liệu: trỏ vào máy chủ Facebook / YouTube GIẢ (support/fake-social.ts)
+  FACEBOOK_GRAPH_URL: `http://127.0.0.1:${FAKE_SOCIAL_PORT}`,
+  YOUTUBE_API_URL: `http://127.0.0.1:${FAKE_SOCIAL_PORT}`,
+  FACEBOOK_PAGE_TOKENS: `${FAKE_PAGE_ID}:${FAKE_PAGE_TOKEN}`,
+  YOUTUBE_API_KEY: FAKE_YT_KEY,
 });
 
 const resetSchema = async () => {
@@ -65,6 +71,7 @@ const seedUsers = async () => {
   await resetSchema();
   execSync('npx prisma migrate deploy', { cwd: BACKEND_DIR, stdio: 'inherit', env: process.env });
   await seedUsers();
+  await startFakeSocial();
   console.log('[test-api] Đã seed tài khoản test, khởi động API…');
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require(path.join(BACKEND_DIR, 'src/index'));

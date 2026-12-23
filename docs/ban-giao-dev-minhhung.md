@@ -2,7 +2,7 @@
 
 Ghi chú cho người gộp nhánh (Bảo) và AI hỗ trợ code. Quy ước lâu dài đã ghi vào `CLAUDE.md`; file này chỉ nói về **lần gộp này**: có gì mới, database đã chạy gì, cần cấu hình gì, kiểm tra gì sau khi lên bản thật.
 
-## 1. Nhánh có gì (7 commit, mỗi commit một tính năng, tự build được)
+## 1. Nhánh có gì (mỗi commit một tính năng, tự build được)
 
 | Commit | Tính năng | Chỗ chính trong code |
 |---|---|---|
@@ -12,6 +12,7 @@ Ghi chú cho người gộp nhánh (Bảo) và AI hỗ trợ code. Quy ước l�
 | `923f43d` | **Việc lặp lại**: đánh Xong tự tạo lần kế tiếp | `helpers/taskRepeat.ts`, `TaskController.Update`, form công việc |
 | `3fbec99` | **Báo cáo tháng** A4, điểm chính tự sinh, Xuất PDF (menu Cài đặt hệ thống) | `pages/Reports/MonthlyReportPage.tsx`, `GET /reports/overview?month=` |
 | `127efc6` | **Cài như ứng dụng (PWA)**: manifest, biểu tượng, service worker, trang offline | `public/manifest.webmanifest`, `public/sw.js`, `lib/pwa.ts` |
+| `feat(media): tự lấy số liệu…` | **Tự lấy số liệu Facebook / YouTube** mỗi sáng 7h + nút "Lấy số liệu ngay" (trang Kênh), ô "ID trên nền tảng" khi sửa kênh, báo admin trước khi token Facebook hết hạn. Xem `docs/tu-lay-so-lieu.md` | `helpers/socialSync/`, `jobs/socialSync.ts`, `controllers/SocialSyncController.ts`, `components/Media/SocialSyncPanel.tsx` |
 | `1223b8f` | **Thông báo đẩy** lên điện thoại / máy tính | `helpers/webPush.ts`, `controllers/PushController.ts`, `lib/push.ts`, Cài đặt → Thông báo |
 
 Thay đổi quyền cần biết: `GET /reports/monthly-overview` **không còn giới hạn quản lý** — mọi người có `media.view` xem được, kể cả tiến độ từng người (team chọn minh bạch).
@@ -22,6 +23,7 @@ Thay đổi quyền cần biết: `GET /reports/monthly-overview` **không còn 
 |---|---|---|
 | `20261223090000_task_repeat` | Thêm 3 cột NULL vào `tasks` (`repeat_rule`, `repeat_until`, `repeat_parent_id` UNIQUE) + enum `TaskRepeat` | Không |
 | `20261223120000_push_subscriptions` | Tạo bảng mới `push_subscriptions` | Không |
+| `20261223150000_channel_auto_sync` | Thêm 3 cột NULL vào `channels` (`external_id` + UNIQUE theo nền tảng, `last_synced_at`, `sync_error`) và cột `source` (mặc định `MANUAL`) vào `channel_metrics`. Đã gắn ID cho kênh #3, #4, #12, #24 và sửa link kênh #4 thành `facebook.com/congviectothcm` | Không |
 
 Khi gộp vào `main`, Render build chạy `prisma migrate deploy` — sẽ báo "không có migration mới", bình thường.
 
@@ -33,7 +35,12 @@ Khi gộp vào `main`, Render build chạy `prisma migrate deploy` — sẽ báo
 | `VAPID_PRIVATE_KEY` | Chỉ để bật thông báo đẩy | **Bí mật** — không dán vào chat / commit |
 | `VAPID_SUBJECT` | Không | `https://mkt-lighthuman.vercel.app` |
 
+| `FACEBOOK_PAGE_TOKENS` | Chỉ để tự lấy số liệu Facebook | **Bí mật** — Minh Hùng gửi riêng. Dạng `<id trang>:<token>,…` (cách tạo: `docs/tu-lay-so-lieu.md` mục 3) |
+| `YOUTUBE_API_KEY` | Chỉ để tự lấy số liệu YouTube | **Bí mật** — Minh Hùng gửi riêng |
+
 Thiếu 3 biến này thì thông báo đẩy tự tắt (log `[push] Chưa cấu hình…`), mọi thứ khác chạy bình thường. **Không** đổi khoá sau khi đã có người bật — đổi là mọi thiết bị phải bật lại.
+
+Thiếu `FACEBOOK_PAGE_TOKENS` / `YOUTUBE_API_KEY` thì tự lấy số liệu tự tắt, số liệu vẫn nhập tay như cũ.
 
 Không có biến mới nào cho Vercel.
 
@@ -47,6 +54,7 @@ Không có biến mới nào cho Vercel.
 6. Cài đặt hệ thống → **Báo cáo tháng** → Xuất PDF ra 2 trang A4 nền trắng.
 7. Điện thoại Android / Chrome máy tính: có biểu tượng **cài ứng dụng**; iPhone: Safari → Chia sẻ → Thêm vào MH chính.
 8. (Sau khi có VAPID) Cài đặt → Thông báo → **Bật thông báo** → **Gửi thử** → thông báo hiện trên máy.
+9. (Sau khi có khoá Facebook / YouTube) Truyền thông → **Kênh**: khối "Tự lấy số liệu" → **Lấy số liệu ngay** → báo "Đã lấy … ngày số liệu kênh"; các kênh đã gắn hiện "Lấy lúc …" và nhãn **Tự động**.
 
 ## 5. Đã kiểm chứng trước khi bàn giao
 
@@ -98,6 +106,6 @@ Bảo nhờ là đã đồng ý gộp và push lên `main` — tự làm hết c
 > - CI: ✅ / ❌ (…) · Render `/healthz`: ✅ · Vercel: ✅
 > - Kiểm tra trước push: backend tsc ✅, frontend lint + build ✅, audit critical ✅, migrate status: up to date, test API: ✅ N/N | chưa chạy (không có Docker)
 > - Có xung đột không: không / có ở … (đã giữ cả hai bên)
-> - Việc Bảo cần làm: (1) thêm 3 biến `VAPID_*` trên Render nếu chưa có (mục 3); (2) thử nhanh 8 bước ở mục 4.
+> - Việc Bảo cần làm: (1) thêm 3 biến `VAPID_*` và `FACEBOOK_PAGE_TOKENS` / `YOUTUBE_API_KEY` trên Render nếu chưa có (mục 3); (2) thử nhanh 9 bước ở mục 4.
 
 Sau khi gộp xong, **không xoá** nhánh `dev/minhhung` (Minh Hùng còn làm tiếp trên đó).

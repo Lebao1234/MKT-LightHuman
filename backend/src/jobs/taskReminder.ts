@@ -4,6 +4,7 @@ import { sendRealtimeNotification } from '../sockets/socketManager';
 import { acquireJobLock, releaseJobLock } from '../config/redis';
 import { runOverdueDigestTick, runOverdueTick } from './taskOverdue';
 import { runAuditRetentionTick } from './auditRetention';
+import { runSocialSyncTick } from './socialSync';
 
 /**
  * Nhắc trước giờ bắt đầu công việc (buổi quay, giờ đăng bài...).
@@ -128,6 +129,8 @@ export const startTaskReminderJob = () => {
           await runOverdueDigestTick().catch((err) => console.error('Lỗi mail tóm tắt quá hạn:', err));
           // Dọn nhật ký hoạt động quá hạn lưu (mỗi ngày một lần)
           await runAuditRetentionTick().catch((err) => console.error('Lỗi dọn nhật ký hoạt động:', err));
+          // Tự lấy số liệu Facebook / YouTube mỗi sáng 7h (chạy nền) — xem jobs/socialSync.ts
+          await runSocialSyncTick().catch((err) => console.error('Lỗi lịch tự lấy số liệu:', err));
         } finally {
           await releaseJobLock(LOCK_KEY);
         }

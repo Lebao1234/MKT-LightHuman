@@ -330,6 +330,13 @@ export const WeeklyMetricsImportModal: React.FC<{ onClose: () => void }> = ({ on
       }
     >
       <div className="flex flex-col gap-4">
+        {channels.some((c) => c.external_id) && (
+          // Máy ghi theo ngày; tổng tuần trong file sẽ bị cộng trùng với các ngày đó
+          <p className="rounded-lg bg-warn/10 px-3 py-2 text-xs text-fg-body">
+            Các kênh <b>{channels.filter((c) => c.external_id).map((c) => c.name).join(', ')}</b> đang được máy tự lấy số liệu theo
+            ngày — bỏ các kênh này khỏi file cho những tuần máy đã lấy, nếu không số sẽ bị cộng trùng.
+          </p>
+        )}
         <label
           onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
           onDragLeave={() => setDragging(false)}

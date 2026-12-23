@@ -17,6 +17,7 @@ import * as campaignController from '../controllers/CampaignController';
 import * as campaignPlanShareController from '../controllers/CampaignPlanShareController';
 import * as postController from '../controllers/PostController';
 import * as metricController from '../controllers/MetricController';
+import * as socialSyncController from '../controllers/SocialSyncController';
 import * as noteController from '../controllers/NoteController';
 import * as reportController from '../controllers/ReportController';
 import * as kpiController from '../controllers/KpiController';
@@ -131,6 +132,9 @@ router.put('/channels/:id', requirePermission('media.view', 'media.manage'), val
 router.delete('/channels/:id', requirePermission('media.view', 'media.manage'), h(channelController.remove));
 router.get('/channels/:id/metrics', requirePermission('media.view', 'media.manage'), validate({ query: metricRangeQuerySchema }), h(metricController.listChannelMetrics));
 router.get('/channels/:id/metrics/aggregate', requirePermission('media.view', 'media.manage'), validate({ query: channelMetricAggregateQuerySchema }), h(metricController.aggregateChannelMetrics));
+// Tự lấy số liệu Facebook / YouTube: xem trạng thái (ai xem được Truyền thông) · chạy ngay (quản lý, kiểm trong controller)
+router.get('/social-sync/status', requirePermission('media.view', 'media.manage'), h(socialSyncController.status));
+router.post('/social-sync/run', requirePermission('media.view', 'media.manage'), h(socialSyncController.run));
 // Sổ bài đăng (văn bản theo kênh × tháng) và đồng bộ sang bài đăng
 router.get('/channel-documents', requirePermission('media.view', 'media.manage'), validate({ query: channelDocumentListQuerySchema }), h(channelDocumentController.list));
 router.get('/channels/:id/documents/:year/:month', requirePermission('media.view', 'media.manage'), h(channelDocumentController.get));

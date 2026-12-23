@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { Field, inputClass, Modal, SelectInput } from './MediaUi';
 import { DatePicker } from '../ui/date-picker';
 import { primaryButton, toolbarButton } from '../../constants/ui';
@@ -85,10 +86,22 @@ export const ManualMetricModal: React.FC<{ initialChannelId?: number | null; onC
             <DatePicker value={date} onChange={(v) => v && setDate(v)} clearable={false} />
           </Field>
         </div>
-        <p className="-mt-1 text-xs text-fg-subtle">
-          Nhập số tổng của cả tuần thì chọn ngày cuối tuần (07, 14, 21 hoặc ngày cuối tháng) — trùng ngày với file CSV sẽ
-          ghi đè chứ không cộng thêm.
-        </p>
+        {channel?.external_id ? (
+          // Máy ghi số THEO NGÀY: nhập thêm tổng tuần vào một ngày sẽ bị cộng trùng khi gom tuần / tháng
+          <p className="-mt-1 flex items-start gap-2 rounded-lg bg-warn/10 px-3 py-2 text-xs text-fg-body">
+            <RefreshCw className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" />
+            <span>
+              Kênh này <b>máy tự lấy số liệu theo từng ngày</b>. Đừng nhập lại tổng tuần của lượt xem / tương tác / người theo
+              dõi — sẽ bị cộng trùng. Chỉ nhập chỉ số máy không lấy được (thời gian xem, tiếp cận…) hoặc sửa một ngày bị sai;
+              ngày đã sửa tay máy sẽ không ghi đè nữa.
+            </span>
+          </p>
+        ) : (
+          <p className="-mt-1 text-xs text-fg-subtle">
+            Nhập số tổng của cả tuần thì chọn ngày cuối tuần (07, 14, 21 hoặc ngày cuối tháng) — trùng ngày với file CSV sẽ
+            ghi đè chứ không cộng thêm.
+          </p>
+        )}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {fields.map((f) => {

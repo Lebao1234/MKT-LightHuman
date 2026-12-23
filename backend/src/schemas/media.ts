@@ -33,6 +33,8 @@ const channelFields = {
   platform:  z.enum(PLATFORMS, { message: 'Nền tảng không hợp lệ.' }),
   url:       optionalHttpUrl(),
   handle:    optionalText(200),
+  // ID Fanpage / mã kênh YouTube để tự lấy số liệu; định dạng theo nền tảng kiểm ở controller
+  external_id: optionalText(64),
   is_active: z.boolean().optional(),
   // Chỉ admin được giao kênh cho người khác; controller kiểm tra
   owner_id:  optionalId,

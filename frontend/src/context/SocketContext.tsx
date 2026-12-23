@@ -4,7 +4,7 @@ import { useAuth } from './AuthContext';
 import api, { getAccessToken, refreshSession } from '../services/api';
 import { withErrorMessage } from '../lib/errors';
 
-export type NotificationRefType = 'post' | 'campaign' | 'task';
+export type NotificationRefType = 'post' | 'campaign' | 'task' | 'channel';
 
 // Định dạng thông báo nhận được (ID số từ PostgreSQL)
 export interface AppNotification {

@@ -313,8 +313,9 @@ export const createChannelMetric = async (req: AuthRequest, res: Response) => {
 
   const metric = await prisma.channelMetric.upsert({
     where:  { channel_id_date: { channel_id: data.channel_id, date } },
-    create: { channel_id: data.channel_id, date, ...fields },
-    update: fields,
+    // Người sửa tay một ngày máy đã lấy → ngày đó thành số người nhập, máy không ghi đè nữa
+    create: { channel_id: data.channel_id, date, ...fields, source: 'MANUAL' },
+    update: { ...fields, source: 'MANUAL' },
   });
 
   invalidateReportCache();
@@ -404,7 +405,7 @@ export const bulkChannelMetrics = async (req: AuthRequest, res: Response) => {
         channel_id, date, followers, new_followers, reach, engagement,
         views, views_organic, views_paid, viewers, views_3s, impressions,
         watch_time_seconds, likes, comments, shares, page_views, unique_visitors,
-        clicks, searches, extra, note
+        clicks, searches, extra, note, source
       )
       VALUES ${Prisma.join(
         batch.map((r) => Prisma.sql`(
@@ -414,7 +415,8 @@ export const bulkChannelMetrics = async (req: AuthRequest, res: Response) => {
           ${r.viewers}::bigint, ${r.views_3s}::bigint, ${r.impressions}::bigint,
           ${r.watch_time_seconds}::bigint, ${r.likes}::bigint, ${r.comments}::bigint,
           ${r.shares}::bigint, ${r.page_views}::bigint, ${r.unique_visitors}::bigint,
-          ${r.clicks}::bigint, ${r.searches}::bigint, ${r.extra}::jsonb, ${r.note}
+          ${r.clicks}::bigint, ${r.searches}::bigint, ${r.extra}::jsonb, ${r.note},
+          'CSV'::"MetricSource"
         )`)
       )}
       ON CONFLICT (channel_id, date) DO UPDATE SET
@@ -437,7 +439,8 @@ export const bulkChannelMetrics = async (req: AuthRequest, res: Response) => {
         clicks             = COALESCE(EXCLUDED.clicks, channel_metrics.clicks),
         searches           = COALESCE(EXCLUDED.searches, channel_metrics.searches),
         extra              = COALESCE(EXCLUDED.extra, channel_metrics.extra),
-        note               = COALESCE(EXCLUDED.note, channel_metrics.note)`)
+        note               = COALESCE(EXCLUDED.note, channel_metrics.note),
+        source             = EXCLUDED.source`)
   );
 
   const saved = unique.length;

@@ -38,6 +38,7 @@ Sao chép `backend/.env.example` và `frontend/.env.example` (file `*.env` bị 
 - `COOKIE_SAMESITE` (`lax` khi cùng site, `none` khi frontend/API khác domain).
 - Frontend: `VITE_API_URL` (có hậu tố `/api`) và `VITE_SOCKET_URL` (không có `/api`) — kênh thông báo realtime.
 - `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` tuỳ chọn — bật thông báo đẩy (Web Push). Thiếu thì thông báo đẩy tự tắt, mọi thứ khác chạy bình thường. Đổi khoá = mọi thiết bị phải bật lại.
+- `FACEBOOK_PAGE_TOKENS` (`<id trang>:<token>,…`) / `YOUTUBE_API_KEY` tuỳ chọn — tự lấy số liệu kênh mỗi sáng 7h. Thiếu thì tự tắt. Cách tạo / gia hạn token: `docs/tu-lay-so-lieu.md`.
 
 ## Kiến trúc
 
@@ -71,6 +72,7 @@ Role enum `admin | leader | user | viewer` — phải đồng bộ giữa `schem
 ### Nghiệp vụ mới cần nhớ
 - **Việc lặp lại** (`helpers/taskRepeat.ts`): Task có `repeat_rule` (DAILY | WEEKDAYS | WEEKLY | MONTHLY), `repeat_until`, `repeat_parent_id` (UNIQUE). Chỉ khi PUT chuyển sang `DONE` từ trạng thái khác mới sinh lần kế tiếp (dời start/end/due cùng khoảng, giờ VN; xong trễ thì nhảy tới mốc chưa qua); UNIQUE + bắt P2002 nên không sinh trùng. Việc lặp bắt buộc có `start_at` hoặc `due_at`. PUT trả thêm `next_occurrence`.
 - **Lịch nội dung**: `GET /posts` có `cal_from`/`cal_to` (ngày dự kiến | ngày đăng | hạn duyệt trong khoảng) và `unscheduled=true`; kéo thả chỉ PUT `scheduled_at` (`components/Media/PostCalendar.tsx`, `?view=calendar`).
+- **Tự lấy số liệu** (`helpers/socialSync/`, `jobs/socialSync.ts`, `/social-sync/status|run`): kênh có `external_id` (ID Fanpage / mã kênh `UC…`) được máy ghi `channel_metrics` THEO NGÀY (`source = API`) + ảnh chụp `post_metrics` từ link bài. Máy KHÔNG ghi đè dòng `MANUAL`/`CSV` (`ON CONFLICT … WHERE source = 'API'`) và chỉ ghi các ngày SAU ngày nhập tay gần nhất (số tuần nhập tay nằm ở một ngày → tránh cộng trùng). Nhập tay vào một ngày máy đã lấy ⇒ ngày đó thành `MANUAL`. Token chỉ ở env, không lưu DB / không trả API. Test dùng máy chủ giả `tests/api/support/fake-social.ts` (URL thay thế chỉ có hiệu lực khi `NODE_ENV=test`). Chi tiết: `docs/tu-lay-so-lieu.md`.
 - **Báo cáo**: `GET /reports/overview` nhận `month=YYYY-MM` (tháng đã qua so với TRỌN tháng trước); `/reports/monthly-overview` mở cho mọi người có `media.view`. Trang `/reports/monthly` in A4 bằng portal `.print-only` ngoài `#root` + `.paper` (luôn nền sáng) — xem index.css.
 
 ### Nhật ký hoạt động (`helpers/audit.ts`)

@@ -179,6 +179,8 @@ export const API_SECTIONS: ApiSection[] = [
       'GET /channels/:id': { summary: 'Chi tiết kênh' },
       'PUT /channels/:id': { summary: 'Cập nhật kênh', body: updateChannelSchema },
       'DELETE /channels/:id': { summary: 'Xoá kênh' },
+      'GET /social-sync/status': { summary: 'Trạng thái tự lấy số liệu Facebook / YouTube', description: 'Kênh đã gắn ID, tình trạng & hạn token từng Fanpage, kết quả lượt gần nhất. Không bao giờ trả token / khoá.' },
+      'POST /social-sync/run': { summary: 'Lấy số liệu ngay (quản lý)', description: 'Chạy một lượt đồng bộ và trả kết quả từng kênh. 429 nếu vừa chạy xong chưa tới 1 phút; 400 nếu máy chủ chưa cấu hình khoá.' },
     },
   },
 

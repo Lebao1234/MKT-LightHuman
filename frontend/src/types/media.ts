@@ -30,6 +30,11 @@ export interface Channel {
   platform: Platform;
   url: string | null;
   handle: string | null;
+  /** ID Fanpage / mã kênh YouTube để tự lấy số liệu (null = nhập tay) */
+  external_id: string | null;
+  last_synced_at: string | null;
+  /** Lỗi của lần tự lấy gần nhất (null = ổn) */
+  sync_error: string | null;
   is_active: boolean;
   owner_id: number | null;
   owner: UserSummary | null;
@@ -100,6 +105,8 @@ export interface ChannelMetric {
   searches?: number | null;
   extra?: Record<string, number | Record<string, string>> | null;
   note?: string | null;
+  /** API = máy tự lấy; MANUAL / CSV = người nhập */
+  source?: 'MANUAL' | 'CSV' | 'API';
 }
 
 export interface PostChannelItem {

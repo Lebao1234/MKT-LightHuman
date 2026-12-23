@@ -4,7 +4,8 @@ import { AuthRequest } from '../middlewares/auth';
 import { validBody, validQuery } from '../middlewares/validate';
 import { prisma } from '../config/db';
 import { parseId } from '../helpers/parseId';
-import { badRequest, forbidden, notFound } from '../helpers/http';
+import { HttpError, badRequest, forbidden, notFound } from '../helpers/http';
+import { FACEBOOK_PAGE_RE, YOUTUBE_CHANNEL_RE } from '../helpers/socialSync/config';
 import { assertCanEditChannel, isManager } from '../helpers/permissions';
 import { USER_SUMMARY_SELECT } from '../helpers/userSelect';
 import type { CreateChannelInput, ListChannelsQuery, UpdateChannelInput } from '../schemas/media';
@@ -34,6 +35,29 @@ const resolveOwner = async (user: { id: number; role: string }, ownerId: number 
     if (!exists) throw notFound('Không tìm thấy người phụ trách.');
   }
   return ownerId;
+};
+
+// ID trên nền tảng (tự lấy số liệu): Fanpage là dãy số, kênh YouTube là UC + 22 ký tự.
+// Nền tảng khác chưa hỗ trợ tự lấy → phải để trống.
+const checkExternalId = (platform: string, externalId: string | null | undefined) => {
+  if (externalId == null) return externalId;
+  if (platform === 'FACEBOOK' && FACEBOOK_PAGE_RE.test(externalId)) return externalId;
+  if (platform === 'YOUTUBE' && YOUTUBE_CHANNEL_RE.test(externalId)) return externalId;
+  if (platform === 'FACEBOOK') throw badRequest('ID Fanpage phải là dãy số (5–25 chữ số).');
+  if (platform === 'YOUTUBE') throw badRequest('Mã kênh YouTube có dạng UC… gồm 24 ký tự.');
+  throw badRequest('Chỉ kênh Facebook và YouTube mới tự lấy số liệu được — để trống ô ID trên nền tảng.');
+};
+
+// Một Fanpage / kênh YouTube chỉ gắn được với một kênh
+const saveChannel = async <T>(fn: () => Promise<T>): Promise<T> => {
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      throw new HttpError(409, 'Fanpage / kênh YouTube này đã được gắn với một kênh khác.');
+    }
+    throw err;
+  }
 };
 
 export const list = async (req: AuthRequest, res: Response) => {
@@ -77,18 +101,20 @@ export const create = async (req: AuthRequest, res: Response) => {
   const user = req.user!;
   const data = validBody<CreateChannelInput>(req);
   const ownerId = (await resolveOwner(user, data.owner_id)) ?? user.id;
+  const externalId = checkExternalId(data.platform, data.external_id);
 
-  const channel = await prisma.channel.create({
+  const channel = await saveChannel(() => prisma.channel.create({
     data: {
-      name:      data.name,
-      platform:  data.platform,
-      url:       data.url,
-      handle:    data.handle,
-      is_active: data.is_active ?? true,
-      owner_id:  ownerId,
+      name:        data.name,
+      platform:    data.platform,
+      url:         data.url,
+      handle:      data.handle,
+      external_id: externalId,
+      is_active:   data.is_active ?? true,
+      owner_id:    ownerId,
     },
     include: channelInclude,
-  });
+  }));
 
   res.status(201).json(channel);
 };
@@ -101,18 +127,31 @@ export const update = async (req: AuthRequest, res: Response) => {
   const data = validBody<UpdateChannelInput>(req);
   const ownerId = await resolveOwner(user, data.owner_id);
 
-  const channel = await prisma.channel.update({
+  // Đổi nền tảng hoặc ID → kiểm lại ID theo nền tảng mới; nền tảng mới không hỗ
+  // trợ tự lấy thì gỡ ID cũ. ID đổi thì xoá trạng thái đồng bộ của ID cũ.
+  const current = await prisma.channel.findUniqueOrThrow({ where: { id }, select: { platform: true, external_id: true } });
+  const platform = data.platform ?? current.platform;
+  let externalId = data.external_id;
+  if (externalId === undefined && data.platform && data.platform !== current.platform && current.external_id) {
+    externalId = platform === 'FACEBOOK' || platform === 'YOUTUBE' ? current.external_id : null;
+  }
+  externalId = checkExternalId(platform, externalId);
+  const idChanged = externalId !== undefined && externalId !== current.external_id;
+
+  const channel = await saveChannel(() => prisma.channel.update({
     where: { id },
     data: {
-      name:      data.name,
-      platform:  data.platform,
-      url:       data.url,
-      handle:    data.handle,
-      is_active: data.is_active,
-      owner_id:  ownerId,
+      name:        data.name,
+      platform:    data.platform,
+      url:         data.url,
+      handle:      data.handle,
+      external_id: externalId,
+      ...(idChanged ? { last_synced_at: null, sync_error: null } : {}),
+      is_active:   data.is_active,
+      owner_id:    ownerId,
     },
     include: channelInclude,
-  });
+  }));
 
   res.json(channel);
 };

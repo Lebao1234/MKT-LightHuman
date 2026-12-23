@@ -2,16 +2,17 @@
 import { useReadOnly } from '../../hooks/useReadOnly';
 import { isManagerRole } from '../../constants/roles';
 import { Link } from 'react-router-dom';
-import { ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
 import { ChannelFormModal } from '../../components/Media/ChannelFormModal';
+import { SocialSyncPanel } from '../../components/Media/SocialSyncPanel';
 import { EmptyState, formatCompactNumber } from '../../components/Media/MediaUi';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { pageTitle, primaryButton } from '../../constants/ui';
 import { confirmDialog, notify } from '../../lib/notify';
 import { useAuth } from '../../context/AuthContext';
 import { useChannels, useDeleteChannel } from '../../hooks/useMedia';
-import { formatDate } from '../../utils/datetime';
+import { formatDate, formatDateTime } from '../../utils/datetime';
 import { PLATFORM_LABEL, type Channel } from '../../types/media';
 
 const ChannelsPage: React.FC = () => {
@@ -34,6 +35,8 @@ const ChannelsPage: React.FC = () => {
           {!readOnly && <button type="button" className={primaryButton} onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" /> Thêm kênh</button>}
         </div>
 
+        <SocialSyncPanel />
+
         {isLoading ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-36" />)}</div>
         ) : channels.length === 0 ? (
@@ -48,7 +51,21 @@ const ChannelsPage: React.FC = () => {
                     <h2 className="truncate text-md font-semibold text-fg">{c.name}</h2>
                     {c.handle && <p className="truncate text-xs text-fg-subtle">{c.handle}</p>}
                   </div>
-                  {!c.is_active && <StatusBadge label="Ngừng hoạt động" color="#a3a9b3" />}
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    {!c.is_active && <StatusBadge label="Ngừng hoạt động" color="#a3a9b3" />}
+                    {c.external_id && (c.sync_error ? (
+                      <span title={c.sync_error} className="inline-flex items-center gap-1 rounded-full bg-danger/10 px-2 py-0.5 text-2xs font-medium text-danger">
+                        <AlertTriangle className="h-3 w-3" /> Lỗi tự lấy
+                      </span>
+                    ) : (
+                      <span
+                        title={c.last_synced_at ? `Máy tự lấy số liệu · lần gần nhất ${formatDateTime(c.last_synced_at)}` : 'Máy tự lấy số liệu mỗi sáng 7h'}
+                        className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-2xs font-medium text-brand-text"
+                      >
+                        <RefreshCw className="h-3 w-3" /> Tự động
+                      </span>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="tnum mt-4 grid grid-cols-2 gap-3 border-t border-divider pt-3">

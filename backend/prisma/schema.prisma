@@ -82,15 +82,21 @@ enum Role {
 // ─── KÊNH TRUYỀN THÔNG ────────────────────────────────────────────────────────
 
 model Channel {
-  id         Int      @id @default(autoincrement())
-  name       String
-  platform   Platform
-  url        String?
-  handle     String?
-  is_active  Boolean  @default(true)
-  owner_id   Int?
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  id             Int       @id @default(autoincrement())
+  name           String
+  platform       Platform
+  url            String?
+  handle         String?
+  is_active      Boolean   @default(true)
+  owner_id       Int?
+  // Tự lấy số liệu: ID Fanpage (Facebook) hoặc mã kênh UC… (YouTube). Khoá API
+  // nằm trong biến môi trường, KHÔNG lưu ở đây. Xem helpers/socialSync.
+  external_id    String?
+  last_synced_at DateTime?
+  // Lỗi của lần tự lấy gần nhất (null = lần gần nhất thành công)
+  sync_error     String?
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
 
   owner        User?             @relation(fields: [owner_id], references: [id], onDelete: SetNull)
   posts        Post[]
@@ -99,6 +105,7 @@ model Channel {
   adminTools   AdminTool[]
   documents    ChannelDocument[]
 
+  @@unique([platform, external_id])
   @@index([platform])
   @@index([owner_id])
   @@map("channels")
@@ -156,6 +163,8 @@ model ChannelMetric {
   // chưa theo dõi, CTR của YouTube...). Dạng { "ten_chi_so": so }.
   extra              Json?
   note               String?
+  // MANUAL/CSV = người nhập; API = máy tự lấy. Máy KHÔNG BAO GIỜ ghi đè dòng người nhập.
+  source             MetricSource @default(MANUAL)
 
   created_at DateTime @default(now())
 

@@ -57,7 +57,7 @@ export const useChannels = () =>
     queryFn: () => withErrorMessage(async () => (await api.get<Channel[]>('/channels')).data, 'Không tải được danh sách kênh.'),
   });
 
-export type ChannelInput = Partial<Pick<Channel, 'name' | 'platform' | 'url' | 'handle' | 'is_active' | 'owner_id'>>;
+export type ChannelInput = Partial<Pick<Channel, 'name' | 'platform' | 'url' | 'handle' | 'external_id' | 'is_active' | 'owner_id'>>;
 
 export const useSaveChannel = () => {
   const invalidate = useInvalidate();
@@ -67,7 +67,7 @@ export const useSaveChannel = () => {
         async () => (id ? await api.put<Channel>(`/channels/${id}`, data) : await api.post<Channel>('/channels', data)).data,
         'Không lưu được kênh.'
       ),
-    onSuccess: () => invalidate('channels'),
+    onSuccess: () => invalidate('channels', 'socialSyncStatus'),
   });
 };
 
