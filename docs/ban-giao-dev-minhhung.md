@@ -14,6 +14,7 @@ Ghi chú cho người gộp nhánh (Bảo) và AI hỗ trợ code. Quy ước l�
 | `127efc6` | **Cài như ứng dụng (PWA)**: manifest, biểu tượng, service worker, trang offline | `public/manifest.webmanifest`, `public/sw.js`, `lib/pwa.ts` |
 | `1636508` | **Tự lấy số liệu Facebook / YouTube** mỗi sáng 7h + nút "Lấy số liệu ngay" (trang Kênh), ô "ID trên nền tảng" khi sửa kênh, báo admin trước khi token Facebook hết hạn. Xem `docs/tu-lay-so-lieu.md` | `helpers/socialSync/`, `jobs/socialSync.ts`, `controllers/SocialSyncController.ts`, `components/Media/SocialSyncPanel.tsx` |
 | `1223b8f` | **Thông báo đẩy** lên điện thoại / máy tính | `helpers/webPush.ts`, `controllers/PushController.ts`, `lib/push.ts`, Cài đặt → Thông báo |
+| `45f00ed` | **Tuyết rơi ở trang chủ** + nút bông tuyết bật/tắt (nhớ theo trình duyệt, tắt khi bật "giảm chuyển động") | `components/common/Snowfall.tsx`, `hooks/useSnowSetting.ts` |
 
 Thay đổi quyền cần biết: `GET /reports/monthly-overview` **không còn giới hạn quản lý** — mọi người có `media.view` xem được, kể cả tiến độ từng người (team chọn minh bạch).
 
