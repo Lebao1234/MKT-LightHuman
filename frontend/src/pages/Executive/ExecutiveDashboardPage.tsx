@@ -15,12 +15,15 @@ import {
   Minus,
   Newspaper,
   RefreshCw,
+  Snowflake,
   Trophy,
   Users,
 } from 'lucide-react';
 import { AppLayout } from '../../components/Layout/AppLayout';
 import { ViewsTrendChart, type TrendPoint } from '../../components/Executive/ViewsTrendChart';
 import { AnimatedCounter } from '../../components/common/AnimatedCounter';
+import { Snowfall } from '../../components/common/Snowfall';
+import { useSnowSetting } from '../../hooks/useSnowSetting';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { Avatar } from '../../components/Media/MediaUi';
 import { useMediaOverview, useMonthlyOverview } from '../../hooks/useMedia';
@@ -598,9 +601,12 @@ const ExecutiveDashboardPage: React.FC = () => {
 
   const k = data?.kpis;
   const error = (media.error ?? monthly.error) as Error | null;
+  const snow = useSnowSetting();
+  const reducedMotion = usePrefersReducedMotion();
 
   return (
     <AppLayout>
+      {snow.on && <Snowfall />}
       <div className={`flex flex-col gap-5 transition-opacity ${media.isPlaceholderData ? 'opacity-70' : ''}`}>
         {/* Dải đầu trang: luôn nền navy, chữ trắng, điểm nhấn gold */}
         <section className="animate-rise relative overflow-hidden rounded-[20px] bg-[linear-gradient(135deg,#000040_0%,#0b1d4f_55%,#13294b_100%)] px-5 py-6 text-white shadow-[0_12px_40px_-16px_rgba(0,0,64,0.55)] ring-1 ring-white/5 sm:px-7 sm:py-7">
@@ -629,6 +635,20 @@ const ExecutiveDashboardPage: React.FC = () => {
                   </button>
                 ))}
               </div>
+              {!reducedMotion && (
+                <button
+                  type="button"
+                  onClick={snow.toggle}
+                  aria-pressed={snow.on}
+                  aria-label={snow.on ? 'Tắt tuyết rơi' : 'Bật tuyết rơi'}
+                  title={snow.on ? 'Tắt tuyết rơi' : 'Bật tuyết rơi'}
+                  className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-control ring-1 transition ${
+                    snow.on ? 'bg-[#e0c060]/20 text-[#e0c060] ring-[#e0c060]/40 hover:bg-[#e0c060]/30' : 'bg-white/10 text-white/60 ring-white/10 hover:bg-white/20 hover:text-white'
+                  }`}
+                >
+                  <Snowflake className="h-3.5 w-3.5" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => { void media.refetch(); void monthly.refetch(); }}
