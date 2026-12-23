@@ -59,7 +59,7 @@ Không có biến mới nào cho Vercel.
 - ~~9 lỗ hổng mức high~~ — **đã xử lý** (commit "chore: vá lỗ hổng…"): nâng Socket.IO (engine.io 6.6.13, ws 8.23), react-router 7.18.8; gỡ `exceljs` / `file-saver` (không còn code nào dùng từ commit `c651d9e`). `npm audit --omit=dev --audit-level=high` = 0. Còn vài lỗi **moderate** trong `swagger-jsdoc` (vá cần nâng major, để sau).
 - ~~Công tắc "Khi được nhắc tên" / "Nhắc lịch hẹn"~~ — **đã bỏ**: chúng chỉ là trạng thái trong bộ nhớ, không có tác dụng. Điều khiển thật: email (lưu trên server) + thông báo đẩy theo thiết bị.
 - ~~Ngày dạng `22-12`~~ — **đã sửa** bằng `formatDayMonth` (`utils/datetime.ts`) ở ghi chú, kanban bài / chiến dịch, biểu đồ chi tiết bài. Đừng dùng `toLocaleDateString('vi-VN', { day, month })` nữa.
-- Chunk `vendor` của frontend ~760KB (tải ở mọi trang) — có thể tách thêm theo route nếu cần nhanh hơn.
+- ~~Chunk `vendor` ~760KB tải ở mọi trang~~ — **đã tách**: `vite.config.ts` chỉ giữ `vendor-react`, còn lại để Rollup chia theo trang. Trang chủ tải 1.154 → 553 KB JS (gzip 365 → 180 KB). Đừng thêm lại chunk "vendor" gom tất cả.
 - ⚠️ Đừng chạy `npm audit fix --omit=dev`: nó gỡ luôn devDependencies (TypeScript, Prisma CLI…) khỏi `node_modules`. Dùng `npm audit fix` rồi `npm install`.
 - Việc lặp **Hằng tháng** ngày 31: lần sau về cuối tháng (31/1 → 28/2) rồi giữ ngày 28 cho các lần tiếp (không "nhớ" ngày 31 gốc).
 - ~~`TodayPanel.tsx` không dùng~~ — **đã xoá**.

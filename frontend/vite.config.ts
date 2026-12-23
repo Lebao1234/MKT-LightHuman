@@ -14,9 +14,6 @@ const themeBoot = (): Plugin => ({
 export default defineConfig({
   plugins: [react(), themeBoot()],
   build: {
-    // Chunk "vendor" chung hiện ~760KB (thư viện giao diện dùng ở mọi trang). Giảm
-    // được bằng cách tách thêm theo route — việc tối ưu riêng, chưa làm.
-    chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -36,11 +33,11 @@ export default defineConfig({
             return 'vendor-react';
           }
 
-          // Các gói nặng chỉ dùng ở một vài màn hình: để rollup tự tách theo
-          // điểm import động, đừng ép vào chunk chung.
-          if (['socket.io-client', 'engine.io-client'].includes(pkg)) return;
-
-          return 'vendor';
+          // Mọi gói khác: để Rollup tự chia theo điểm import động (mỗi trang là một
+          // lazy chunk). Bản cũ ép tất cả vào một chunk "vendor" ~760KB tải ở MỌI
+          // trang — kể cả trình soạn thảo tiptap/prosemirror (chỉ Sổ bài đăng dùng)
+          // và qrcode (chỉ KPI / hộp QR). Thư viện khung app dùng thì tự nằm ở entry.
+          return undefined;
         }
       }
     }
